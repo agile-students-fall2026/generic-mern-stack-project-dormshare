@@ -13,6 +13,9 @@ export function errorHandler(error, _request, response, next) {
   } else if (error.type === "charset.unsupported" || error.type === "encoding.unsupported") {
     status = 415;
     message = "Unsupported request encoding.";
+  } else if (error.code === "DATABASE_UNAVAILABLE") {
+    status = 503;
+    message = "Database is temporarily unavailable.";
   } else if (error.status === 502) {
     status = 502;
     message = "Could not load mock data.";

@@ -17,7 +17,24 @@ For first-time setup, copy the template without overwriting an existing file:
 cp -n .env.example .env
 ```
 
-Set `MOCKAROO_API_KEY` in the new `.env` using the team's private key. Then run:
+Set `MONGODB_URI` to the team's private Atlas SRV connection URI, including an
+application database name (for example, the `/dormshare` path). Use the free Atlas
+cluster, create a database user with application read/write access, and allow
+your development machine through Atlas network access. Do not install MongoDB
+locally. Passwords with URI special characters must be percent-encoded.
+
+Keep the real URI and credentials out of Git, screenshots and issue comments.
+Submit required `.env` files privately to course staff through the team channel.
+No frontend environment variable should contain a database URI.
+
+Check the connection using the same configuration loader as the server:
+
+```sh
+npm run db:check
+```
+
+During the staged migration, set `MOCKAROO_API_KEY` too: unmigrated feature routes
+still need it until their Sprint 3 PRs and #219 remove runtime mock data. Then run:
 
 ```sh
 npm run dev
@@ -26,15 +43,74 @@ npm run dev
 The server uses `http://127.0.0.1:3001`. Restart it after changing environment files.
 Exported environment values take priority, followed by `back-end/.env.local`,
 then `back-end/.env`. These files are resolved relative to the backend server.
-MongoDB is not required for the Sprint 2 mock API.
+Normal server startup now requires Atlas. It waits for the connection and shared
+counter initialization before opening HTTP, and exits with a safe error on
+failure. It never seeds or clears feature records. SIGINT/SIGTERM stop HTTP,
+drain requests (bounded to ten seconds), and close the connection. Database
+disconnects return safe 503 API responses until the connection recovers.
 
-- `GET /api/health` returns `{ "status": "ok" }` without loading data.
+- `GET /api/health` returns `{ "status": "ok" }` without loading feature data;
+  it returns 503 while the injected Atlas connection is disconnected.
 - `GET /api/mock-data` returns the shared users, listings, rentals, conversations,
   reviews, item requests, and Quick Borrow requests. The frontend loads it on startup.
 - Failed data loads return safe JSON errors. A missing key returns 503. An
   upstream failure or invalid response returns 502. A later request can retry.
 
-Backend data stays in memory and resets when the server restarts.
+Connecting Atlas alone does not migrate the features: current feature data still
+stays in memory and resets on restart until each feature owner's migration lands.
+Only shared counters are persisted by #198. Do not present the existing mock
+flows as proof of database persistence.
+
+## Shared database integration (#198)
+
+See the [schema/API contract](../docs/design/197-database-contract.md), currently
+under peer review in #223. #198 is built on that branch and must follow any
+agreed changes before merge.
+
+The server creates one connection and injects the following into
+`createApp({ database })` and `app.locals.database`:
+
+```js
+const { connection, models, allocateId, reserveIds } = request.app.locals.database;
+const bookingId = await allocateId("booking");
+// Within a feature transaction, pass the same session:
+const messageId = await allocateId("message", { session });
+```
+
+Add each feature schema to `models/index.js` with an explicit collection name.
+`createModels(connection)` reuses already registered models on that connection;
+never use the global `mongoose.model()` or open a feature-specific connection.
+Startup awaits model initialization before requests can arrive. Only Counter is
+registered initially; feature owners provide their own real models.
+
+Counter names are `listing`, `booking`, `conversation`, `message`, `review`,
+`itemRequest`, `quickBorrowRequest` and `report`. IDs are positive safe integers;
+report formatting is `DS-${await allocateId("report")}`, beginning at DS-101.
+Counters are initialized above stored IDs and advance atomically. Seeds call
+`reserveIds(sequence, largestIncomingId)` before inserts; it never lowers a counter.
+Use unique public-ID indexes on feature models as specified by #197. No document
+counts or per-request `max + 1`, and no seeding on ordinary startup.
+
+Fixture-based tests continue to call `createApp({ store })` without opening a
+database. This is dependency injection for tests, not a production fallback.
+
+### Explicit Atlas verification
+
+Normal `npm test` uses synthetic fixtures and does not contact Atlas or email.
+For database integration checks, put a separate `TEST_MONGODB_URI` in the ignored
+backend settings, using database name `dormshare_test` or `dormshare_test_<suffix>`:
+
+```sh
+npm run test:atlas
+```
+
+The command refuses missing settings, local MongoDB and non-test database names.
+It creates random test collections, verifies concurrent ID allocation, counter
+and record persistence after reconnect, transaction rollback and repeatable
+initialization, and removes only collections created by that run. It never
+drops a database. An interrupted run can leave `test198_` collections for manual
+cleanup. These checks verify the foundation; account/rental restart persistence
+is tested in their feature PRs and the final #220 demo.
 
 ## Add feature routes
 
@@ -647,4 +723,5 @@ Mockaroo key. `test/fixtures.js` supplies related example records.
 available port. It returns `baseUrl` and an async `close()` function. Call
 `close()` from the suite's cleanup hook.
 
-The coverage script includes `app.js` and all route files under `routes/`.
+The coverage script includes `app.js`, `startServer.js`, routes, database helpers
+and models. Atlas integration tests remain a separate explicit command.

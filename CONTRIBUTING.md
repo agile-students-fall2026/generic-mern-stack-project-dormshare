@@ -43,7 +43,10 @@ Contributions may include new features, bug fixes, UI improvements, tests, docum
 
 ## 4. Local Development Environment
 
-DormShare uses React, Express.js, and Node.js. The Sprint 0 backend health check runs without a database. Database setup is tracked separately.
+DormShare uses React, Express.js, Node.js, and MongoDB Atlas through Mongoose.
+Normal backend startup requires the private Atlas connection configuration.
+Fixture-based tests can run without a database. See the
+[backend setup guide](back-end/README.md) for current configuration and test steps.
 
 ### Prerequisites
 
@@ -112,7 +115,7 @@ To run the backend without automatic restarts, use `npm start` from `back-end/`.
 - **The backend health check does not respond:** Confirm the backend terminal is still running, then check the port shown in its output.
 - **Dependencies are missing:** Run `npm install` from the relevant `front-end/` or `back-end/` directory.
 
-Database connection settings and credentials are not part of this Sprint 0 setup. Do not commit `.env` files or credentials.
+Configure Atlas before running the backend. Do not commit `.env` files or credentials.
 
 ## 5. Building and Testing
 
@@ -124,7 +127,9 @@ npm run lint
 npm test
 ```
 
-For backend tests and coverage, see [Test the back end](#test-the-back-end). The backend currently provides a health check only. Add and document tests as features are implemented.
+For backend tests and coverage, see [Test the back end](#test-the-back-end).
+Add and document tests as features are migrated. Explicit Atlas tests use a
+separate test database; see the [backend test guide](back-end/README.md#explicit-atlas-verification).
 
 
 ### Database setup
@@ -137,7 +142,10 @@ From the `back-end` directory, install dependencies:
 npm install
 ```
 
-Create a `.env` file in `back-end` using `.env.example` as a template. Once the team's Atlas cluster is available, set `MONGODB_URI` to its connection string.
+Create a `.env` file in `back-end` using `.env.example` as a template. Set
+`MONGODB_URI` to the team's private Atlas SRV connection string, including an
+application database name, before starting the backend. Preserve existing
+settings when editing the file. Never configure a local MongoDB instance.
 
 Check the connection:
 
