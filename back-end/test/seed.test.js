@@ -7,6 +7,14 @@ import { seedDatabase } from "../seed/index.js";
 import { runSeed, seedOptions } from "../seed/runSeed.js";
 import { seedTestModels } from "./helpers/seedModels.js";
 
+function offerFixtures() {
+  const fixtures = demoFixtures();
+  fixtures.rentals.push({ ...fixtures.rentals[0], id: 102, status: "confirmed", sourceOfferId: 2 });
+  fixtures.conversations[0].messages.push({ id: 2, type: "offer", senderId: "owner-1", sentAt: "2026-10-30T10:00:00Z",
+    totalPrice: 10, startDate: "2026-11-01", endDate: "2026-11-03", status: "accepted", bookingId: 102 });
+  return fixtures;
+}
+
 describe("Demo fixture validation and mapping (#199)", () => {
   it("maps rentals to bookings and nested chats to globally identified messages without mutating input", () => {
     const fixtures = demoFixtures();
@@ -123,7 +131,9 @@ describe("Insert-only seed orchestration", () => {
       const matches = (filter, record) => Object.entries(filter).every(([key, value]) => record[key] === value);
       Model.collection.findOne = async (filter, options) => {
         assert.equal(options.session, session);
-        return stores.get(name).find((record) => matches(filter, record)) ?? null;
+        const record = stores.get(name).find((record) => matches(filter, record));
+        if (!record) return null;
+        return Object.fromEntries(Object.entries(record).filter(([key]) => options.projection?.[key] === 1));
       };
       Model.collection.aggregate = () => ({ toArray: async () => {
         const values = stores.get(name).map((record) => name === "Report" ? Number(record.id.slice(3)) : record.id);
@@ -208,6 +218,57 @@ describe("Insert-only seed orchestration", () => {
     stores.get("Booking").push({ ...demoFixtures().rentals[0], status: "cancelled" });
     await assert.rejects(seed(), /does not allow a new demo review/);
     assert.equal(stores.get("User").length, 0);
+  });
+
+  for (const [name, changes] of [
+    ["declined", { status: "declined", bookingId: undefined }],
+    ["accepted for another booking", { status: "accepted", bookingId: 103 }],
+    ["accepted without a booking link", { status: "accepted", bookingId: undefined }],
+  ]) it(`refuses a missing booking when its stored offer is ${name}`, async () => {
+    const fixtures = offerFixtures();
+    const offer = prepareFixtures(fixtures).messages.find((message) => message.id === 2);
+    stores.get("Message").push({ ...offer, ...changes });
+    const before = new Map([...stores].filter(([name]) => name !== "Counter"));
+    const snapshot = structuredClone(before);
+    await assert.rejects(seed(fixtures), /offer\/booking relationship/);
+    assert.deepEqual(new Map([...stores].filter(([name]) => name !== "Counter")), snapshot);
+    assert.equal(events.includes("Booking"), false);
+  });
+
+  for (const [name, changes] of [
+    ["another source offer", { sourceOfferId: 3 }],
+    ["different terms", { totalPrice: 99 }],
+  ]) it(`refuses a missing accepted offer when its stored booking has ${name}`, async () => {
+    const fixtures = offerFixtures();
+    stores.get("Booking").push({ ...fixtures.rentals[1], ...changes });
+    const before = structuredClone(new Map([...stores].filter(([name]) => name !== "Counter")));
+    await assert.rejects(seed(fixtures), /offer\/booking relationship/);
+    assert.deepEqual(new Map([...stores].filter(([name]) => name !== "Counter")), before);
+    assert.equal(events.includes("Message"), false);
+  });
+
+  it("inserts a consistent missing side and preserves complete pairs after later booking changes", async () => {
+    const fixtures = offerFixtures();
+    const offer = prepareFixtures(fixtures).messages.find((message) => message.id === 2);
+    stores.get("Message").push(offer);
+    await seed(fixtures);
+    assert.equal(stores.get("Booking").find((booking) => booking.id === 102).sourceOfferId, 2);
+    stores.get("Booking").find((booking) => booking.id === 102).endDate = "2026-11-05";
+    stores.get("Booking").find((booking) => booking.id === 102).totalPrice = 20;
+    const before = structuredClone(stores);
+    await seed(fixtures);
+    assert.deepEqual(stores, before);
+    // The reverse case can also be backfilled if stored booking terms/link agree.
+    stores.get("Message").splice(stores.get("Message").findIndex((message) => message.id === 2), 1);
+    Object.assign(stores.get("Booking").find((booking) => booking.id === 102), fixtures.rentals[1]);
+    await seed(fixtures);
+    assert.equal(stores.get("Message").find((message) => message.id === 2).bookingId, 102);
+  });
+
+  it("checks the actual Mongoose-prepared pair when a schema setter changes an offer field", async () => {
+    models.Message.schema.path("status").set((status) => status === "accepted" ? "declined" : status);
+    await assert.rejects(seed(offerFixtures()), /offer\/booking relationship/);
+    assert.equal(events.includes("Booking"), false);
   });
 
   it("retries an aborted duplicate-key race once and surfaces other failures without private details", async () => {

@@ -2,6 +2,10 @@ import { initializeCounters, reserveIds } from "../database/allocateId.js";
 import { prepareFixtures, SeedError, seedDefinitions } from "./prepare.js";
 
 const identity = (definition, record) => Object.fromEntries(definition.key.map((key) => [key, record[key]]));
+const storedRelationshipFields = {
+  Booking: ["status", "sourceOfferId", "startDate", "endDate", "totalPrice"],
+  Message: ["status", "bookingId", "startDate", "endDate", "totalPrice"],
+};
 
 export function assertSeedModels(database, fixtures) {
   const required = seedDefinitions.filter((definition) => fixtures[definition.source].length);
@@ -62,7 +66,7 @@ export async function seedDatabase({ database, fixtures }) {
     for (const { definition, Model, records } of batches) {
       const found = new Map();
       for (const record of records) {
-        const selected = [...definition.key, ...definition.bindings, ...(definition.model === "Booking" ? ["status"] : [])];
+        const selected = [...definition.key, ...definition.bindings, ...(storedRelationshipFields[definition.model] ?? [])];
         const current = await Model.collection.findOne(identity(definition, record), {
           session, projection: Object.fromEntries(selected.map((key) => [key, 1])),
         });
@@ -72,6 +76,27 @@ export async function seedDatabase({ database, fixtures }) {
         found.set(JSON.stringify(identity(definition, record)), current);
       }
       existing.set(definition.model, found);
+    }
+    const currentById = (model, id) => existing.get(model)?.get(JSON.stringify({ id }));
+    const incomingMessages = new Map((batches.find(({ definition }) => definition.model === "Message")?.records ?? [])
+      .map((message) => [message.id, message]));
+    const incomingBookings = new Map((batches.find(({ definition }) => definition.model === "Booking")?.records ?? [])
+      .map((booking) => [booking.id, booking]));
+    // $setOnInsert preserves each existing side. Validate the relationship that
+    // will actually be stored, rather than trusting only the incoming pair.
+    for (const incomingBooking of prepared.rentals) if (incomingBooking.sourceOfferId !== undefined) {
+      const storedBooking = currentById("Booking", incomingBooking.id);
+      const storedOffer = currentById("Message", incomingBooking.sourceOfferId);
+      // An existing complete pair can have progressed through extensions or
+      // cancellation; this seed adds neither side and must preserve that activity.
+      if (storedBooking && storedOffer) continue;
+      const booking = storedBooking ?? incomingBookings.get(incomingBooking.id);
+      const offer = storedOffer ?? incomingMessages.get(incomingBooking.sourceOfferId);
+      if (offer.type !== "offer" || offer.status !== "accepted" || offer.bookingId !== booking.id ||
+          booking.sourceOfferId !== offer.id || booking.startDate !== offer.startDate ||
+          booking.endDate !== offer.endDate || booking.totalPrice !== offer.totalPrice) {
+        throw new SeedError("Existing offer/booking relationship conflicts with demo fixtures. No seed records were committed.");
+      }
     }
     // Do not add a completed-rental review if the actual stored booking has moved
     // to a different state; the fixture's stale status cannot authorize a write.

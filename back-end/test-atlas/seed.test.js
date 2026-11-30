@@ -111,4 +111,24 @@ describe("Atlas repeatable seeding (#199, explicit opt-in)", function () {
     assert.equal(await models.Listing.countDocuments({ id: 2 }), 0);
     assert.equal(await createIdAllocator(models.Counter)("listing"), 3);
   });
+
+  it("refuses to insert a booking against an existing declined or differently linked offer", async () => {
+    const data = fixtures();
+    data.rentals.push({ ...data.rentals[0], id: 102, status: "confirmed", sourceOfferId: 2 });
+    const offer = { id: 2, conversationId: 1, type: "offer", senderId: "owner-1", sentAt: new Date("2026-10-30T10:00:00Z"),
+      totalPrice: 10, startDate: "2026-11-01", endDate: "2026-11-03", status: "accepted", bookingId: 102 };
+    const { conversationId: _conversationId, ...fixtureOffer } = offer;
+    data.conversations[0].messages.push({ ...fixtureOffer, sentAt: offer.sentAt.toISOString() });
+    for (const changes of [{ status: "declined", bookingId: undefined }, { status: "accepted", bookingId: 103 }]) {
+      const stored = { ...offer, ...changes };
+      if (stored.bookingId === undefined) delete stored.bookingId;
+      await models.Message.collection.insertOne(stored);
+      try {
+        const before = await snapshot();
+        await assert.rejects(seed(data), /offer\/booking relationship/);
+        assert.deepEqual(await snapshot(), before);
+        assert.equal(await models.Booking.countDocuments({ id: 102 }), 0);
+      } finally { await models.Message.collection.deleteOne({ id: 2 }); }
+    }
+  });
 });

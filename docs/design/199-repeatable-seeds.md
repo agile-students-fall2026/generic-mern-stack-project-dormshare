@@ -88,8 +88,11 @@ separately reviewed opt-in. Never add reusable credentials to the fixture module
    `$max`. Reports reserve their numeric `DS-` suffix and keep the minimum 100.
 4. In one Atlas transaction, read minimal identity/relationship fields for
    existing records. Refuse registered-user collisions or changed ownership and
-   foreign-key bindings. Do not insert a new review against a stored booking that
-   is no longer completed.
+   foreign-key bindings. Before inserting either missing side of an accepted
+   offer/booking pair, validate the effective stored/new records: accepted state,
+   reciprocal IDs and agreed dates/price must match. Existing complete pairs are
+   preserved after later extensions/cancellation. Do not insert a new review
+   against a stored booking that is no longer completed.
 5. Apply only `$setOnInsert`, keyed by public ID or the exact compound identity.
    Return inserted/existing counts. No replacement, deletion, `$set` or `$inc` is
    applied to existing feature records. Existing user auth versions, changed
@@ -117,13 +120,14 @@ refusal, insert-only updates, identity protection, counter ordering, transaction
 session propagation, bounded retries and cleanup. Test schemas live only under
 `test/helpers`; they are never registered by the app or seed command.
 
-`npm --prefix back-end run test:atlas` adds five explicit #199 checks. They require
+`npm --prefix back-end run test:atlas` adds six explicit #199 checks. They require
 `TEST_MONGODB_URI` with database name `dormshare_test` or `dormshare_test_<suffix>`.
 Every model, including Counter, binds to this run's random `test199_` collections.
 Cleanup removes only collections created by that run and never drops a database.
 The tests verify actual reruns after edits, reconnect/counter persistence,
-registered-user identity refusal and rollback on a real different-identity unique
-index conflict. They use test-only schemas so the framework can be checked before
+registered-user identity refusal, rollback on a real different-identity unique
+index conflict, and refusal to create a booking against a stored declined or
+differently linked offer. They use test-only schemas so the framework can be checked before
 the other feature models land. They do not prove feature/JWT migration completion.
 
 Before closing #199, feature owners must register their actual schemas and verify

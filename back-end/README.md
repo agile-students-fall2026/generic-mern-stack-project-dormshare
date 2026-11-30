@@ -145,9 +145,9 @@ initialization, and removes only collections created by that run. It never
 drops a database. #200 also checks HTTP validation before Atlas writes, an actual
 concurrent duplicate-key conflict, and missing-record responses. An interrupted
 run can leave `test198_`, `test200_` or `test199_` collections for manual cleanup.
-The five #199 checks use test-only Mongoose schemas in isolated collections to
+The six #199 checks use test-only Mongoose schemas in isolated collections to
 verify real seed inserts, safe reruns, reconnect/counter persistence, identity
-protection and transactional rollback. They do not imply that the team's real
+protection, transactional rollback and stored offer/booking consistency. They do not imply that the team's real
 feature models have been implemented or validated against the fixture pack.
 These checks verify the foundation; account/rental restart persistence
 is tested in their feature PRs and the final #220 demo.
