@@ -108,9 +108,26 @@ The command refuses missing settings, local MongoDB and non-test database names.
 It creates random test collections, verifies concurrent ID allocation, counter
 and record persistence after reconnect, transaction rollback and repeatable
 initialization, and removes only collections created by that run. It never
-drops a database. An interrupted run can leave `test198_` collections for manual
-cleanup. These checks verify the foundation; account/rental restart persistence
+drops a database. #200 also checks HTTP validation before Atlas writes, an actual
+concurrent duplicate-key conflict, and missing-record responses. An interrupted
+run can leave `test198_` or `test200_` collections for manual cleanup.
+These checks verify the foundation; account/rental restart persistence
 is tested in their feature PRs and the final #220 demo.
+
+## Shared request validation and errors (#200)
+
+Use `express-validator` before any request data is used in a database query or
+write. Shared middleware lives in `middleware/validateRequest.js`; see
+[the integration guide](../docs/design/200-validation-and-errors.md) for examples
+and the response contract. Saved-item POST/DELETE are the first consumers.
+Each feature owner supplies their endpoint rules, checks related records and
+authorization, and keeps their existing API's success responses and privacy rules.
+
+The frontend API helper already preserves `{ error, errors }` without changes.
+Schema validation/casting failures return a safe 400, unique-index races a safe
+409, and connection failures/timeouts a safe 503. Raw driver messages, document
+values, queries and stack traces are never included. This shared fallback does
+not replace pre-write validation or endpoint-specific authorization.
 
 ## Add feature routes
 
@@ -723,5 +740,6 @@ Mockaroo key. `test/fixtures.js` supplies related example records.
 available port. It returns `baseUrl` and an async `close()` function. Call
 `close()` from the suite's cleanup hook.
 
-The coverage script includes `app.js`, `startServer.js`, routes, database helpers
-and models. Atlas integration tests remain a separate explicit command.
+The coverage script includes `app.js`, `startServer.js`, shared errors, middleware,
+routes, database helpers and models. Atlas integration tests remain a separate
+explicit command.

@@ -80,7 +80,10 @@ describe("Renter dashboard and saved items (#119)", () => {
       for (const body of [undefined, {}, { listingId: 0 }, { listingId: "2" }, { listingId: 1.5 }]) {
         const response = await request("/saved-items", method, body);
         expect(response.status).to.equal(400);
-        expect(await response.json()).to.deep.equal({ error: "A positive integer listingId is required." });
+        expect(await response.json()).to.deep.equal({
+          error: "A positive integer listingId is required.",
+          errors: { listingId: "Must be a positive safe integer." },
+        });
       }
     }
   });
