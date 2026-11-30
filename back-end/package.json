@@ -10,9 +10,10 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "db:check": "node check-db.js",
+    "db:seed": "node seed-db.js",
     "test": "mocha \"test/**/*.test.js\"",
     "test:atlas": "mocha \"test-atlas/**/*.test.js\"",
-    "test:coverage": "c8 --all --include app.js --include errors.js --include \"middleware/**\" --include \"routes/**\" --include \"database/**\" --include \"models/**\" --include startServer.js --reporter=text mocha \"test/**/*.test.js\""
+    "test:coverage": "c8 --all --include app.js --include errors.js --include \"middleware/**\" --include \"routes/**\" --include \"database/**\" --include \"models/**\" --include \"seed/**\" --include startServer.js --reporter=text mocha \"test/**/*.test.js\""
   },
   "dependencies": {
     "dotenv": "^18.0.9",
