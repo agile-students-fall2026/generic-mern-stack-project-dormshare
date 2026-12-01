@@ -65,6 +65,8 @@ describe("Account and sign-in API (#92)", () => {
       { email: "student@gmail.com" },
       { email: "student@nyu.edu.fake" },
       { password: "short" },
+      { password: "😀".repeat(100) },
+      { fullName: "😀".repeat(50) },
     ]) {
       const result = await api("POST", "/auth/signup", { ...details, ...changes });
       expect(result.status).to.equal(400);

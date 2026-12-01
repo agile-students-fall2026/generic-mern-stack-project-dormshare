@@ -2,6 +2,7 @@ import { Schema } from "mongoose";
 
 const registered = function () { return this.kind === "registered"; };
 const privateFields = ["salt", "passwordHash", "verificationDigest"];
+const hashLength = (value) => typeof value.length === "function" ? value.length() : value.length;
 
 export const userSchema = new Schema({
   id: { type: String, required: true, unique: true, trim: true, maxlength: 100 },
@@ -13,7 +14,7 @@ export const userSchema = new Schema({
   emailVerified: { type: Boolean, required: true, default: false },
   authVersion: { type: Number, required: true, default: 0, min: 0, max: Number.MAX_SAFE_INTEGER, validate: Number.isSafeInteger },
   salt: { type: String, required: registered, select: false, match: /^[a-f0-9]{32}$/ },
-  passwordHash: { type: Buffer, required: registered, select: false, validate: (value) => !value || value.length === 32 },
+  passwordHash: { type: Buffer, required: registered, select: false, validate: (value) => !value || hashLength(value) === 32 },
   verificationDigest: { type: String, select: false, match: /^[a-f0-9]{64}$/ },
 }, {
   id: false, timestamps: true, bufferCommands: false,

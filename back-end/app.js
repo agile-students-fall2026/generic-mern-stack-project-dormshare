@@ -21,19 +21,23 @@ import { createRecovery } from "./services/recovery.js";
 import { accountRouter } from "./routes/accounts.js";
 import { reviewsRouter } from "./routes/reviews.js";
 import { createNotificationsRouter } from "./routes/notifications.js";
+import { createAccounts } from "./services/accounts.js";
+import { createAccountDirectory } from "./services/accountDirectory.js";
 
 const frontendDist = fileURLToPath(new URL("../front-end/dist/", import.meta.url));
 const listingImages = fileURLToPath(
   new URL("../front-end/public/listing-images/", import.meta.url),
 );
 
-export function createApp({ store = createMockDataStore(), recovery, demoLogin = false, database } = {}) {
+export function createApp({ store = createMockDataStore(), recovery, demoLogin = false, database, accounts } = {}) {
   const app = express();
   app.locals.database = database;
-  app.locals.mockDataStore = store;
   app.locals.auth = { credentials: new Map(), sessions: new Map() };
+  if (database && !database.models?.User && !accounts) throw new Error("Register the shared User model before creating the app.");
+  app.locals.accounts = accounts ?? createAccounts({ User: database?.models.User, store, auth: app.locals.auth });
+  app.locals.mockDataStore = app.locals.accounts.persistent ? createAccountDirectory(store, app.locals.accounts) : store;
   app.locals.demoLoginEnabled = demoLogin === true && process.env.NODE_ENV !== "production";
-  app.locals.recovery = createRecovery({ ...recovery, store, auth: app.locals.auth });
+  app.locals.recovery = createRecovery({ ...recovery, accounts: app.locals.accounts, auth: app.locals.auth });
   app.use("/api", (_request, response, next) => {
     if (database && database.connection.readyState !== 1) {
       return response.status(503).json({ error: "Database is temporarily unavailable." });
@@ -82,5 +86,3 @@ export function createApp({ store = createMockDataStore(), recovery, demoLogin =
 
   return app;
 }
-
-export const app = createApp();
