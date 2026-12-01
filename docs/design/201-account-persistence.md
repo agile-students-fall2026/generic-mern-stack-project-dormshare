@@ -98,3 +98,19 @@ remain mandatory in automated tests.
 
 Contribute password-free demo User records through the existing shared seed
 fixture shape. Registered and recovery fixtures remain synthetic test data.
+
+## Verification on December 1, 2026
+
+- 562 backend tests pass. Coverage includes the account store, directory bridge,
+  recovery service and model: 98.92% statements and 96.29% branches overall.
+- 215 frontend tests pass, including the real account/backend integration and
+  stale session response cases.
+- The two User fixtures from the shared seed branch validate against this User
+  schema without database writes. No fixture changes or startup seed were needed.
+- Correctness and security reviews have no outstanding findings. Real Mongoose
+  query validation and Unicode password length have dedicated regression tests.
+- Seven new Atlas checks and their fresh-process helper pass syntax checks.
+  Live execution remains pending while Atlas network access is unavailable.
+- The dependency code is still on the reviewed validation branch rather than
+  master. Reconcile that integration before merging. This change does not close
+  #201 until Atlas persistence, privacy and unauthorized-access checks pass.
