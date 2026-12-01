@@ -44,6 +44,9 @@ and uses conditional writes. Password changes compare captured authVersion and
 salt, then increment authVersion atomically. Verification consumes its digest
 once and does not overwrite password or profile fields. Concurrent duplicate
 registration returns the existing 409 response.
+Snapshot checks and password CAS match stable user ID, registered kind,
+normalized email, captured authVersion and salt. Never authorize a replacement
+account using a previous account's snapshot.
 
 Fixture-only calls to createApp without a database retain the existing store and
 credential maps behind the same interface. Production startup supplies User and
@@ -54,7 +57,9 @@ fixture tests so stale-response and recovery races remain covered.
 
 Keep all existing route paths, status codes and success shapes. Apply shared
 request validation before database reads or writes. Keep opaque sessions in this
-task; JWT replacement and route guards remain #202. Sample login queries persisted
+task; bind database sessions to the captured authVersion and compare the persisted
+version on use so an overlapping reset cannot install a usable stale session.
+JWT replacement and route guards remain #202. Sample login queries persisted
 demo kind. It cannot authorize an identity solely because Mockaroo returned it.
 Existing sample IDs work after explicit shared seeding. Startup never imports
 samples or creates accounts automatically.
