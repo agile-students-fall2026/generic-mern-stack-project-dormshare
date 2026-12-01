@@ -1,28 +1,16 @@
-import 'dotenv/config'
-import mongoose from 'mongoose'
+import { fileURLToPath } from "node:url";
+import { loadEnvironment } from "./config.js";
+import { connectDatabase } from "./database/connection.js";
 
-async function checkDatabase() {
-  if (!process.env.MONGODB_URI) {
-    console.error('Add MONGODB_URI to your back-end/.env file.')
-    process.exitCode = 1
-    return
-  }
-
-  try {
-    await mongoose.connect(process.env.MONGODB_URI, {
-      serverSelectionTimeoutMS: 10000
-    })
-
-    await mongoose.connection.db.admin().ping()
-    console.log('Successfully connected to MongoDB Atlas.')
-  } catch {
-    console.error(
-      'Could not connect. Check your connection string and Atlas network access.'
-    )
-    process.exitCode = 1
-  } finally {
-    await mongoose.disconnect()
-  }
+loadEnvironment({ directory: fileURLToPath(new URL(".", import.meta.url)) });
+let connection;
+try {
+  connection = await connectDatabase({ uri: process.env.MONGODB_URI });
+  await connection.db.command({ ping: 1 });
+  console.log("Successfully connected to MongoDB Atlas.");
+} catch {
+  console.error("Could not connect. Set MONGODB_URI to an Atlas URI with a database name and check Atlas network access.");
+  process.exitCode = 1;
+} finally {
+  await connection?.close();
 }
-
-checkDatabase()
