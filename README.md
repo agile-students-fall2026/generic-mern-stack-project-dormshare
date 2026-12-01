@@ -75,6 +75,12 @@ All team members participate as developers. Product Owner and Scrum Master respo
 
 Sprint 1 implemented the frontend workflows with mock data. Sprint 2 adds Express API routes, serves static files, and connects the frontend to the backend.
 
+Sprint 3 plans database persistence and JWT authorization. The
+[database and API contract](docs/design/197-database-contract.md) records the
+proposed schemas, ID conventions, feature ownership and integration boundaries
+for review before the feature migrations. It does not mean persistence is already
+implemented.
+
 ## UX Design
 
 The application's user experience documentation, including the app map, wireframes, screen descriptions, and prototype information, is available in:
