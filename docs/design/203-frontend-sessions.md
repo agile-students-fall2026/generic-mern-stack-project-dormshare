@@ -72,3 +72,27 @@ persisted recovery state are included. #204 owns persisted recovery.
    test collections. Obtain independent correctness and security review.
 5. Commit focused changes, publish a separate PR to master and request peer
    review. Keep #203 open until review and merge. Do not merge the PR.
+
+## Verification on December 2, 2026
+
+- All 245 frontend tests pass, including 24 additional API, restoration and
+  identity regressions. Existing signup and overlapping recovery cases pass.
+- All 584 backend tests and all 18 isolated Atlas checks pass. No backend source
+  changes were needed for this task.
+- Frontend lint, production build and whitespace checks pass.
+- All 12 browser scenarios pass in both Chromium and WebKit. They cover direct
+  private refresh, StrictMode reconnect, anonymous access before bootstrap,
+  transient retry, signed-out continuation, expiry, version revocation,
+  malformed tokens, registered setup, recovery navigation and delayed saved-item
+  reads and writes after switching accounts.
+- Review identified two gaps, each reproduced before correction. Reset now
+  cancels restoration retries separately from newer sign-ins. Private guards
+  run before bootstrap so an outage cannot prevent anonymous sign-in redirects.
+  Both reset completion orders have regressions. The existing newer sign-in
+  waiting for its profile remains protected.
+- Follow-up correctness and security review have no outstanding findings.
+- Atlas checks touched only owned random test collections. Browser checks used
+  synthetic accounts and local fixture APIs. No application records were
+  changed and no live emails were sent.
+- Peer review and merge remain required for completion of #203. #204 remains
+  separate.
