@@ -2,6 +2,7 @@
 // fixtures directly, so they can later be swapped for backend requests.
 import {
   CURRENT_USER_ID,
+  subscribeMockDataIdentity,
   createRental,
   getListings,
   getRental,
@@ -49,6 +50,7 @@ export function listingImage(id) {
 // (#111), but fall back to the local copy for these bookings, which the server has
 // never seen. Remove once chat saves through the API.
 const localOnlyBookingIds = new Set()
+subscribeMockDataIdentity(() => localOnlyBookingIds.clear())
 export const isLocalOnlyBooking = (id) => localOnlyBookingIds.has(String(id))
 export const clearLocalOnlyBooking = (id) => { localOnlyBookingIds.delete(String(id)) }
 function markLocalOnly(booking) {

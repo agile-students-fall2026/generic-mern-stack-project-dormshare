@@ -30,8 +30,8 @@ function Profile() {
         <p>
           <span className="ds-status">
             {currentUser.isDemo ? 'Sample account' : currentUser.emailVerified
-              ? 'Demo email confirmed'
-              : 'Demo email not confirmed'}
+              ? 'Email confirmed'
+              : 'Email not confirmed'}
           </span>
         </p>
         {currentUser.email && <p>{currentUser.email}</p>}
@@ -39,7 +39,7 @@ function Profile() {
         <p className="ds-account-help">
           {currentUser.isDemo
             ? 'You are using shared sample data. Changes reset when the backend restarts.'
-            : 'This profile is part of the account demo. Account changes reset when you reload.'}
+            : 'Your profile is saved. You stay signed in when you refresh this tab.'}
         </p>
       </section>
 
