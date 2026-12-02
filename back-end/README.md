@@ -17,7 +17,24 @@ For first-time setup, copy the template without overwriting an existing file:
 cp -n .env.example .env
 ```
 
-Set `MOCKAROO_API_KEY` in the new `.env` using the team's private key. Then run:
+Set `MONGODB_URI` to the team's private Atlas SRV connection URI, including an
+application database name (for example, the `/dormshare` path). Use the free Atlas
+cluster, create a database user with application read/write access, and allow
+your development machine through Atlas network access. Do not install MongoDB
+locally. Passwords with URI special characters must be percent-encoded.
+
+Keep the real URI and credentials out of Git, screenshots and issue comments.
+Submit required `.env` files privately to course staff through the team channel.
+No frontend environment variable should contain a database URI.
+
+Check the connection using the same configuration loader as the server:
+
+```sh
+npm run db:check
+```
+
+During the staged migration, set `MOCKAROO_API_KEY` too: unmigrated feature routes
+still need it until their Sprint 3 PRs and #219 remove runtime mock data. Then run:
 
 ```sh
 npm run dev
@@ -26,15 +43,93 @@ npm run dev
 The server uses `http://127.0.0.1:3001`. Restart it after changing environment files.
 Exported environment values take priority, followed by `back-end/.env.local`,
 then `back-end/.env`. These files are resolved relative to the backend server.
-MongoDB is not required for the Sprint 2 mock API.
+Normal server startup now requires Atlas. It waits for the connection and shared
+counter initialization before opening HTTP, and exits with a safe error on
+failure. It never seeds or clears feature records. SIGINT/SIGTERM stop HTTP,
+drain requests (bounded to ten seconds), and close the connection. Database
+disconnects return safe 503 API responses until the connection recovers.
 
-- `GET /api/health` returns `{ "status": "ok" }` without loading data.
-- `GET /api/mock-data` returns the shared users, listings, rentals, conversations,
-  reviews, item requests, and Quick Borrow requests. The frontend loads it on startup.
+- `GET /api/health` returns `{ "status": "ok" }` without loading feature data;
+  it returns 503 while the injected Atlas connection is disconnected.
+- `GET /api/mock-data` returns a privacy-scoped bootstrap. Anonymous visitors get
+  public users and published listings. Private arrays are empty. Signed-in users
+  get their rentals and chats plus permitted references and request responses.
+  The frontend reloads this bootstrap when the active identity changes.
 - Failed data loads return safe JSON errors. A missing key returns 503. An
   upstream failure or invalid response returns 502. A later request can retry.
 
-Backend data stays in memory and resets when the server restarts.
+Connecting Atlas alone does not migrate the features: current feature data still
+stays in memory and resets on restart until each feature owner's migration lands.
+Only shared counters are persisted by #198. Do not present the existing mock
+flows as proof of database persistence.
+
+## Shared database integration (#198)
+
+See the [schema/API contract](../docs/design/197-database-contract.md), currently
+under peer review in #223. #198 is built on that branch and must follow any
+agreed changes before merge.
+
+The server creates one connection and injects the following into
+`createApp({ database })` and `app.locals.database`:
+
+```js
+const { connection, models, allocateId, reserveIds } = request.app.locals.database;
+const bookingId = await allocateId("booking");
+// Within a feature transaction, pass the same session:
+const messageId = await allocateId("message", { session });
+```
+
+Add each feature schema to `models/index.js` with an explicit collection name.
+`createModels(connection)` reuses already registered models on that connection;
+never use the global `mongoose.model()` or open a feature-specific connection.
+Startup awaits model initialization before requests can arrive. Only Counter is
+registered initially; feature owners provide their own real models.
+
+Counter names are `listing`, `booking`, `conversation`, `message`, `review`,
+`itemRequest`, `quickBorrowRequest` and `report`. IDs are positive safe integers;
+report formatting is `DS-${await allocateId("report")}`, beginning at DS-101.
+Counters are initialized above stored IDs and advance atomically. Seeds call
+`reserveIds(sequence, largestIncomingId)` before inserts; it never lowers a counter.
+Use unique public-ID indexes on feature models as specified by #197. No document
+counts or per-request `max + 1`, and no seeding on ordinary startup.
+
+Fixture-based tests continue to call `createApp({ store })` without opening a
+database. This is dependency injection for tests, not a production fallback.
+
+### Explicit Atlas verification
+
+Normal `npm test` uses synthetic fixtures and does not contact Atlas or email.
+For database integration checks, put a separate `TEST_MONGODB_URI` in the ignored
+backend settings, using database name `dormshare_test` or `dormshare_test_<suffix>`:
+
+```sh
+npm run test:atlas
+```
+
+The command refuses missing settings, local MongoDB and non-test database names.
+It creates random test collections, verifies concurrent ID allocation, counter
+and record persistence after reconnect, transaction rollback and repeatable
+initialization, and removes only collections created by that run. It never
+drops a database. #200 also checks HTTP validation before Atlas writes, an actual
+concurrent duplicate-key conflict, and missing-record responses. An interrupted
+run can leave `test198_` or `test200_` collections for manual cleanup.
+These checks verify the foundation; account/rental restart persistence
+is tested in their feature PRs and the final #220 demo.
+
+## Shared request validation and errors (#200)
+
+Use `express-validator` before any request data is used in a database query or
+write. Shared middleware lives in `middleware/validateRequest.js`; see
+[the integration guide](../docs/design/200-validation-and-errors.md) for examples
+and the response contract. Saved-item POST/DELETE are the first consumers.
+Each feature owner supplies their endpoint rules, checks related records and
+authorization, and keeps their existing API's success responses and privacy rules.
+
+The frontend API helper already preserves `{ error, errors }` without changes.
+Schema validation/casting failures return a safe 400, unique-index races a safe
+409, and connection failures/timeouts a safe 503. Raw driver messages, document
+values, queries and stack traces are never included. This shared fallback does
+not replace pre-write validation or endpoint-specific authorization.
 
 ## Add feature routes
 
@@ -58,9 +153,41 @@ IDs are numbers. Bookings use the `rentals` array and its `borrowerId`, `ownerId
 `listingId`, `terms`, and `extensionRequest` fields. A missing optional
 `quickBorrowRequests` collection becomes an empty array.
 
-`currentUser` resolves valid bearer sessions. Without a bearer, existing
-non-account features retain the `owner-1` fallback. Account profile routes
-require a real session.
+`currentUser` verifies optional JWTs and reads the persisted User. Without a
+bearer, both identity fields remain unset. Use `requireUser` before every private
+route's data loader. Both exports live in `middleware/currentUser.js`. Private
+routers can be guarded at their specific app mount. Mixed public/private routers
+need per-route guards before any parameter loader. Ownership checks still apply.
+
+## JWT authorization (#202)
+
+Set `JWT_SECRET` in the ignored backend settings to a private random signing
+secret of at least 32 UTF-8 bytes. There is no production default. Startup refuses
+missing or short settings before connecting to Atlas. Keep the same secret across
+backend restarts. Changing it invalidates all existing tokens. Never place it in
+frontend settings, source files, logs or issue comments.
+
+Password and local demo sign-in return `{ user, token }`. Tokens use HS256,
+issuer `dormshare`, audience `dormshare-web` and a one-hour expiry. Verification
+pins the algorithm and checks signature, required claims and expiry. Every
+authenticated request loads User and compares `authVersion`. Missing, deleted,
+unverified or stale registered identities return 401; database failures remain
+safe 503s. Demo identities are always rejected in production.
+
+Public listing reads, public reputation, community rules and health remain
+available without signing in. Account/recovery entry points remain public.
+Private feature reads and writes require `requireUser`; they never default to
+owner-1. The bootstrap allowlists its fields and relationships and never returns
+private reports through a general object spread.
+
+The frontend clears its bootstrap on account changes and logout and rejects
+stale completions. Browser token storage and refresh restoration remain #203.
+The API helper already sends the JWT through its existing bearer header.
+
+Tests use `test/helpers/app.js` to supply synthetic keys and mint real JWTs for
+explicit fixture identities. Production has no test-user or bearer bypass.
+The Atlas suite adds random `test202_` collections and a fresh process to verify
+persisted identity, ownership, exact expiry and reset revocation across servers.
 
 Validation and option values live in `../shared/`. The frontend imports the same
 rules through its existing service and option paths.
@@ -275,6 +402,7 @@ Frontend integration remains in #97 and #100.
 | Method | Path | Response |
 | --- | --- | --- |
 | GET | `/api/conversations` | Current user's conversations, newest message first |
+| POST | `/api/conversations` | Started (201) or existing (200) conversation |
 | GET | `/api/conversations/:id` | One conversation with all its messages |
 | POST | `/api/conversations/:id/messages` | Created text message, status 201 |
 | POST | `/api/conversations/:id/offers` | Created pending offer, status 201 |
@@ -302,6 +430,13 @@ longer pending returns 409. Accepting adds a `confirmed` booking to the shared
 dates and total. The borrower is the participant who does not own the listing.
 Accepting returns 409 if the offer's dates have passed or the listing is no
 longer published.
+
+`POST /api/conversations` accepts `{ "listingId": 5, "participantId": "student-2", "text": "Is it free?" }`
+and opens the chat between the current user and that student about the listing,
+reusing an existing one. `text` is optional. A student can message the owner of a
+published listing, and either person in a booking can message the other about
+that listing even if it is no longer published. Anything else returns 403. Messaging
+yourself or invalid input returns 400, and an unknown listing or student returns 404.
 
 Message and offer creation lives in `services/conversations.js`, shared with item
 request responses, so both create messages the same way.
@@ -490,11 +625,11 @@ Invalid input returns 400, unknown bookings 404, nonparticipants 403,
 and incomplete bookings or duplicate reviews 409.
 
 Reviews remain in the shared in-memory store until the backend restarts.
-The existing no-token demo identity fallback remains unchanged.
+These private routes require JWT authentication and have no default identity.
 
 Frontend integration belongs to Issue #98.
 
-## Account and sign-in routes (#92)
+## Account and sign-in routes (#92, #201)
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
@@ -516,13 +651,45 @@ Unverified accounts cannot log in (403); invalid credentials return 401.
 Protected requests use `Authorization: Bearer <token>`.
 Profile updates accept `{ "displayName": "Student", "campusArea": "Washington Square" }`.
 
-Authentication is simulated for Sprint 2. Verification codes are returned in
-signup responses rather than emailed. Accounts and sessions reset on restart.
-Existing non-account routes retain the `owner-1` fallback without a token.
-This is not production authentication.
+Registration, signup verification, profile updates and passwords now use the
+private User model on the shared Atlas connection. Emails are normalized and
+protected by a partial unique index. Passwords use salted scrypt hashes. Only
+the signup verification digest is stored; the existing six-digit `demoCode`
+response remains for the current demo. Public responses omit credential fields.
+
+Accounts survive backend restarts. JWTs remain valid until expiry across restarts
+when the signing secret and account version stay the same. Password resets change
+the account version and revoke earlier JWTs. All private feature routes require
+an authenticated identity. The six-digit signup verification is still a demo
+flow; production email verification remains outside this migration.
+
+Sample identities must already exist as `kind: demo` User records. The local
+sample-login endpoints never import users from Mockaroo or authorize a missing
+identity. Contribute password-free User fixtures through #199's shared seed
+framework. Normal startup never seeds. Production rejects sample sessions and
+disables sample login. Registered accounts cannot be opened through that path.
+
+Unmigrated feature routes receive only a safe User directory from
+`services/accountDirectory.js`. Existing feature arrays remain shared during
+their migrations. Private User documents never enter the mock store. Remove
+this bridge when #219 removes the runtime mock bootstrap.
+
+The repository selects its fixture adapter only in database-free test apps.
+Production startup injects the shared User model; an incomplete database registry
+fails rather than silently falling back to in-memory account storage.
+
+`npm run test:atlas` includes isolated account checks in randomly named
+`test201_` collections, including a fresh backend process for login/profile
+persistence. Use only the dedicated test database documented above. All recovery
+tests capture email through synthetic adapters. They send no live email.
 
 
 ## Password recovery (#139)
+
+Password writes now use the account repository and atomically increment
+`authVersion`. Signup verification state is preserved and existing sessions are
+revoked. Codes, reset permissions and attempt limits still live in this backend
+process until #204, so restart invalidates outstanding recovery attempts.
 
 Keep these settings in the backend environment only:
 
@@ -590,6 +757,40 @@ PATCH rejects invalid `isRead` values with 400 and notifications unavailable
 to the current user with 404. Read and unread updates do not affect other
 users. Notification identities distinguish repeated extension requests.
 
+## Sample-user sign-in
+
+For local testing with the existing Mockaroo rentals and chats, add
+`DEMO_LOGIN_ENABLED=true` to your private `back-end/.env`, then restart the
+backend. Open Sign in and use **Try a demo account** to select a sample user.
+The selector shows that user's borrowed-rental and conversation counts.
+
+The feature is disabled by default. It is always disabled when
+`NODE_ENV=production`, even if the flag is set. No frontend environment file is
+needed. Registered accounts cannot be opened through demo sign-in and still
+require their normal password and verification flow.
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/api/auth/demo-users` | Minimal seeded-user IDs, names, and activity counts |
+| POST | `/api/auth/demo-login` | Accept `{ "userId": "owner-1" }` and return a normal session |
+
+Both routes return 404 when disabled. Demo sessions use the selected seed ID,
+so existing rental, chat, listing, and request ownership checks still apply.
+Demo profiles are labeled as sample accounts and cannot be edited. Other
+sample actions change shared in-memory data until the backend restarts.
+
+After building the frontend, browser checks can be run without provider keys
+or real emails:
+
+```sh
+PLAYWRIGHT_MODULE=/absolute/path/to/playwright/index.mjs \
+PLAYWRIGHT_BROWSER=chromium node --test scripts/demo-access.browser.mjs
+```
+
+Run this from the repository root. Use `PLAYWRIGHT_BROWSER=webkit` for WebKit.
+The suite covers supplied images, broken-image fallback, sample-user sessions,
+normal password login, retries, and narrow layouts using synthetic data.
+
 ## Tests
 
 ```sh
@@ -605,4 +806,6 @@ Mockaroo key. `test/fixtures.js` supplies related example records.
 available port. It returns `baseUrl` and an async `close()` function. Call
 `close()` from the suite's cleanup hook.
 
-The coverage script includes `app.js` and all route files under `routes/`.
+The coverage script includes `app.js`, `startServer.js`, shared errors, middleware,
+routes, database helpers and models. Atlas integration tests remain a separate
+explicit command.

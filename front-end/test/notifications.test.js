@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createApp } from '../../back-end/app.js'
+import { createTestApp as createApp, fixtureToken } from '../../back-end/test/helpers/app.js'
 import { mockData } from '../../back-end/test/fixtures.js'
 import { startTestServer } from '../../back-end/test/helpers/server.js'
 import { setSessionToken } from '../src/services/api.js'
@@ -25,7 +25,7 @@ test('notifications load, persist read state, and isolate users through Express'
     await server.close()
   })
   globalThis.fetch = (url, options) => originalFetch(new URL(url, server.baseUrl), options)
-  setSessionToken(null)
+  setSessionToken(await fixtureToken(app, 'owner-1'))
 
   const before = await getNotifications()
   const requested = before.find((item) => item.id === 'rental-102-requested')
@@ -46,8 +46,7 @@ test('notifications load, persist read state, and isolate users through Express'
   assert.equal(changed.find((item) => item.id === 'rental-102-confirmed').isRead, false)
   assert.equal(changed.some((item) => item.id === requested.id), false)
 
-  const token = 'a'.repeat(64)
-  app.locals.auth.sessions.set(token, 'student-2')
+  const token = await fixtureToken(app, 'student-2')
   setSessionToken(token)
   const student = await getNotifications()
   assert.equal(student.some((item) => item.id === 'rental-102-requested'), false)
@@ -88,7 +87,7 @@ test('confirming a return updates server notifications', async (t) => {
 
   globalThis.fetch = (url, options) =>
     nativeFetch(new URL(url, server.baseUrl), options)
-  setSessionToken(null)
+  setSessionToken(await fixtureToken(app, 'owner-1'))
 
   const overdueId = 'rental-101-overdue-2000-01-01'
 
@@ -120,9 +119,7 @@ test('chat producers create server-backed notifications', async (t) => {
   const app = createApp({ store: { load: async () => data } })
   const server = await startTestServer(app)
   const nativeFetch = globalThis.fetch
-  const studentToken = 'c'.repeat(64)
-
-  app.locals.auth.sessions.set(studentToken, 'student-2')
+  const studentToken = await fixtureToken(app, 'student-2')
 
   t.after(async () => {
     globalThis.fetch = nativeFetch
@@ -133,7 +130,7 @@ test('chat producers create server-backed notifications', async (t) => {
   globalThis.fetch = (url, options) =>
     nativeFetch(new URL(url, server.baseUrl), options)
 
-  setSessionToken(null)
+  setSessionToken(await fixtureToken(app, 'owner-1'))
 
   // Owner sends a message through the actual chat API service.
   const conversation = await sendChatMessage(1, 'Is the lamp available?')
@@ -155,7 +152,7 @@ test('chat producers create server-backed notifications', async (t) => {
   assert.equal(received?.createdAt, message.sentAt)
 
   // The sender must not receive their own message notification.
-  setSessionToken(null)
+  setSessionToken(await fixtureToken(app, 'owner-1'))
   assert.equal(
     (await getNotifications()).some((item) => item.id === messageId),
     false
@@ -175,7 +172,7 @@ test('chat producers create server-backed notifications', async (t) => {
   assert.equal(offer.senderId, 'student-2')
 
   // Owner receives an unread offer notification.
-  setSessionToken(null)
+  setSessionToken(await fixtureToken(app, 'owner-1'))
 
   const offerNotice = (await getNotifications())
     .find((item) => item.id === `message-1-${offer.id}`)

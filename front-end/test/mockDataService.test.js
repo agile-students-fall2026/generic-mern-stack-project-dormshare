@@ -15,6 +15,7 @@ test('loads once and keeps local changes when another page loads', async (t) => 
   )
 
   const service = await freshService()
+  service.setCurrentUserId('owner-1')
 
   assert.deepEqual(service.getListings(), [])
   assert.deepEqual(service.getReviews(), [])
@@ -57,6 +58,7 @@ test('retries after an HTTP error without loading fallback records', async (t) =
   })
 
   const service = await freshService()
+  service.setCurrentUserId('owner-1')
 
   await assert.rejects(service.loadMockData(), /429/)
 
@@ -107,6 +109,7 @@ for (const [name, corrupt] of [
     )
 
     const service = await freshService()
+  service.setCurrentUserId('owner-1')
 
     await assert.rejects(service.loadMockData(), /invalid/i)
 
@@ -124,6 +127,7 @@ test('owner filters and listing actions use the fetched records', async (t) => {
   )
 
   const service = await freshService()
+  service.setCurrentUserId('owner-1')
   await service.loadMockData()
 
   assert.equal(service.getListingsForOwner('owner-1').length, 1)

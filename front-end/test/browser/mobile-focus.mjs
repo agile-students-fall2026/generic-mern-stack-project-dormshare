@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
-import { createApp } from '../../../back-end/app.js'
+import { createTestApp } from '../../../back-end/test/helpers/app.js'
 import { startTestServer } from '../../../back-end/test/helpers/server.js'
 import { mockResponse } from '../fixtures.js'
 
@@ -9,12 +9,13 @@ import { mockResponse } from '../fixtures.js'
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const root = process.env.FRONTEND_ROOT || fileURLToPath(new URL('../../', import.meta.url))
 const data = mockResponse()
+for (const user of data.users) Object.assign(user, { kind: 'demo', authVersion: 0 })
 for (const rental of data.rentals) {
   rental.startDate = '2030-01-01'
   rental.endDate = '2030-01-03'
 }
 data.conversations[0].messages[0].text = 'reference'.repeat(100)
-const api = await startTestServer(createApp({ store: { load: async () => data } }))
+const api = await startTestServer(createTestApp({ store: { load: async () => data }, demoLogin: true }))
 let vite
 let browser
 const failures = []
@@ -39,9 +40,8 @@ try {
     const context = await browser.newContext({ viewport: { width, height } })
     const page = await context.newPage()
     await page.goto(`${origin}/login`)
-    await page.getByLabel('NYU email', { exact: true }).fill('focus-test@nyu.edu')
-    await page.getByLabel('Password', { exact: true }).fill('fixture-password')
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await page.getByLabel('Sample user', { exact: true }).selectOption('owner-1')
+    await page.getByRole('button', { name: 'Sign in to demo', exact: true }).click()
     await page.waitForURL('**/browse')
 
     for (const [path, ready] of views) {

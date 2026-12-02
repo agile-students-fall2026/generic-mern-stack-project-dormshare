@@ -1,119 +1,100 @@
-
 import { randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
 import { Router } from "express";
+import { body } from "express-validator";
+import { validateRequest } from "../middleware/validateRequest.js";
 
 export const accountRouter = Router();
-
-const emailOf = (value) => typeof value === "string" ? value.trim().toLowerCase() : "";
-const profile = ({ id, email, displayName, campusArea, emailVerified }) =>
-  ({ id, email, displayName, campusArea, emailVerified });
 const fail = (res, status, error) => res.status(status).json({ error });
+const profile = (user) => user.kind === "demo" ? {
+  id: user.id, email: "", displayName: user.name, campusArea: user.campusArea ?? "",
+  emailVerified: false, isDemo: true,
+} : Object.fromEntries(["id", "email", "displayName", "campusArea", "emailVerified"].map((key) => [key, user[key]]));
+const emailRule = () => body("email").isString().bail().trim().toLowerCase().matches(/^[^\s@]+@nyu\.edu$/);
+const passwordRule = () => body("password").isString().bail().custom((value) => value.length >= 8 && value.length <= 128);
+const textRule = (field) => body(field).isString().bail().trim().custom((value) => value.length > 0 && value.length <= 80);
 
-function session(request, user) {
-  const token = randomBytes(32).toString("hex");
-  request.app.locals.auth.sessions.set(token, user.id);
+async function session(request, user) {
+  const token = await request.app.locals.tokens.issue(user);
   return { user: profile(user), token };
 }
 
 async function requireAccount(request, response, next) {
+  response.set("Cache-Control", "no-store");
   if (!request.authenticatedUserId) return fail(response, 401, "Sign in required.");
-
-  const { users } = await request.app.locals.mockDataStore.load();
-  request.accountUser = users.find((user) => user.id === request.authenticatedUserId);
-
-  if (!request.accountUser) return fail(response, 401, "Account not found.");
+  const snapshot = request.accountSnapshot ?? await request.app.locals.accounts.findById(request.authenticatedUserId);
+  if (!snapshot) return fail(response, 401, "Account not found.");
+  request.accountUser = snapshot.user;
   next();
 }
 
-// Create an NYU account. Verification is simulated for the Sprint 2 demo.
-accountRouter.post("/auth/signup", async (request, response) => {
-  const { fullName, password } = request.body ?? {};
-  const name = typeof fullName === "string" ? fullName.trim() : "";
-  const email = emailOf(request.body?.email);
+accountRouter.get("/auth/demo-users", async (request, response) => {
+  if (!request.app.locals.demoLoginEnabled) return fail(response, 404, "Demo sign-in is unavailable.");
+  const users = await request.app.locals.accounts.demoUsers();
+  if (!users.length) return response.json([]);
+  const data = await request.app.locals.mockDataStore.load();
+  response.json(users.map((user) => ({
+    id: user.id, displayName: user.name,
+    borrowedRentals: data.rentals.filter((rental) => rental.borrowerId === user.id).length,
+    conversations: data.conversations.filter((chat) => chat.participantIds.includes(user.id)).length,
+  })));
+});
 
-  if (!name || name.length > 80 || !/^[^\s@]+@nyu\.edu$/.test(email) ||
-      typeof password !== "string" || password.length < 8 || password.length > 128) {
-    return fail(response, 400, "Enter a valid name, NYU email, and password (8-128 characters).");
-  }
+accountRouter.post("/auth/demo-login", async (request, response) => {
+  if (!request.app.locals.demoLoginEnabled) return fail(response, 404, "Demo sign-in is unavailable.");
+  const { userId } = request.body ?? {};
+  if (typeof userId !== "string" || !userId.trim()) return fail(response, 400, "Choose a sample user.");
+  const snapshot = await request.app.locals.accounts.findById(userId);
+  if (snapshot?.user.kind !== "demo") return fail(response, 404, "Sample user not found.");
+  response.json(await session(request, snapshot.user));
+});
 
-  const { users } = await request.app.locals.mockDataStore.load();
-  const { credentials } = request.app.locals.auth;
-
-  if (users.some((user) => emailOf(user.email) === email)) {
-    return fail(response, 409, "An account with this email already exists.");
-  }
-
-  const user = {
-    id: `account-${randomBytes(8).toString("hex")}`,
-    name, displayName: name, email, campusArea: "", emailVerified: false,
-  };
+accountRouter.post("/auth/signup", validateRequest([textRule("fullName"), emailRule(), passwordRule()], {
+  message: "Enter a valid name, NYU email, and password (8-128 characters).",
+}), async (request, response) => {
+  const { fullName: name, email, password } = request.validated.body;
+  const user = { id: `account-${randomBytes(8).toString("hex")}`, kind: "registered", authVersion: 0,
+    name, displayName: name, email, campusArea: "", emailVerified: false };
   const salt = randomBytes(16).toString("hex");
   const demoCode = String(randomInt(100000, 1000000));
-
-  credentials.set(email, { salt, hash: scryptSync(password, salt, 32), code: demoCode });
-  users.push(user);
-
-  response.status(201).json({ user: profile(user), demoCode });
+  const snapshot = await request.app.locals.accounts.create(user, { salt, hash: scryptSync(password, salt, 32), code: demoCode });
+  response.status(201).json({ user: profile(snapshot.user), demoCode });
 });
 
-// Verify the six-digit demo code.
-accountRouter.post("/auth/verify", async (request, response) => {
-  const email = emailOf(request.body?.email);
-  const { users } = await request.app.locals.mockDataStore.load();
-  const account = request.app.locals.auth.credentials.get(email);
-  const user = users.find((item) => emailOf(item.email) === email);
-
-  if (!account || !user || typeof request.body?.code !== "string" ||
-      !/^\d{6}$/.test(request.body.code) || request.body.code !== account.code) {
-    return fail(response, 400, "Invalid verification code.");
-  }
-
-  user.emailVerified = true;
-  delete account.code;
-  response.json({ user: profile(user) });
+accountRouter.post("/auth/verify", validateRequest([emailRule(), body("code").isString().bail().matches(/^\d{6}$/)], {
+  message: "Invalid verification code.",
+}), async (request, response) => {
+  const { email, code } = request.validated.body;
+  const snapshot = await request.app.locals.accounts.verify(email, code);
+  if (!snapshot) return fail(response, 400, "Invalid verification code.");
+  response.json({ user: profile(snapshot.user) });
 });
 
-
-// Sign in using the registered email and password.
 accountRouter.post("/auth/login", async (request, response) => {
-  const email = emailOf(request.body?.email);
+  const email = typeof request.body?.email === "string" ? request.body.email.trim().toLowerCase() : "";
   const password = request.body?.password;
-  const { credentials } = request.app.locals.auth;
-  const account = credentials.get(email);
-
-  if (!account || typeof password !== "string" || password.length > 128 ||
-      !timingSafeEqual(scryptSync(password, account.salt, 32), account.hash)) {
+  if (!/^[^\s@]+@nyu\.edu$/.test(email) || typeof password !== "string" || password.length > 128) {
     return fail(response, 401, "Invalid email or password.");
   }
-
-  const { users } = await request.app.locals.mockDataStore.load();
-  const user = users.find((item) => item.email === email);
-
-  if (!user || credentials.get(email) !== account) return fail(response, 401, "Invalid email or password.");
-  if (!user.emailVerified) return fail(response, 403, "Verify your email first.");
-
-  response.json(session(request, user));
+  const accounts = request.app.locals.accounts;
+  const snapshot = await accounts.findByEmail(email);
+  const credentials = snapshot?.credentials;
+  if (!credentials || !timingSafeEqual(scryptSync(password, credentials.salt, 32), credentials.hash) ||
+      !await accounts.isCurrent(snapshot)) return fail(response, 401, "Invalid email or password.");
+  if (!snapshot.user.emailVerified) return fail(response, 403, "Verify your email first.");
+  response.json(await session(request, snapshot.user));
 });
 
-// Read and update the signed-in user's profile.
 accountRouter.get("/users/me", requireAccount, (request, response) => {
   response.json({ user: profile(request.accountUser) });
 });
 
-accountRouter.put("/users/me", requireAccount, (request, response) => {
-  const { displayName, campusArea } = request.body ?? {};
-
-  if (![displayName, campusArea].every(
-    (value) => typeof value === "string" && value.trim() && value.trim().length <= 80
-  )) {
-    return fail(response, 400, "Display name and campus area are required (max 80 characters).");
-  }
-
-  Object.assign(request.accountUser, {
-    name: displayName.trim(),
-    displayName: displayName.trim(),
-    campusArea: campusArea.trim(),
-  });
-
-  response.json({ user: profile(request.accountUser) });
+accountRouter.put("/users/me", requireAccount, async (request, response, next) => {
+  if (request.accountUser.kind === "demo") return fail(response, 403, "Sample profiles cannot be edited.");
+  next();
+}, validateRequest([textRule("displayName"), textRule("campusArea")], {
+  message: "Display name and campus area are required (max 80 characters).",
+}), async (request, response) => {
+  const snapshot = await request.app.locals.accounts.updateProfile(request.authenticatedUserId, request.validated.body);
+  if (!snapshot) return fail(response, 401, "Account not found.");
+  response.json({ user: profile(snapshot.user) });
 });

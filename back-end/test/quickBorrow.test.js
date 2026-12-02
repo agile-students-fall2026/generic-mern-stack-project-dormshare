@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, it } from "mocha";
 import { expect } from "chai";
-import { createApp } from "../app.js";
+import { createTestApp as createApp, fixtureToken } from "./helpers/app.js";
 import { mockData } from "./fixtures.js";
 import { startTestServer } from "./helpers/server.js";
 
 describe("Quick Borrow routes (#114)", () => {
   let data;
   let server;
+  let ownerToken;
 
   beforeEach(async () => {
     data = mockData();
@@ -16,7 +17,9 @@ describe("Quick Borrow routes (#114)", () => {
       approximateArea: "Dorm lobby", details: "Need it for 20 minutes.",
       createdAt: "2026-11-05T09:00:00Z",
     });
-    server = await startTestServer(createApp({ store: { load: async () => data } }));
+    const app = createApp({ store: { load: async () => data } });
+    ownerToken = await fixtureToken(app, "owner-1");
+    server = await startTestServer(app);
   });
 
   afterEach(async () => { await server?.close(); });
@@ -24,7 +27,7 @@ describe("Quick Borrow routes (#114)", () => {
   async function api(method, path = "", body) {
     const response = await fetch(`${server.baseUrl}/api/quick-borrow${path}`, {
       method,
-      headers: { "content-type": "application/json" },
+      headers: { authorization: `Bearer ${ownerToken}`, "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     return { status: response.status, body: await response.json() };

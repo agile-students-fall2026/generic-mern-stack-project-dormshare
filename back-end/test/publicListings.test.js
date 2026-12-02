@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, it } from "mocha";
 import { expect } from "chai";
-import { createApp } from "../app.js";
+import { createTestApp as createApp, fixtureToken } from "./helpers/app.js";
 import { mockData } from "./fixtures.js";
 import { startTestServer } from "./helpers/server.js";
 
 describe("Public listing routes (#116)", () => {
   let data;
   let server;
+  let app;
 
   beforeEach(async () => {
     data = mockData();
@@ -16,13 +17,14 @@ describe("Public listing routes (#116)", () => {
       { ...lamp, id: 3, title: "Paper Tray", status: "draft" },
       { ...lamp, id: 4, title: "Floor Lamp", status: "paused" },
     );
-    server = await startTestServer(createApp({ store: { load: async () => data } }));
+    app = createApp({ store: { load: async () => data } });
+    server = await startTestServer(app);
   });
 
   afterEach(async () => { await server?.close(); });
 
-  async function get(path = "") {
-    const response = await fetch(`${server.baseUrl}/api/listings${path}`);
+  async function get(path = "", token) {
+    const response = await fetch(`${server.baseUrl}/api/listings${path}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
     return { status: response.status, body: await response.json() };
   }
 
@@ -59,10 +61,11 @@ describe("Public listing routes (#116)", () => {
   }
 
   it("keeps the owner route separate and reflects its status changes", async () => {
-    expect((await get("/mine")).body.map((listing) => listing.id)).to.deep.equal([1, 3, 4]);
+    const ownerToken = await fixtureToken(app, "owner-1");
+    expect((await get("/mine", ownerToken)).body.map((listing) => listing.id)).to.deep.equal([1, 3, 4]);
     const update = await fetch(`${server.baseUrl}/api/listings/3/status`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { authorization: `Bearer ${ownerToken}`, "content-type": "application/json" },
       body: JSON.stringify({ status: "published" }),
     });
     expect(update.status).to.equal(200);

@@ -29,65 +29,47 @@ function Profile() {
         </h2>
         <p>
           <span className="ds-status">
-            {currentUser.emailVerified
+            {currentUser.isDemo ? 'Sample account' : currentUser.emailVerified
               ? 'Demo email confirmed'
               : 'Demo email not confirmed'}
           </span>
         </p>
-        <p>{currentUser.email}</p>
+        {currentUser.email && <p>{currentUser.email}</p>}
         {currentUser.campusArea && <p>{currentUser.campusArea}</p>}
         <p className="ds-account-help">
-          This profile is part of the account demo.
-          Account changes reset when you reload.
+          {currentUser.isDemo
+            ? 'You are using shared sample data. Changes reset when the backend restarts.'
+            : 'This profile is part of the account demo. Account changes reset when you reload.'}
         </p>
       </section>
 
       <section
         className="profile-section"
-        aria-labelledby="profile-renter-heading"
+        aria-labelledby="profile-mine-heading"
       >
-        <h2 id="profile-renter-heading">As a renter</h2>
-        <p className="ds-account-help">
-          Borrow items from other students.
-        </p>
+        <h2 id="profile-mine-heading">My listings and requests</h2>
         <div className="ds-account-actions">
-          <Link
-            to="/requests-board"
-            className="ds-button ds-button--secondary"
-          >
-            Requests board
-          </Link>
-          <Link
-            to="/renter-dashboard"
-            className="ds-button ds-button--secondary"
-          >
-            Renter dashboard
-          </Link>
-        </div>
-      </section>
-
-      <section
-        className="profile-section"
-        aria-labelledby="profile-owner-heading"
-      >
-        <h2 id="profile-owner-heading">As an owner</h2>
-        <p className="ds-account-help">
-          Lend your items to other students.
-        </p>
-        <div className="ds-account-actions">
-          <Link
-            to="/listings"
-            className="ds-button ds-button--secondary"
-          >
+          <Link to="/listings" className="ds-button ds-button--secondary">
             My listings
           </Link>
-          <Link
-            to="/owner-dashboard"
-            className="ds-button ds-button--secondary"
-          >
-            Owner dashboard
+          <Link to="/renter-dashboard#saved-items-heading" className="ds-button ds-button--secondary">
+            Saved listings
+          </Link>
+          <Link to="/requests-board?tab=mine" className="ds-button ds-button--secondary">
+            My requests
+          </Link>
+          <Link to="/requests-board?tab=answered" className="ds-button ds-button--secondary">
+            Answered requests
           </Link>
         </div>
+        <nav className="profile-links" aria-label="Activity">
+          <Link to="/renter-dashboard" className="ds-text-link">
+            Borrowing activity
+          </Link>
+          <Link to="/owner-dashboard" className="ds-text-link">
+            Lending activity
+          </Link>
+        </nav>
       </section>
 
       <section
@@ -113,9 +95,9 @@ function Profile() {
           <Link to="/report" className="ds-text-link">
             Report a problem
           </Link>
-          <Link to="/setup-profile" className="ds-text-link">
+          {!currentUser.isDemo && <Link to="/setup-profile" className="ds-text-link">
             Edit profile
-          </Link>
+          </Link>}
         </nav>
         <button
           type="button"

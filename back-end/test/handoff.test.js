@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it } from "mocha";
 import { expect } from "chai";
-import { createApp } from "../app.js";
+import { createTestApp as createApp, fixtureToken } from "./helpers/app.js";
 import { mockData } from "./fixtures.js";
 import { startTestServer } from "./helpers/server.js";
 
@@ -9,6 +9,7 @@ import { startTestServer } from "./helpers/server.js";
 describe("Handoff routes (#113)", () => {
   let data;
   let server;
+  let ownerToken;
   const rental = (id) => data.rentals.find((item) => item.id === id);
 
   beforeEach(async () => {
@@ -23,7 +24,9 @@ describe("Handoff routes (#113)", () => {
       { ...asBorrower, id: 702, status: "active" },
       { ...base, id: 801, ownerId: "owner-2", borrowerId: "student-2", status: "confirmed" },
     );
-    server = await startTestServer(createApp({ store: { load: async () => data } }));
+    const app = createApp({ store: { load: async () => data } });
+    ownerToken = await fixtureToken(app, "owner-1");
+    server = await startTestServer(app);
   });
 
   afterEach(async () => { await server?.close(); });
@@ -31,7 +34,7 @@ describe("Handoff routes (#113)", () => {
   async function api(method, path, body) {
     const response = await fetch(`${server.baseUrl}/api/handoff${path}`, {
       method,
-      headers: { "content-type": "application/json" },
+      headers: { authorization: `Bearer ${ownerToken}`, "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     return { status: response.status, body: await response.json() };

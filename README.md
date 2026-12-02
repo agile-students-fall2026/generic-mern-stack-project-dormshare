@@ -75,6 +75,12 @@ All team members participate as developers. Product Owner and Scrum Master respo
 
 Sprint 1 implemented the frontend workflows with mock data. Sprint 2 adds Express API routes, serves static files, and connects the frontend to the backend.
 
+Sprint 3 plans database persistence and JWT authorization. The
+[database and API contract](docs/design/197-database-contract.md) records the
+proposed schemas, ID conventions, feature ownership and integration boundaries
+for review before the feature migrations. It does not mean persistence is already
+implemented.
+
 ## UX Design
 
 The application's user experience documentation, including the app map, wireframes, screen descriptions, and prototype information, is available in:
@@ -112,7 +118,12 @@ npm --prefix back-end install
 npm --prefix front-end install
 ```
 
-Add `MOCKAROO_API_KEY` to `back-end/.env` using the key shared privately by the team. For a new setup, copy `back-end/.env.example` to `back-end/.env` first. Preserve any values in an existing `.env`, including `MONGODB_URI`. Keep the key out of version control. [Backend setup](./back-end/README.md)
+Add the team's private Atlas `MONGODB_URI` (including the application database
+name) to `back-end/.env`. Normal backend startup waits for Atlas before opening
+HTTP. The staged migration also needs `MOCKAROO_API_KEY` for unmigrated features.
+For a new setup, copy `back-end/.env.example` to `back-end/.env` first; preserve
+existing settings. Keep all credentials out of version control.
+[Backend setup and isolated Atlas checks](./back-end/README.md)
 
 ### Run the development servers
 
@@ -160,7 +171,9 @@ npm --prefix front-end test
 npm --prefix front-end run lint
 ```
 
-The backend coverage report includes `app.js` and files under `back-end/routes/`.
+The backend coverage report includes `app.js`, `startServer.js`, routes, database
+helpers and models. Fixture tests do not contact Atlas; see the backend guide for
+the explicit `test:atlas` command and its isolated test database requirement.
 
 ## Repository Structure
 

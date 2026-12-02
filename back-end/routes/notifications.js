@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { requireUser } from "../middleware/currentUser.js";
 
 const sameId = (a, b) => String(a) === String(b);
 const formatDate = (value) => {
@@ -134,11 +135,11 @@ export function createNotificationsRouter() {
     }));
   };
 
-  router.get("/notifications", async (request, response) => {
+  router.get("/notifications", requireUser, async (request, response) => {
     response.json(await list(request));
   });
 
-  router.patch("/notifications/:id", async (request, response) => {
+  router.patch("/notifications/:id", requireUser, async (request, response) => {
     if (typeof request.body?.isRead !== "boolean") {
       return response.status(400).json({ error: "isRead must be a boolean." });
     }
@@ -150,7 +151,7 @@ export function createNotificationsRouter() {
     response.json({ ...item, isRead: request.body.isRead });
   });
 
-  router.post("/notifications/read-all", async (request, response) => {
+  router.post("/notifications/read-all", requireUser, async (request, response) => {
     const items = await list(request);
     const read = readIds(request.currentUserId);
     for (const item of items) read.add(item.id);

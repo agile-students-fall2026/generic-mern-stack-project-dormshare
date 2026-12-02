@@ -3,12 +3,13 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   CURRENT_USER_ID,
   getUser,
-  listingImage,
 } from '../../services/bookings'
+import ListingImage from '../../components/ListingImage.jsx'
 import { cacheListing } from '../../services/mockDataService.js'
 import { getPublicListing } from '../../services/publicListings.js'
 import SaveListingButton, { SavedItemsStatus } from '../../components/SaveListingButton.jsx'
 import Icon from '../../components/Icon.jsx'
+import MessageButton from '../../components/MessageButton.jsx'
 import './itemDetails.css'
 
 function ItemDetails() {
@@ -131,8 +132,8 @@ function ListingDetails({ listing }) {
           <p className="ds-item-category">{listing.category}</p>
           <h1 className="ds-heading" id="item-title">{listing.title}</h1>
           <div className="ds-item-image">
-            <img
-              src={listingImage(listing.id, 480)}
+            <ListingImage
+              listingId={listing.id}
               alt={listing.title}
               width={480}
               height={480}
@@ -169,6 +170,9 @@ function ListingDetails({ listing }) {
                 <SavedItemsStatus />
                 <SaveListingButton listing={listing} />
               </div>
+              <MessageButton listingId={listing.id} participantId={listing.ownerId}>
+                Message {owner?.name ?? 'owner'}
+              </MessageButton>
               <form className="ds-rental-form" onSubmit={handleRequest}>
                 <h2>Select rental dates</h2>
                 <div className="ds-date-fields">
