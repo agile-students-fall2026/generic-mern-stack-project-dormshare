@@ -330,7 +330,8 @@ tests without a database still use the shared `rentals` array.
 
 Until the other features migrate, routes that read the shared `rentals` array
 (dashboards, handoff, reviews, notifications) don't see bookings stored in
-MongoDB. Extensions and cancellations return 503 for stored bookings until #208.
+MongoDB. Extensions, extension decisions and cancellations (#208) are stored the
+same way, as conditional updates on the booking's current status.
 
 | Method | Path | Response |
 | --- | --- | --- |
@@ -403,11 +404,19 @@ the listing's current price, like the frontend `dailyRate()`. If neither is
 usable, approving returns 409 without changing the booking (declining still
 works). A total too large to store returns 400 without changing the booking.
 
+The extra days must be free: asking for or approving an extension that runs into
+another `confirmed`, `active` or `extension_requested` booking of the same
+listing returns 409 without changing anything. Like confirming a request,
+approval re-checks after writing and puts the extension back to pending if an
+overlapping booking was confirmed at the same moment.
+
 POST `/:id/cancel` takes no body. Before pickup, the borrower can withdraw a
 `requested` booking, and either person can cancel a `confirmed` one. Owners
 decline requests with PATCH `/:id/status` instead, so the owner cancelling a
 `requested` booking returns 409. Active, completed, declined, and cancelled
-bookings return 409. People outside the booking get 403.
+bookings return 409. People outside the booking get 403. If the booking changes
+between loading and cancelling (picked up, declined, cancelled in another tab),
+the cancel returns 409 and nothing is overwritten.
 
 Frontend integration remains in #97 and #100.
 

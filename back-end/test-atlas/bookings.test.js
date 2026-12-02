@@ -14,9 +14,9 @@ import { startTestServer } from "../test/helpers/server.js";
 
 loadEnvironment({ directory: fileURLToPath(new URL("../", import.meta.url)) });
 
-// Booking persistence (#207) against an isolated set of Atlas collections.
+// Booking persistence (#207, #208) against an isolated set of Atlas collections.
 // Listings still come from the fixture store until #205's Listing model lands.
-describe("Atlas booking persistence (#207, explicit opt-in)", function () {
+describe("Atlas booking persistence (#207, #208, explicit opt-in)", function () {
   this.timeout(60000);
   const prefix = `test207_${randomUUID().replaceAll("-", "")}`;
   const names = { users: `${prefix}_users`, bookings: `${prefix}_bookings`, counters: `${prefix}_counters` };
@@ -155,9 +155,65 @@ describe("Atlas booking persistence (#207, explicit opt-in)", function () {
     assert.equal((await request({ startDate: endDate, endDate: "2031-05-20" }, "student-3")).status, 201);
   });
 
-  it("leaves extensions and cancellations to #208 instead of pretending to save them", async () => {
-    const { body } = await request({ startDate: "2031-06-01", endDate: "2031-06-02" });
-    assert.equal((await api("POST", `/${body.id}/cancel`)).status, 503);
-    assert.equal((await Booking.findOne({ id: body.id }).lean()).status, "requested");
+  // #208: extensions, decisions and cancellations are stored with the same
+  // conditional updates. Pickup still lives in the shared store until #209, so
+  // the active booking is set up directly in the collection.
+  async function activeBooking(startDate, endDate) {
+    const { body } = await request({ startDate, endDate });
+    await Booking.updateOne({ id: body.id }, { $set: { status: "active" } });
+    return body;
+  }
+
+  it("stores an extension request and the owner's approval", async () => {
+    const booking = await activeBooking("2031-07-01", "2031-07-03");
+    assert.equal((await api("POST", `/${booking.id}/extensions`, { newEndDate: "2031-07-05" }, "owner-1")).status, 403);
+    const asked = await api("POST", `/${booking.id}/extensions`, { newEndDate: "2031-07-05" });
+    assert.equal(asked.status, 201);
+    assert.equal(asked.body.extensionSequence, 1);
+    assert.deepEqual(asked.body.extensionRequest, { newEndDate: "2031-07-05", status: "pending" });
+    assert.ok((await api("GET", "/extension-requests", undefined, "owner-1")).body.some((rental) => rental.id === booking.id));
+    assert.equal((await api("POST", `/${booking.id}/extensions`, { newEndDate: "2031-07-06" })).status, 409);
+
+    assert.equal((await api("PATCH", `/${booking.id}/extensions`, { approve: true })).status, 403);
+    const results = await Promise.all([true, false].map((approve) =>
+      api("PATCH", `/${booking.id}/extensions`, { approve }, "owner-1")));
+    assert.deepEqual(results.map((result) => result.status).sort(), [200, 409]);
+
+    const fresh = await connectDatabase({ uri });
+    try {
+      const stored = await fresh.collection(names.bookings).findOne({ id: booking.id });
+      const winner = results.find((result) => result.status === 200).body;
+      assert.equal(stored.status, "active");
+      assert.equal(stored.extensionSequence, 1);
+      assert.equal(stored.extensionRequest.status, winner.extensionRequest.status);
+      assert.equal(stored.endDate, winner.extensionRequest.status === "approved" ? "2031-07-05" : "2031-07-03");
+      assert.equal(stored.totalPrice, winner.extensionRequest.status === "approved" ? 20 : 10);
+    } finally { await fresh.close(); }
+  });
+
+  it("refuses extra days that someone else has booked", async () => {
+    const booking = await activeBooking("2031-08-01", "2031-08-03");
+    const next = await request({ startDate: "2031-08-05", endDate: "2031-08-07" }, "student-3");
+    assert.equal((await api("PATCH", `/${next.body.id}/status`, { status: "confirmed" }, "owner-1")).status, 200);
+    assert.equal((await api("POST", `/${booking.id}/extensions`, { newEndDate: "2031-08-06" })).status, 409);
+    assert.equal((await api("POST", `/${booking.id}/extensions`, { newEndDate: "2031-08-05" })).status, 201);
+    assert.equal((await Booking.findOne({ id: booking.id }).lean()).status, "extension_requested");
+  });
+
+  it("stores cancellations and refuses ones the rules don't allow", async () => {
+    const withdrawn = await request({ startDate: "2031-09-01", endDate: "2031-09-02" });
+    assert.equal((await api("POST", `/${withdrawn.body.id}/cancel`, undefined, "owner-1")).status, 409);
+    assert.equal((await api("POST", `/${withdrawn.body.id}/cancel`, undefined, "student-3")).status, 403);
+    assert.equal((await api("POST", `/${withdrawn.body.id}/cancel`)).body.status, "cancelled");
+    assert.equal((await api("POST", `/${withdrawn.body.id}/cancel`)).status, 409);
+
+    const confirmed = await request({ startDate: "2031-09-05", endDate: "2031-09-06" });
+    await api("PATCH", `/${confirmed.body.id}/status`, { status: "confirmed" }, "owner-1");
+    const both = await Promise.all([api("POST", `/${confirmed.body.id}/cancel`, undefined, "owner-1"),
+      api("POST", `/${confirmed.body.id}/cancel`)]);
+    assert.deepEqual(both.map((result) => result.status).sort(), [200, 409]);
+    assert.equal((await Booking.findOne({ id: confirmed.body.id }).lean()).status, "cancelled");
+    // A cancelled booking frees its dates.
+    assert.equal((await request({ startDate: "2031-09-05", endDate: "2031-09-06" }, "student-3")).status, 201);
   });
 });

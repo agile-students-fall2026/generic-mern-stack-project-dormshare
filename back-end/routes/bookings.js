@@ -1,7 +1,7 @@
 // Booking (#91), extension (#95) and cancellation (#99) routes.
 // #207: when the shared database registers the Booking model, requests, lists and
 // owner decisions are stored in MongoDB; otherwise (fixture tests) they use the
-// shared mock data store. Extensions and cancellations move over in #208.
+// shared mock data store. #208 moves extensions and cancellations over too.
 import { Router } from "express";
 import { isCalendarDate } from "../middleware/validateRequest.js";
 
@@ -28,12 +28,13 @@ const isRate = (value) => Number.isFinite(value) && value >= 0;
 export const BLOCKING_STATUSES = ["confirmed", "active", "extension_requested"];
 const overlaps = (rental, startDate, endDate) => rental.startDate < endDate && startDate < rental.endDate;
 const DATES_TAKEN = "Those dates overlap another confirmed booking for this listing.";
+const EXTRA_DAYS_TAKEN = "The item is booked by someone else for those extra days.";
 
 // Daily rate for a booking: the agreed rate stored on it, falling back to the
 // listing's current price like the frontend dailyRate(). Null if neither is usable.
-const dailyRate = (data, rental) => {
+const dailyRate = async (bookings, rental) => {
   if (isRate(rental.terms?.pricePerDay)) return rental.terms.pricePerDay;
-  const listingPrice = data.listings.find((listing) => listing.id === rental.listingId)?.price;
+  const listingPrice = (await bookings.findListing(rental.listingId))?.price;
   return isRate(listingPrice) ? listingPrice : null;
 };
 
@@ -214,21 +215,11 @@ bookingsRouter.patch("/:id/status", async (request, response) => {
   response.json(updated);
 });
 
-// Extensions and cancellations still change the shared mock store; #208 moves
-// them to MongoDB. Until then they answer 503 for stored bookings rather than
-// pretending to save a change.
-const notMigratedYet = (request, response, next) => {
-  if (request.bookings.persistent) {
-    return fail(response, 503, "Extensions and cancellations aren't connected to the database yet.");
-  }
-  next();
-};
+// ---- Extensions (#95, persisted in #208) ----
 
-// ---- Extensions (#95) ----
-
-// Borrower asks to return an active rental later.
-bookingsRouter.post("/:id/extensions", notMigratedYet, (request, response) => {
-  const { rental } = request;
+// Borrower asks to return an active rental later. The extra days must be free.
+bookingsRouter.post("/:id/extensions", async (request, response) => {
+  const { rental, bookings } = request;
   const { newEndDate } = request.body ?? {};
 
   if (!sameId(rental.borrowerId, request.currentUserId)) {
@@ -239,17 +230,22 @@ bookingsRouter.post("/:id/extensions", notMigratedYet, (request, response) => {
     return fail(response, 400, "newEndDate must be a YYYY-MM-DD date after the current return date.");
   }
   if (newEndDate < earliestToday()) return fail(response, 400, "newEndDate cannot be in the past.");
+  const extraDays = { listingId: rental.listingId, startDate: rental.endDate, endDate: newEndDate, excludeId: rental.id };
+  if (await bookings.hasOverlap(extraDays)) return fail(response, 409, EXTRA_DAYS_TAKEN);
 
-  rental.extensionSequence = (rental.extensionSequence ?? 0) + 1;
-  rental.status = "extension_requested";
-  rental.extensionRequest = { newEndDate, status: "pending" };
-  response.status(201).json(rental);
+  const updated = await bookings.transition(rental, "active", {
+    status: "extension_requested",
+    extensionSequence: (rental.extensionSequence ?? 0) + 1,
+    extensionRequest: { newEndDate, status: "pending" },
+  });
+  if (!updated) return fail(response, 409, "Only active bookings can be extended.");
+  response.status(201).json(updated);
 });
 
 // Owner approves or declines. Either way the rental goes back to active;
 // if approved, the return date moves and the extra days are added to the total.
-bookingsRouter.patch("/:id/extensions", notMigratedYet, (request, response) => {
-  const { rental } = request;
+bookingsRouter.patch("/:id/extensions", async (request, response) => {
+  const { rental, bookings } = request;
   const { approve } = request.body ?? {};
 
   if (typeof approve !== "boolean") return fail(response, 400, "approve must be true or false.");
@@ -261,25 +257,38 @@ bookingsRouter.patch("/:id/extensions", notMigratedYet, (request, response) => {
   }
 
   const { newEndDate } = rental.extensionRequest;
+  const before = { endDate: rental.endDate, totalPrice: rental.totalPrice };
+  const changes = { status: "active", extensionRequest: { newEndDate, status: approve ? "approved" : "declined" } };
+  const extraDays = { listingId: rental.listingId, startDate: rental.endDate, endDate: newEndDate, excludeId: rental.id };
   if (approve) {
-    const pricePerDay = dailyRate(request.data, rental);
+    const pricePerDay = await dailyRate(bookings, rental);
     if (pricePerDay === null) return fail(response, 409, "This booking has no usable daily rate.");
     const totalPrice = roundCents(rental.totalPrice + countDays(rental.endDate, newEndDate) * pricePerDay);
     if (!Number.isFinite(totalPrice)) return fail(response, 400, "Booking total is too large.");
-    rental.endDate = newEndDate;
-    rental.totalPrice = totalPrice;
+    // Someone else may have been confirmed for those days since the request.
+    if (await bookings.hasOverlap(extraDays)) return fail(response, 409, EXTRA_DAYS_TAKEN);
+    Object.assign(changes, { endDate: newEndDate, totalPrice });
   }
-  rental.status = "active";
-  rental.extensionRequest = { newEndDate, status: approve ? "approved" : "declined" };
-  response.json(rental);
+
+  const updated = await bookings.transition(rental, "extension_requested", changes);
+  if (!updated) return fail(response, 409, "There is no pending extension request.");
+  // Same race guard as confirming a request: if an overlapping booking was
+  // confirmed at the same moment, put the extension back to pending.
+  if (approve && await bookings.hasOverlap(extraDays)) {
+    await bookings.transition(updated, "active", {
+      ...before, status: "extension_requested", extensionRequest: { newEndDate, status: "pending" },
+    });
+    return fail(response, 409, EXTRA_DAYS_TAKEN);
+  }
+  response.json(updated);
 });
 
-// ---- Cancellation (#99) ----
+// ---- Cancellation (#99, persisted in #208) ----
 
 // Before pickup: the borrower can withdraw a request; once confirmed, either
 // person can cancel. Owners decline requests instead of cancelling them.
-bookingsRouter.post("/:id/cancel", notMigratedYet, (request, response) => {
-  const { rental, currentUserId } = request;
+bookingsRouter.post("/:id/cancel", async (request, response) => {
+  const { rental, bookings, currentUserId } = request;
   const isBorrower = sameId(rental.borrowerId, currentUserId);
   const isOwner = sameId(rental.ownerId, currentUserId);
 
@@ -292,6 +301,11 @@ bookingsRouter.post("/:id/cancel", notMigratedYet, (request, response) => {
     return fail(response, 409, reason);
   }
 
-  rental.status = "cancelled";
-  response.json(rental);
+  const updated = await bookings.transition(rental, rental.status, { status: "cancelled" });
+  if (!updated) {
+    // Changed in between (picked up, declined, or already cancelled).
+    const current = await bookings.find(rental.id);
+    return fail(response, 409, `A ${current?.status ?? "changed"} booking cannot be cancelled.`);
+  }
+  response.json(updated);
 });
