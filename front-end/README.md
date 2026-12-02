@@ -75,7 +75,9 @@ PLAYWRIGHT_MODULE=/absolute/path/to/playwright/index.mjs BROWSER=webkit node tes
 
 Use `BROWSER_EXECUTABLE=/absolute/path/to/browser` to select an installed browser.
 The browser checks cover reload, expiry, revocation, retry, recovery navigation,
-anonymous access and delayed saved-item responses after switching accounts.
+anonymous access, pending save/unsave across page navigation, and delayed
+saved-item responses after switching accounts. Use `SESSION_SCENARIO='pending save'`
+to run a matching scenario on its own.
 
 ## Password recovery
 

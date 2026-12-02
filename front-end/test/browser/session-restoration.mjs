@@ -22,13 +22,13 @@ let vite
 let browser
 let passed = 0
 
-async function request(path, body, token) {
+async function request(path, body, token, method = 'POST') {
   const response = await fetch(`${backend.baseUrl}/api${path}`, {
-    method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify(body),
   })
   assert.ok(response.ok, `Fixture setup failed (${response.status})`)
-  return response.json()
+  return response.status === 204 ? null : response.json()
 }
 
 try {
@@ -40,6 +40,7 @@ try {
   browser = await playwright[browserType].launch({ headless: true, ...(process.env.BROWSER_EXECUTABLE ? { executablePath: process.env.BROWSER_EXECUTABLE } : {}) })
 
   async function scenario(name, run) {
+    if (process.env.SESSION_SCENARIO && !name.includes(process.env.SESSION_SCENARIO)) return
     const context = await browser.newContext()
     const page = await context.newPage()
     const errors = []
@@ -162,7 +163,10 @@ try {
     await page.route('**/api/saved-items', (route) => route.fulfill({ status: 401, json: { error: 'Expired.' } }))
     await navigate(page, '/profile')
     await page.getByRole('heading', { name: 'Profile', exact: true }).waitFor()
-    await navigate(page, '/browse')
+    await navigate(page, '/browse/2')
+    const rejected = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/saved-items' && response.request().method() === 'POST')
+    await page.getByRole('button', { name: 'Save item: Projector', exact: true }).click()
+    assert.equal((await rejected).status(), 401)
     await page.waitForFunction(async () => (await import('/src/services/mockDataService.js')).CURRENT_USER_ID === null)
     assert.equal(await page.evaluate((key) => sessionStorage.getItem(key), tokenKey), null)
     assert.deepEqual((await state(page)).rentals, [])
@@ -201,6 +205,8 @@ try {
     await page.getByLabel('Password', { exact: true }).fill('Synthetic session password 203')
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await page.waitForURL('**/setup-profile')
+    // Finish background account reads before testing a full document reload.
+    await page.waitForLoadState('networkidle')
     await page.reload()
     await page.getByRole('heading', { name: 'Set up your profile', exact: true }).waitFor()
     await page.getByLabel('Display name', { exact: true }).fill('Session student')
@@ -208,11 +214,50 @@ try {
     await page.getByRole('button', { name: 'Save profile', exact: true }).click()
     await page.waitForURL('**/browse')
     await page.getByRole('heading', { name: 'Listings', exact: true }).waitFor()
+    await page.waitForLoadState('networkidle')
     await page.goto(`${origin}/profile`)
     await page.getByRole('heading', { name: 'Profile', exact: true }).waitFor()
     assert.equal((await state(page)).id, account.user.id)
     await page.getByText('Washington Square', { exact: true }).waitFor()
   })
+
+  for (const method of ['POST', 'DELETE']) {
+    await scenario(`pending ${method === 'POST' ? 'save' : 'unsave'} stays current when navigating to borrowing activity`, async (page) => {
+      const owner = await request('/auth/demo-login', { userId: 'owner-1' })
+      await request('/saved-items', { listingId: 2 }, owner.token, method === 'POST' ? 'DELETE' : 'POST')
+      await page.goto(`${origin}/login`)
+      await demo(page)
+      await navigate(page, '/browse/2')
+      const started = Promise.withResolvers()
+      const release = Promise.withResolvers()
+      await page.route('**/api/saved-items', async (route) => {
+        if (route.request().method() !== method) return route.continue()
+        started.resolve()
+        await release.promise
+        await route.continue()
+      })
+      const response = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/saved-items' && response.request().method() === method)
+      try {
+        await page.getByRole('button', { name: `${method === 'POST' ? 'Save' : 'Unsave'} item: Projector`, exact: true }).click()
+        await started.promise
+        await navigate(page, '/profile')
+        await page.getByRole('heading', { name: 'Profile', exact: true }).waitFor()
+        await navigate(page, '/community-rules')
+        await page.getByRole('heading', { name: 'Sharing within NYU', exact: true }).waitFor()
+        await navigate(page, '/renter-dashboard')
+        await page.getByRole('heading', { name: 'Borrowing', exact: true }).waitFor()
+        // Wait until the arriving route has settled its initial saved-item read.
+        await page.getByRole('status').filter({ hasText: 'Loading saved items' }).waitFor({ state: 'hidden' })
+        release.resolve()
+        assert.ok((await response).ok())
+        if (method === 'POST') {
+          await page.getByRole('button', { name: 'Unsave Projector', exact: true }).waitFor({ timeout: 5000 })
+        } else {
+          await page.getByRole('heading', { name: 'No saved items yet', exact: true }).waitFor({ timeout: 5000 })
+        }
+      } finally { release.resolve() }
+    })
+  }
 
   await scenario('a late save from the previous account cannot populate the next saved list', async (page) => {
     await page.goto(`${origin}/login`)
@@ -263,6 +308,7 @@ try {
     assert.equal((await state(page)).id, 'student-2')
   })
 
+  assert.ok(passed > 0, 'No session scenarios selected.')
   console.log(`${passed} ${browserType} session scenarios passed.`)
 } finally {
   await browser?.close()

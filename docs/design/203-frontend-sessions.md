@@ -52,6 +52,15 @@ old saved lists, errors and pending IDs. Old loads and save mutations cannot
 publish results into another identity. Clear browser-only booking markers when
 identity changes, alongside the existing shared data cache invalidation.
 
+Browse, listing details and borrowing activity share one account-scoped
+SavedItemsProvider above their route groups. Navigation within an account keeps
+the saved list and pending operations mounted. A save or unsave that completes
+after navigating must update the destination view. Private route guards remain
+before bootstrap. The provider never gates public routes and makes private
+reads only for a validated account ID. Account switches still replace its state
+through the identity revision. Public account, recovery and community-rules
+navigation share this provider so pending changes also survive those detours.
+
 No refresh tokens, cross-tab sessions, server changes, new dependencies or
 persisted recovery state are included. #204 owns persisted recovery.
 
@@ -96,3 +105,27 @@ persisted recovery state are included. #204 owns persisted recovery.
   changed and no live emails were sent.
 - Peer review and merge remain required for completion of #203. #204 remains
   separate.
+
+## Saved-item navigation review fix
+
+Omer's review identified saved-item state lost when the provider unmounts during
+navigation. Direct browse-to-activity navigation preserved state in the tested
+route layout. Visiting Profile before borrowing activity reproduced the stale
+view for both delayed saves and delayed unsaves. Community Rules reproduced the
+same gap when it remained outside the provider.
+
+App now uses one SavedItemsProvider across all routes. The provider resets its
+account data on identity revision changes without remounting its child pages.
+That preserves sign-in callbacks and public recovery navigation. It never waits
+for saved-item loading before rendering those pages. Restoration and required
+identity checks still run before private bootstrap, and anonymous sessions do
+not request saved items.
+
+Both navigation regressions failed before correction and now pass. All 14
+browser scenarios pass in Chromium and WebKit. Existing late-load and late-save
+account-switch checks still pass. All 245 frontend tests, lint, build and
+whitespace checks pass. Backend source is unchanged; the earlier 584 backend
+tests and 18 Atlas checks remain the recorded backend validation.
+
+Independent correctness and security re-review found no outstanding issue in
+this navigation fix. Omer's peer re-review remains pending.

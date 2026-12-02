@@ -49,72 +49,70 @@ function App() {
       <Navbar />
 
       <Routes>
-        {/* Authentication */}
-        <Route path="/" element={<Welcome />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/forgot-password" element={<ForgotPassword />} />
-        <Route path="/reset-password" element={<ResetPassword />} />
-        <Route path="/signup" element={<Signup />} />
-        <Route path="/verify-email" element={<VerifyEmail />} />
-        <Route element={<SessionBoundary requireUser />}>
-          <Route path="/setup-profile" element={<SetupProfile />} />
-          <Route path="/quick-borrow" element={<QuickBorrow />} />
+        <Route element={<SavedItemsProvider />}>
+          {/* Authentication */}
+          <Route path="/" element={<Welcome />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/signup" element={<Signup />} />
+          <Route path="/verify-email" element={<VerifyEmail />} />
+          <Route element={<SessionBoundary />}>
+            <Route element={<SessionBoundary requireUser />}>
+              <Route path="/setup-profile" element={<SetupProfile />} />
+              <Route path="/quick-borrow" element={<QuickBorrow />} />
 
-          <Route element={<MockData />}>
-            {/* Listings and owner dashboard */}
-            <Route path="/listings" element={<MyListings />} />
-            <Route path="/listings/new" element={<CreateListing />} />
-            <Route path="/owner-dashboard" element={<OwnerDashboard />} />
+              <Route element={<MockData />}>
+                {/* Listings and owner dashboard */}
+                <Route path="/listings" element={<MyListings />} />
+                <Route path="/listings/new" element={<CreateListing />} />
+                <Route path="/owner-dashboard" element={<OwnerDashboard />} />
 
-            {/* Chat */}
-            <Route path="/inbox" element={<Inbox />} />
+                {/* Chat */}
+                <Route path="/inbox" element={<Inbox />} />
 
-            {/* Booking */}
-            <Route path="/listings/:listingId/request" element={<Booking />} />
-            <Route path="/booking-requests" element={<BookingRequests />} />
-            <Route path="/bookings/:bookingId" element={<BookingDetails />} />
-            <Route path="/bookings/:bookingId/extension" element={<Extensions />} />
-            <Route path="/bookings/:bookingId/cancel" element={<Cancellation />} />
+                {/* Booking */}
+                <Route path="/listings/:listingId/request" element={<Booking />} />
+                <Route path="/booking-requests" element={<BookingRequests />} />
+                <Route path="/bookings/:bookingId" element={<BookingDetails />} />
+                <Route path="/bookings/:bookingId/extension" element={<Extensions />} />
+                <Route path="/bookings/:bookingId/cancel" element={<Cancellation />} />
 
-            {/* Pickup and return */}
-            <Route path="/handoff/:rentalId" element={<PickupReturn />} />
+                {/* Pickup and return */}
+                <Route path="/handoff/:rentalId" element={<PickupReturn />} />
 
-            {/* Profile */}
-            <Route path="/profile" element={<Profile />} />
+                {/* Profile */}
+                <Route path="/profile" element={<Profile />} />
 
-            {/* Reporting */}
-            <Route path="/report" element={<Report />} />
-            <Route path="/report/submitted/:reportId" element={<ReportSubmitted />} />
+                {/* Reporting */}
+                <Route path="/report" element={<Report />} />
+                <Route path="/report/submitted/:reportId" element={<ReportSubmitted />} />
 
-            {/* Reviews */}
-            <Route path="/bookings/:bookingId/review" element={<ReviewParticipant />} />
+                {/* Reviews */}
+                <Route path="/bookings/:bookingId/review" element={<ReviewParticipant />} />
 
-            {/* Notifications */}
-            <Route path="/notifications" element={<Notifications />} />
+                {/* Notifications */}
+                <Route path="/notifications" element={<Notifications />} />
 
-            {/* Requests */}
-            <Route path="/requests" element={<ItemRequests />} />
-            <Route path="/requests-board" element={<RequestsBoard />} />
+                {/* Requests */}
+                <Route path="/requests" element={<ItemRequests />} />
+                <Route path="/requests-board" element={<RequestsBoard />} />
 
-            <Route element={<SavedItemsProvider />}>
-              <Route path="/renter-dashboard" element={<RenterDashboard />} />
+                <Route path="/renter-dashboard" element={<RenterDashboard />} />
+              </Route>
             </Route>
-          </Route>
-        </Route>
 
-        {/* Public pages wait for restoration before loading shared data. */}
-        <Route element={<SessionBoundary />}>
-          <Route element={<MockData />}>
-            <Route path="/users/:userId/reputation" element={<Reputation />} />
-            <Route element={<SavedItemsProvider />}>
+            {/* Public pages share the account's saved items with private activity. */}
+            <Route element={<MockData />}>
+              <Route path="/users/:userId/reputation" element={<Reputation />} />
               <Route path="/browse" element={<Browse />} />
               <Route path="/browse/:id" element={<ItemDetails />} />
             </Route>
           </Route>
-        </Route>
 
-        {/* Public community rules */}
-        <Route path="/community-rules" element={<CommunityRules />} />
+          {/* Public community rules */}
+          <Route path="/community-rules" element={<CommunityRules />} />
+        </Route>
       </Routes>
     </BrowserRouter>
   )
