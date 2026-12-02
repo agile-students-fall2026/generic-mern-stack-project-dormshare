@@ -187,6 +187,63 @@ describe("Atlas JWT authorization (#202, explicit opt-in)", function () {
     assert.equal((await User.findOne({ id: other.user.id }).lean()).displayName, "My own profile");
   });
 
+
+  it("queries persisted public listings and filters discovery results (#206)", async () => {
+    const owner = await account("discovery206@nyu.edu");
+    const reads = featureReads;
+    const details = {
+      title: "Discovery [206]", category: "Study supplies",
+      description: "Marker for search.", price: 5,
+      rentalTerms: "Return clean.",
+    };
+
+    const first = await request("POST", "/listings", details, owner.token);
+    const second = await request("POST", "/listings", {
+      ...details, title: "Discovery X206Y", category: "Appliances",
+    }, owner.token);
+    const draft = await request("POST", "/listings", details, owner.token);
+
+    assert.ok([first, second, draft].every((result) => result.status === 201));
+
+    for (const result of [first, second]) {
+      assert.equal((await request("PATCH", `/listings/${result.body.id}/status`,
+        { status: "published" }, owner.token)).status, 200);
+    }
+
+    const search = await request("GET", "/listings?search=discovery");
+    assert.equal(search.status, 200);
+    assert.deepEqual(search.body.map((item) => item.id), [second.body.id, first.body.id]);
+
+    const literal = await request("GET", "/listings?search=%20%5B206%5D%20MARKER%20");
+    assert.deepEqual(literal.body.map((item) => item.id), [first.body.id]);
+
+    const filtered = await request("GET", "/listings?search=discovery&category=Appliances");
+    assert.deepEqual(filtered.body.map((item) => item.id), [second.body.id]);
+
+    assert.deepEqual((await request("GET", "/listings?search=no-match-206")).body, []);
+    assert.equal((await request("GET", "/listings?category=Other")).status, 400);
+    assert.equal((await request("GET", "/listings?search=a&search=b")).status, 400);
+
+    const item = await request("GET", `/listings/${first.body.id}`);
+    assert.equal(item.status, 200);
+    assert.equal(item.body.status, "published");
+    assert.equal(item.body._id, undefined);
+    assert.equal(item.body.createdAt, undefined);
+
+    for (const id of [draft.body.id, "999999", "01", "invalid"]) {
+      assert.equal((await request("GET", `/listings/${id}`)).status, 404);
+    }
+
+    assert.equal((await request("PATCH", `/listings/${first.body.id}/status`,
+      { status: "paused" }, owner.token)).status, 200);
+
+    assert.equal((await request("GET", `/listings/${first.body.id}`)).status, 404);
+    assert.deepEqual((await request("GET", "/listings?search=discovery")).body
+      .map((item) => item.id), [second.body.id]);
+
+    assert.equal(featureReads, reads);
+  });
+
   it("rejects exact expiry, a different signing key and a missing persisted identity", async () => {
     const signedIn = await account("expiry202@nyu.edu");
     const different = createTokenService({ secret: randomBytes(32).toString("hex"), now: () => now });
