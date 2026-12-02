@@ -1,11 +1,13 @@
 import { counterSchema } from "./counter.js";
 import { userSchema } from "./user.js";
+import { listingSchema } from "./listing.js";
 
 // Feature owners add their schemas here. Never register on the global/default
 // connection or create placeholder feature models.
 const definitions = {
   Counter: { schema: counterSchema, collection: "counters" },
   User: { schema: userSchema, collection: "users" },
+  Listing: { schema: listingSchema, collection: "listings" },
 };
 
 export function createModels(connection) {

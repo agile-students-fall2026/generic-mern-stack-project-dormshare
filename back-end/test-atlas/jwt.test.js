@@ -6,6 +6,9 @@ import { after, before, beforeEach, describe, it } from "mocha";
 import { createApp } from "../app.js";
 import { atlasDatabaseName, connectDatabase } from "../database/connection.js";
 import { userSchema } from "../models/user.js";
+import { listingSchema } from "../models/listing.js";
+import { counterSchema } from "../models/counter.js";
+import { createIdAllocator, reserveIds } from "../database/allocateId.js";
 import { createTokenService } from "../services/tokens.js";
 import { mockData } from "../test/fixtures.js";
 import { startTestServer } from "../test/helpers/server.js";
@@ -25,7 +28,9 @@ describe("Atlas JWT authorization (#202, explicit opt-in)", function () {
   let connection;
   let User;
   let uri;
-  let created = false;
+  const listingCollection = collection.replace(/_users$/, "_listings");
+  const counterCollection = collection.replace(/_users$/, "_counters");
+  const created = [];
 
   before(async () => {
     uri = process.env.TEST_MONGODB_URI;
@@ -33,13 +38,18 @@ describe("Atlas JWT authorization (#202, explicit opt-in)", function () {
       throw new Error("Set TEST_MONGODB_URI to a dedicated Atlas database named dormshare_test or dormshare_test_<suffix>.");
     }
     connection = await connectDatabase({ uri });
-    await connection.createCollection(collection);
-    created = true;
+    for (const name of [collection, listingCollection, counterCollection]) {
+      await connection.createCollection(name);
+      created.push(name);
+    }
     User = connection.model("Jwt202", userSchema, collection);
-    await User.init();
+    const Listing = connection.model("TestListing", listingSchema, listingCollection);
+    const Counter = connection.model("TestCounter", counterSchema, counterCollection);
+    await Promise.all([User.init(), Listing.init(), Counter.init()]);
+    await reserveIds(Counter, "listing", 0);
     for (let index = 0; index < 2; index += 1) {
       const app = createApp({
-        database: { connection, models: { User } },
+        database: { connection, models: { User, Listing }, allocateId: createIdAllocator(Counter) },
         tokens: createTokenService({ secret, now: () => now }),
         store: { load: async () => { featureReads += 1; return data; } },
         recovery: { now: () => now, deliver: async (message) => { messages.push(message); } },
@@ -55,7 +65,7 @@ describe("Atlas JWT authorization (#202, explicit opt-in)", function () {
       for (const server of servers) await server.close();
     } finally {
       try {
-        if (created && connection) await connection.collection(collection).drop().catch((error) => {
+        if (connection) for (const name of created) await connection.collection(name).drop().catch((error) => {
           if (error.code !== 26) throw new Error("Could not remove the isolated JWT test collection.");
         });
       } finally { await connection?.close(); }
@@ -125,8 +135,53 @@ describe("Atlas JWT authorization (#202, explicit opt-in)", function () {
       description: "An isolated authorization fixture.", price: 5, rentalTerms: "Return clean." }, owner.token);
     assert.equal(listing.status, 201);
     assert.equal(listing.body.ownerId, owner.user.id);
+    assert.equal(listing.body.status, "draft");
+    assert.equal(listing.body._id, undefined);
+    assert.equal(listing.body.__v, undefined);
+    assert.equal(listing.body.createdAt, undefined);
+
+    const path = `/listings/${listing.body.id}`;
+    const details = {
+      title: "Updated lamp", category: "Study supplies",
+      description: "Updated description.", price: 8,
+      rentalTerms: "Return clean.",
+    };
+
+    assert.equal((await request("PUT", path, details, other.token)).status, 403);
+    assert.equal((await request("PUT", path, { ...details, price: -1 }, owner.token)).status, 400);
+    assert.equal((await request("PUT", path, {
+      ...details, ownerId: other.user.id,
+    }, owner.token)).status, 200);
+
+    const mine = await request("GET", "/listings/mine", undefined, owner.token, servers[1]);
+    assert.equal(mine.status, 200);
+    assert.equal(mine.body[0].title, details.title);
+    assert.equal(mine.body[0].price, 8);
+    assert.equal(mine.body[0].ownerId, owner.user.id);
+    assert.deepEqual((await request("GET", "/listings/mine", undefined, other.token)).body, []);
+
+    const concurrent = await Promise.all(Array.from({ length: 5 }, () =>
+      request("POST", "/listings", details, owner.token)));
+    assert.ok(concurrent.every((result) => result.status === 201));
+    assert.equal(new Set([listing.body.id, ...concurrent.map((result) => result.body.id)]).size, 6);
+
     assert.equal((await request("PATCH", `/listings/${listing.body.id}/status`, { status: "published" }, other.token)).status, 403);
     assert.equal((await request("PATCH", `/listings/${listing.body.id}/status`, { status: "published" }, owner.token)).status, 200);
+    assert.equal((await request("PATCH", `${path}/status`, { status: "paused" }, owner.token)).status, 200);
+
+    const fresh = await connectDatabase({ uri });
+    try {
+      const stored = await fresh.collection(listingCollection).findOne({ id: listing.body.id });
+      assert.equal(stored.status, "paused");
+      assert.equal(stored.title, details.title);
+      assert.equal(stored.ownerId, owner.user.id);
+      assert.ok(stored.createdAt instanceof Date);
+      assert.ok(stored.updatedAt instanceof Date);
+    } finally {
+      await fresh.close();
+    }
+    assert.equal(featureReads, reads);
+
     assert.equal((await request("PUT", "/users/me", { displayName: "My own profile", campusArea: "Library", id: owner.user.id }, other.token)).status, 200);
     assert.equal((await User.findOne({ id: owner.user.id }).lean()).displayName, "Synthetic JWT student");
     assert.equal((await User.findOne({ id: other.user.id }).lean()).displayName, "My own profile");
