@@ -109,8 +109,9 @@ fixture shape. Registered and recovery fixtures remain synthetic test data.
   schema without database writes. No fixture changes or startup seed were needed.
 - Correctness and security reviews have no outstanding findings. Real Mongoose
   query validation and Unicode password length have dedicated regression tests.
-- Seven new Atlas checks and their fresh-process helper pass syntax checks.
-  Live execution remains pending while Atlas network access is unavailable.
+- All 14 Atlas checks pass, including the seven new account checks and their
+  fresh-process persistence helper. Tests used and cleaned up random collections
+  in the dedicated test database. Application records were not changed.
 - The dependency code is still on the reviewed validation branch rather than
   master. Reconcile that integration before merging. This change does not close
-  #201 until Atlas persistence, privacy and unauthorized-access checks pass.
+  #201 until peer review and the required upstream integration are complete.
