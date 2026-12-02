@@ -102,7 +102,7 @@ between identities.
 
 ## Verification on December 1, 2026
 
-- 582 backend tests pass. Measured coverage is 98.91% statements and 96.21%
+- 584 backend tests pass. Measured coverage is 98.91% statements and 96.21%
   branches. JWT middleware has full measured coverage.
 - 221 frontend tests pass. Frontend lint and production build pass.
 - All 18 Atlas checks pass, including four new JWT cases for persisted ownership,
@@ -114,3 +114,11 @@ between identities.
 - Signing configuration is kept in ignored backend settings. Tests use synthetic
   keys and email adapters. No application records were changed or emails sent.
 - PR #227 remains the parent dependency. Neither task is merged by this work.
+
+## Parent report fix
+
+Includes #227's fix for reports lost by the temporary user-directory overlay.
+The cached store now owns its report array before any per-request overlay is
+created. Regression tests verify read-after-create and consecutive report IDs.
+The JWT bootstrap still excludes reports through its explicit response fields.
+The complete 584-test backend suite and 221 frontend tests pass with this fix.
