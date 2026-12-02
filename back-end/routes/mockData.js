@@ -5,14 +5,28 @@ export const mockDataRouter = Router();
 
 mockDataRouter.get("/mock-data", async (request, response) => {
   const data = await request.app.locals.mockDataStore.load();
-
+  response.set("Cache-Control", "no-store");
+  const userId = request.authenticatedUserId;
+  const rentals = userId ? data.rentals.filter((item) => [item.ownerId, item.borrowerId].includes(userId)) : [];
+  const conversations = userId ? data.conversations.filter((item) => item.participantIds.includes(userId)) : [];
+  const referencedListings = new Set([...rentals, ...conversations].map((item) => item.listingId));
+  const bookingIds = new Set(rentals.map((item) => item.id));
+  const visibleChats = new Map(conversations.map((chat) => [chat.id, chat]));
+  const itemRequests = userId ? data.itemRequests.map((item) => {
+    const visible = itemRequestForViewer(item, userId);
+    return { ...visible, responses: visible.responses.filter((reply) => {
+      const chat = visibleChats.get(reply.conversationId);
+      return chat && reply.messageIds.every((id) => chat.messages.some((message) => message.id === id && message.senderId === reply.responderId));
+    }) };
+  }) : [];
   response.json({
-    ...data,
-    // Other students' responses to item requests are hidden, as on the requests board.
-    // The rest of the demo data is still returned in full.
-    itemRequests: data.itemRequests.map((item) => itemRequestForViewer(item, request.currentUserId)),
-    users: data.users.map((user) => user.id.startsWith("account-")
-      ? { id: user.id, name: "DormShare student" }
-      : user),
+    users: data.users.map((user) => ({ id: user.id,
+      name: user.kind === "registered" || user.id.startsWith("account-") ? "DormShare student" : user.name,
+      ...(user.completedRentals == null ? {} : { completedRentals: user.completedRentals }),
+    })),
+    listings: data.listings.filter((item) => item.status === "published" || (userId && item.ownerId === userId) || referencedListings.has(item.id)),
+    rentals, conversations, itemRequests,
+    reviews: data.reviews.filter((item) => bookingIds.has(item.bookingId)),
+    quickBorrowRequests: userId ? data.quickBorrowRequests ?? [] : [],
   });
 });

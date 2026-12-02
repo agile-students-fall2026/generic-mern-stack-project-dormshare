@@ -1,7 +1,7 @@
 
 import { afterEach, beforeEach, describe, it } from "mocha";
 import { expect } from "chai";
-import { createApp } from "../app.js";
+import { createTestApp as createApp, fixtureToken } from "./helpers/app.js";
 import { mockData } from "./fixtures.js";
 import { startTestServer } from "./helpers/server.js";
 import { validateMockData } from "../../shared/validateMockData.mjs";
@@ -11,8 +11,9 @@ describe("Reviews and reputation API (#96)", () => {
   let data;
   let server;
 
-  const studentToken = "a".repeat(64);
-  const outsiderToken = "b".repeat(64);
+  let studentToken;
+  let outsiderToken;
+  let ownerToken;
 
   const details = () => ({
     bookingId: 101,
@@ -27,8 +28,9 @@ describe("Reviews and reputation API (#96)", () => {
     data.users.push({ id: "student-3", name: "Outside student" });
 
     app = createApp({ store: { load: async () => data } });
-    app.locals.auth.sessions.set(studentToken, "student-2");
-    app.locals.auth.sessions.set(outsiderToken, "student-3");
+    studentToken = await fixtureToken(app, "student-2");
+    outsiderToken = await fixtureToken(app, "student-3");
+    ownerToken = await fixtureToken(app, "owner-1");
 
     server = await startTestServer(app);
   });
@@ -37,7 +39,7 @@ describe("Reviews and reputation API (#96)", () => {
     await server?.close();
   });
 
-  async function api(method, path, body, token) {
+  async function api(method, path, body, token = ownerToken) {
     const response = await fetch(`${server.baseUrl}/api${path}`, {
       method,
       headers: {
@@ -328,11 +330,11 @@ describe("Reviews and reputation API (#96)", () => {
 
     it("attributes reviews to the authenticated account, not the demo user", async () => {
       const accountId = "account-newstudent";
-      const token = "d".repeat(64);
+
 
       data.users.push({
         id: accountId,
-        name: "New Student",
+        name: "New Student", kind: "registered", emailVerified: true, authVersion: 0,
       });
 
       data.rentals.push({
@@ -341,7 +343,7 @@ describe("Reviews and reputation API (#96)", () => {
         borrowerId: accountId,
       });
 
-      app.locals.auth.sessions.set(token, accountId);
+      const token = await fixtureToken(app, accountId);
 
       const result = await api("POST", "/reviews", {
         ...details(),

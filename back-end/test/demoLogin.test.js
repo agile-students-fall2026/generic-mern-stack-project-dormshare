@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "mocha";
-import { createApp } from "../app.js";
+import { createTestApp as createApp } from "./helpers/app.js";
 import { mockData } from "./fixtures.js";
 import { startTestServer } from "./helpers/server.js";
 
@@ -64,12 +64,12 @@ describe("Seeded demo sign-in", () => {
     const before = structuredClone(data);
     const signedIn = await request("POST", "/auth/demo-login", { userId: "student-2" });
     assert.equal(signedIn.status, 200);
-    assert.match(signedIn.body.token, /^[a-f0-9]{64}$/);
+    assert.equal(signedIn.body.token.split(".").length, 3);
     assert.deepEqual(signedIn.body.user, {
       id: "student-2", email: "", displayName: "Item borrower", campusArea: "",
       emailVerified: false, isDemo: true,
     });
-    assert.equal(app.locals.auth.sessions.get(signedIn.body.token), "student-2");
+    assert.equal((await app.locals.tokens.verify(signedIn.body.token)).sub, "student-2");
     const me = await request("GET", "/users/me", undefined, signedIn.body.token);
     assert.deepEqual(me.body.user, signedIn.body.user);
     const rentals = await request("GET", "/rentals/mine", undefined, signedIn.body.token);
@@ -91,7 +91,7 @@ describe("Seeded demo sign-in", () => {
     for (const body of [undefined, {}, { userId: 1 }, { userId: "" }, { userId: ["owner-1"] }]) {
       assert.equal((await request("POST", "/auth/demo-login", body)).status, 400);
     }
-    assert.equal(app.locals.auth.sessions.size, 0);
+    assert.equal((await request("GET", "/users/me")).status, 401);
     assert.equal(data.users.find((user) => user.id === signup.body.user.id).emailVerified, false);
   }));
 

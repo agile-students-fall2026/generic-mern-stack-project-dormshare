@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, it } from "mocha";
 import { expect } from "chai";
-import { createApp } from "../app.js";
+import { createTestApp as createApp, fixtureToken } from "./helpers/app.js";
 import { mockData } from "./fixtures.js";
 import { startTestServer } from "./helpers/server.js";
 
 describe("Conversation and message routes (#102)", () => {
   let data;
   let server;
+  let ownerToken;
 
   beforeEach(async () => {
     data = mockData();
@@ -21,7 +22,9 @@ describe("Conversation and message routes (#102)", () => {
         messages: [{ id: 7, senderId: "student-3", type: "text", text: "Private.", sentAt: "2026-11-06T09:00:00Z" }],
       },
     );
-    server = await startTestServer(createApp({ store: { load: async () => data } }));
+    const app = createApp({ store: { load: async () => data } });
+    ownerToken = await fixtureToken(app, "owner-1");
+    server = await startTestServer(app);
   });
 
   afterEach(async () => { await server?.close(); });
@@ -30,7 +33,7 @@ describe("Conversation and message routes (#102)", () => {
   async function request(method, path, body) {
     const response = await fetch(`${server.baseUrl}/api/conversations${path}`, {
       method,
-      headers: { "content-type": "application/json", "x-user-id": "student-3" },
+      headers: { authorization: `Bearer ${ownerToken}`, "content-type": "application/json", "x-user-id": "student-3" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     return { status: response.status, body: await response.json() };

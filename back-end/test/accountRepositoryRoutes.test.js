@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "mocha";
-import { createApp } from "../app.js";
+import { createTestApp as createApp, fixtureToken } from "./helpers/app.js";
 import { startTestServer } from "./helpers/server.js";
 
 describe("Repository-backed account routes (#201)", () => {
@@ -34,8 +34,7 @@ describe("Repository-backed account routes (#201)", () => {
       id: "account-student", kind: "registered", authVersion: 1,
     } }) };
     const app = createApp({ accounts, store: { load: async () => { throw new Error("No mock lookup permitted"); } } });
-    const token = "a".repeat(64);
-    app.locals.auth.sessions.set(token, { userId: "account-student", authVersion: 0, kind: "registered" });
+    const token = await fixtureToken(app, "account-student");
     const server = await startTestServer(app);
     try {
       const response = await fetch(`${server.baseUrl}/api/users/me`, { headers: { authorization: `Bearer ${token}` } });
@@ -48,8 +47,7 @@ describe("Repository-backed account routes (#201)", () => {
       displayName: "Student", campusArea: "Library", emailVerified: true, salt: "private", passwordHash: "private" };
     const accounts = { persistent: true, findById: async () => ({ user }) };
     const app = createApp({ accounts, store: { load: async () => { throw new Error("No mock lookup permitted"); } } });
-    const token = "b".repeat(64);
-    app.locals.auth.sessions.set(token, { userId: user.id, authVersion: 0, kind: "registered" });
+    const token = await fixtureToken(app, user.id);
     const server = await startTestServer(app);
     try {
       const response = await fetch(`${server.baseUrl}/api/users/me`, { headers: { authorization: `Bearer ${token}` } });

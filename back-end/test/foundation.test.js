@@ -1,7 +1,7 @@
 
 import { afterEach, beforeEach, describe, it } from "mocha";
 import { expect } from "chai";
-import { createApp } from "../app.js";
+import { createTestApp as createApp, fixtureToken } from "./helpers/app.js";
 import { currentUser } from "../middleware/currentUser.js";
 import { errorHandler } from "../middleware/errorHandler.js";
 import { createMockDataStore } from "../services/mockData.js";
@@ -12,10 +12,12 @@ describe("Backend foundation", () => {
   let app;
   let server;
   let store;
+  let ownerToken;
 
   beforeEach(async () => {
     store = createMockDataStore({ apiKey: "test-key", fetchImpl: async () => Response.json(mockData()) });
     app = createApp({ store });
+    ownerToken = await fixtureToken(app, "owner-1");
     server = await startTestServer(app);
   });
 
@@ -30,13 +32,13 @@ describe("Backend foundation", () => {
 
   it("serves the shared payload and later route changes", async () => {
     expect(app.locals.mockDataStore).to.equal(store);
-    const response = await fetch(`${server.baseUrl}/api/mock-data`);
+    const response = await fetch(`${server.baseUrl}/api/mock-data`, { headers: { authorization: `Bearer ${ownerToken}` } });
     expect(response.status).to.equal(200);
     expect(await response.json()).to.deep.equal(mockData());
 
     const data = await app.locals.mockDataStore.load();
     data.rentals[0].status = "active";
-    const updated = await fetch(`${server.baseUrl}/api/mock-data`);
+    const updated = await fetch(`${server.baseUrl}/api/mock-data`, { headers: { authorization: `Bearer ${ownerToken}` } });
     expect((await updated.json()).rentals[0].status).to.equal("active");
   });
 
@@ -46,11 +48,20 @@ describe("Backend foundation", () => {
     const [others] = data.itemRequests;
     const mine = { ...others, id: 2, requesterId: "owner-1" };
     data.itemRequests.push(mine);
+    data.users.push({ id: "student-3", name: "Another student" });
+    for (const [id, participantIds, senderId] of [
+      [7, ["student-2", "student-3"], "student-3"],
+      [8, ["student-2", "owner-1"], "owner-1"],
+      [9, ["owner-1", "student-2"], "student-2"],
+      [10, ["owner-1", "student-3"], "student-3"],
+    ]) data.conversations.push({ id, listingId: 1, participantIds,
+      messages: [{ id, senderId, type: "text", text: "Synthetic response", sentAt: "2026-11-01T09:00:00Z" }],
+    });
     others.responses = [reply("student-3", 7), reply("owner-1", 8)];
     mine.responses = [reply("student-2", 9), reply("student-3", 10)];
     const stored = JSON.stringify(data.itemRequests);
 
-    const body = await (await fetch(`${server.baseUrl}/api/mock-data`)).json();
+    const body = await (await fetch(`${server.baseUrl}/api/mock-data`, { headers: { authorization: `Bearer ${ownerToken}` } })).json();
 
     expect(body.itemRequests[0].responses).to.deep.equal([reply("owner-1", 8)]);
     expect(body.itemRequests[1].responses).to.deep.equal(mine.responses);
@@ -106,17 +117,18 @@ describe("Backend foundation", () => {
   }
 });
 
-describe("Placeholder identity and error middleware", () => {
-  it("uses owner-1 regardless of a client identity header", () => {
+describe("Optional identity and error middleware", () => {
+  it("leaves identity unset regardless of a client identity header", async () => {
     const request = {
       currentUserId: "student-2",
       get: (header) => header === "x-user-id" ? "student-2" : undefined,
     };
     let continued = false;
 
-    currentUser(request, {}, () => { continued = true; });
+    await currentUser(request, {}, () => { continued = true; });
 
-    expect(request.currentUserId).to.equal("owner-1");
+    expect(request.currentUserId).to.equal(undefined);
+    expect(request.authenticatedUserId).to.equal(undefined);
     expect(continued).to.equal(true);
   });
 

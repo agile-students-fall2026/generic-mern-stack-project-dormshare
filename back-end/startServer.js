@@ -3,6 +3,7 @@ import { createApp } from "./app.js";
 import { recoveryConfiguration } from "./config.js";
 import { connectDatabase } from "./database/connection.js";
 import { createDatabase } from "./database/index.js";
+import { createTokenService } from "./services/tokens.js";
 
 export async function startServer({
   env = process.env, connect = connectDatabase, databaseFactory = createDatabase,
@@ -10,13 +11,14 @@ export async function startServer({
 } = {}) {
   const port = Number(env.PORT ?? 3001);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("PORT must be an integer from 0 to 65535.");
+  const tokens = createTokenService({ secret: env.JWT_SECRET });
   let connection;
   let server;
   try {
     connection = await connect({ uri: env.MONGODB_URI, logger });
     const database = await databaseFactory(connection);
     const app = appFactory({
-      database, recovery: recoveryConfiguration(env),
+      database, tokens, recovery: recoveryConfiguration(env),
       demoLogin: env.DEMO_LOGIN_ENABLED === "true",
     });
     server = app.listen(port, "127.0.0.1");

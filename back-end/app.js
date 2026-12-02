@@ -1,7 +1,7 @@
 import { extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
-import { currentUser } from "./middleware/currentUser.js";
+import { currentUser, requireUser } from "./middleware/currentUser.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { bookingsRouter } from "./routes/bookings.js";
 import { conversationsRouter } from "./routes/conversations.js";
@@ -29,15 +29,17 @@ const listingImages = fileURLToPath(
   new URL("../front-end/public/listing-images/", import.meta.url),
 );
 
-export function createApp({ store = createMockDataStore(), recovery, demoLogin = false, database, accounts } = {}) {
+export function createApp({ store = createMockDataStore(), recovery, demoLogin = false, database, accounts, tokens } = {}) {
+  if (typeof tokens?.issue !== "function" || typeof tokens?.verify !== "function") throw new Error("Configure the JWT token service before creating the app.");
   const app = express();
+  app.locals.tokens = tokens;
   app.locals.database = database;
-  app.locals.auth = { credentials: new Map(), sessions: new Map() };
+  app.locals.auth = { credentials: new Map() };
   if (database && !database.models?.User && !accounts) throw new Error("Register the shared User model before creating the app.");
   app.locals.accounts = accounts ?? createAccounts({ User: database?.models.User, store, auth: app.locals.auth });
   app.locals.mockDataStore = app.locals.accounts.persistent ? createAccountDirectory(store, app.locals.accounts) : store;
   app.locals.demoLoginEnabled = demoLogin === true && process.env.NODE_ENV !== "production";
-  app.locals.recovery = createRecovery({ ...recovery, accounts: app.locals.accounts, auth: app.locals.auth });
+  app.locals.recovery = createRecovery({ ...recovery, accounts: app.locals.accounts });
   app.use("/api", (_request, response, next) => {
     if (database && database.connection.readyState !== 1) {
       return response.status(503).json({ error: "Database is temporarily unavailable." });
@@ -45,8 +47,9 @@ export function createApp({ store = createMockDataStore(), recovery, demoLogin =
     next();
   });
   app.use(express.json());
+  app.use("/api/auth", (_request, response, next) => { response.set("Cache-Control", "no-store"); next(); });
   app.use("/api/auth", createRecoveryRouter(app.locals.recovery));
-  app.use(currentUser);
+  app.use("/api", currentUser);
   app.use("/api", accountRouter);
   app.use("/api", reviewsRouter);
   app.use("/api", createNotificationsRouter());
@@ -56,16 +59,16 @@ export function createApp({ store = createMockDataStore(), recovery, demoLogin =
   });
   app.use("/api", mockDataRouter);
   app.use("/api", createRenterDashboardRouter());
-  app.use("/api/bookings", bookingsRouter);
-  app.use("/api/handoff", handoffRouter);
+  app.use("/api/bookings", requireUser, bookingsRouter);
+  app.use("/api/handoff", requireUser, handoffRouter);
   app.use("/api/listings", ownerListingsRouter);
   app.use("/api/listings", publicListingsRouter);
-  app.use("/api/owner", ownerDashboardRouter);
-  app.use("/api/conversations", conversationsRouter);
-  app.use("/api/item-requests", itemRequestsRouter);
-  app.use("/api/quick-borrow", quickBorrowRouter);
-  app.use("/api/requests-board", requestsBoardRouter);
-  app.use("/api/reports", reportsRouter);
+  app.use("/api/owner", requireUser, ownerDashboardRouter);
+  app.use("/api/conversations", requireUser, conversationsRouter);
+  app.use("/api/item-requests", requireUser, itemRequestsRouter);
+  app.use("/api/quick-borrow", requireUser, quickBorrowRouter);
+  app.use("/api/requests-board", requireUser, requestsBoardRouter);
+  app.use("/api/reports", requireUser, reportsRouter);
   app.use("/api/community-rules", communityRulesRouter);
   app.use("/api", (_request, response) => {
     response.status(404).json({ error: "API route not found." });

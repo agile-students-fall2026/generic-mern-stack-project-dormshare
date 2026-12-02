@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, it } from "mocha";
 import { HttpError, requireRecord } from "../errors.js";
 import { errorHandler } from "../middleware/errorHandler.js";
 import { bodyId, calendarDate, paramId, validateRequest } from "../middleware/validateRequest.js";
-import { createApp } from "../app.js";
+import { createTestApp as createApp, fixtureToken } from "./helpers/app.js";
 import { startTestServer } from "./helpers/server.js";
 
 describe("Shared pre-write validation (#200)", () => {
@@ -106,14 +106,18 @@ describe("Shared pre-write validation (#200)", () => {
 
   it("actually guards saved-item writes before accessing the feature store", async () => {
     let reads = 0;
-    const appServer = await startTestServer(createApp({ store: { load: async () => {
+    const app = createApp({ accounts: { persistent: false, findById: async () => ({ user: {
+      id: "owner-1", kind: "demo", authVersion: 0,
+    } }) }, store: { load: async () => {
       reads += 1;
       throw new Error("should not reach data access");
-    } } }));
+    } } });
+    const ownerToken = await fixtureToken(app, "owner-1");
+    const appServer = await startTestServer(app);
     try {
       for (const method of ["POST", "DELETE"]) {
         const response = await fetch(`${appServer.baseUrl}/api/saved-items`, {
-          method, headers: { "content-type": "application/json" },
+          method, headers: { authorization: `Bearer ${ownerToken}`, "content-type": "application/json" },
           body: JSON.stringify({ listingId: { $gt: 0 } }),
         });
         assert.equal(response.status, 400);

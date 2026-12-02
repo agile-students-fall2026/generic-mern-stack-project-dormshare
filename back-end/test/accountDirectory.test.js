@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "mocha";
 import { createAccountDirectory } from "../services/accountDirectory.js";
-import { createApp } from "../app.js";
+import { createTestApp as createApp } from "./helpers/app.js";
 
 describe("Temporary persisted user directory (#201)", () => {
   it("overlays safe users without copying feature arrays or mutating the cached directory", async () => {
