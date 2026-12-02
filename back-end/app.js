@@ -27,12 +27,19 @@ const listingImages = fileURLToPath(
   new URL("../front-end/public/listing-images/", import.meta.url),
 );
 
-export function createApp({ store = createMockDataStore(), recovery, demoLogin = false } = {}) {
+export function createApp({ store = createMockDataStore(), recovery, demoLogin = false, database } = {}) {
   const app = express();
+  app.locals.database = database;
   app.locals.mockDataStore = store;
   app.locals.auth = { credentials: new Map(), sessions: new Map() };
   app.locals.demoLoginEnabled = demoLogin === true && process.env.NODE_ENV !== "production";
   app.locals.recovery = createRecovery({ ...recovery, store, auth: app.locals.auth });
+  app.use("/api", (_request, response, next) => {
+    if (database && database.connection.readyState !== 1) {
+      return response.status(503).json({ error: "Database is temporarily unavailable." });
+    }
+    next();
+  });
   app.use(express.json());
   app.use("/api/auth", createRecoveryRouter(app.locals.recovery));
   app.use(currentUser);
