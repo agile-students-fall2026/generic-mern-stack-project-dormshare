@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { syncBuiltinESMExports } from "node:module";
 import { describe, it } from "mocha";
 import { expect } from "chai";
-import { createApp } from "../app.js";
+import { createTestApp as createApp } from "./helpers/app.js";
 import { mockData } from "./fixtures.js";
 import { startTestServer } from "./helpers/server.js";
 
@@ -208,7 +208,6 @@ describe("Password recovery API (#139)", () => {
       }
       expect((await api("/users/me", undefined, { authorization: `Bearer ${otherToken}` })).status)
         .to.equal(200);
-      expect(app.locals.auth.sessions.size).to.equal(1);
       expect(data.users.some((entry) => entry.id === user.id)).to.equal(true);
       const publicData = await api("/mock-data");
       for (const record of [data, publicData.body]) {
@@ -255,7 +254,6 @@ describe("Password recovery API (#139)", () => {
         pause.release();
       }
       expectResponse(await signingIn, 401, { error: "Invalid email or password." });
-      expect(app.locals.auth.sessions.size).to.equal(0);
       expect((await login(details, newPassword)).status).to.equal(200);
       await idle();
     }, { store });
@@ -378,7 +376,6 @@ describe("Password recovery API (#139)", () => {
       grantOf(results.find((result) => result.status === 200));
       expectResponse(results.find((result) => result.status === 400), 400, { error: badCode });
       expectResponse(await verifyCode("00001234"), 400, { error: badCode });
-      expect(app.locals.auth.sessions.size).to.equal(0);
     },
   ));
 

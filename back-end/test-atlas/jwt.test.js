@@ -1,0 +1,172 @@
+import assert from "node:assert/strict";
+import { fork } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { after, before, beforeEach, describe, it } from "mocha";
+import { createApp } from "../app.js";
+import { atlasDatabaseName, connectDatabase } from "../database/connection.js";
+import { userSchema } from "../models/user.js";
+import { createTokenService } from "../services/tokens.js";
+import { mockData } from "../test/fixtures.js";
+import { startTestServer } from "../test/helpers/server.js";
+
+describe("Atlas JWT authorization (#202, explicit opt-in)", function () {
+  this.timeout(60000);
+  const collection = `test202_${randomUUID().replaceAll("-", "")}_users`;
+  const secret = randomBytes(32).toString("hex");
+  const password = "Synthetic JWT account password 202";
+  const initialTime = Date.UTC(2026, 11, 1, 12);
+  const data = mockData();
+  const messages = [];
+  const apps = [];
+  const servers = [];
+  let now = initialTime;
+  let featureReads = 0;
+  let connection;
+  let User;
+  let uri;
+  let created = false;
+
+  before(async () => {
+    uri = process.env.TEST_MONGODB_URI;
+    if (!uri || !/^dormshare_test(?:_[a-zA-Z0-9]+)?$/.test(atlasDatabaseName(uri))) {
+      throw new Error("Set TEST_MONGODB_URI to a dedicated Atlas database named dormshare_test or dormshare_test_<suffix>.");
+    }
+    connection = await connectDatabase({ uri });
+    await connection.createCollection(collection);
+    created = true;
+    User = connection.model("Jwt202", userSchema, collection);
+    await User.init();
+    for (let index = 0; index < 2; index += 1) {
+      const app = createApp({
+        database: { connection, models: { User } },
+        tokens: createTokenService({ secret, now: () => now }),
+        store: { load: async () => { featureReads += 1; return data; } },
+        recovery: { now: () => now, deliver: async (message) => { messages.push(message); } },
+      });
+      apps.push(app);
+      servers.push(await startTestServer(app));
+    }
+  });
+  beforeEach(() => { now = initialTime; });
+  after(async () => {
+    try {
+      for (const app of apps) await app.locals.recovery.idle();
+      for (const server of servers) await server.close();
+    } finally {
+      try {
+        if (created && connection) await connection.collection(collection).drop().catch((error) => {
+          if (error.code !== 26) throw new Error("Could not remove the isolated JWT test collection.");
+        });
+      } finally { await connection?.close(); }
+    }
+  });
+
+  async function request(method, path, body, token, target = servers[0]) {
+    const response = await fetch(`${target.baseUrl}/api${path}`, {
+      method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: response.status, body: await response.json() };
+  }
+
+  async function account(email) {
+    const signup = await request("POST", "/auth/signup", { fullName: "Synthetic JWT student", email, password });
+    assert.equal(signup.status, 201);
+    assert.equal((await request("POST", "/auth/verify", { email, code: signup.body.demoCode })).status, 200);
+    const login = await request("POST", "/auth/login", { email, password });
+    assert.equal(login.status, 200);
+    assert.equal(typeof login.body.token, "string");
+    assert.equal(login.body.token.split(".").length, 3);
+    return login.body;
+  }
+
+  async function reset(email) {
+    assert.equal((await request("POST", "/auth/forgot-password", { email })).status, 202);
+    await apps[0].locals.recovery.idle();
+    const delivered = messages.filter((message) => message.kind === "password-reset" && message.to === email).at(-1);
+    assert.ok(delivered && /^[0-9]{8}$/.test(delivered.code), "Synthetic delivery must capture the reset code.");
+    const proof = await request("POST", "/auth/verify-reset-code", { email, code: delivered.code });
+    assert.equal(proof.status, 200);
+    assert.equal((await request("POST", "/auth/reset-password", {
+      resetToken: proof.body.resetToken, password: "Synthetic replacement JWT password 202",
+    })).status, 200);
+  }
+
+  function freshProcess(token) {
+    return new Promise((resolve, reject) => {
+      const child = fork(fileURLToPath(new URL("../test/helpers/jwtProcess.js", import.meta.url)), [], {
+        env: { NODE_ENV: "test", TEST_MONGODB_URI: uri, JWT_TEST_COLLECTION: collection, JWT_SECRET: secret },
+        stdio: ["ignore", "ignore", "ignore", "ipc"],
+      });
+      const deadline = setTimeout(() => { child.kill(); reject(new Error("Isolated JWT process timed out.")); }, 30000);
+      let result;
+      child.once("message", (message) => { result = message; });
+      child.once("error", () => { clearTimeout(deadline); reject(new Error("Could not start the isolated JWT process.")); });
+      child.once("exit", () => {
+        clearTimeout(deadline);
+        if (result) resolve(result);
+        else reject(new Error("Isolated JWT process ended without a result."));
+      });
+      child.send({ token, now });
+    });
+  }
+
+  it("uses the persisted JWT identity for private routes and ownership", async () => {
+    const owner = await account("owner202@nyu.edu");
+    const other = await account("other202@nyu.edu");
+    const reads = featureReads;
+    assert.equal((await request("POST", "/listings", {})).status, 401);
+    assert.equal(featureReads, reads);
+    const profile = await request("GET", "/users/me", undefined, owner.token);
+    assert.equal(profile.status, 200);
+    assert.equal(profile.body.user.id, owner.user.id);
+    const listing = await request("POST", "/listings", { title: "Synthetic JWT lamp", category: "Study supplies",
+      description: "An isolated authorization fixture.", price: 5, rentalTerms: "Return clean." }, owner.token);
+    assert.equal(listing.status, 201);
+    assert.equal(listing.body.ownerId, owner.user.id);
+    assert.equal((await request("PATCH", `/listings/${listing.body.id}/status`, { status: "published" }, other.token)).status, 403);
+    assert.equal((await request("PATCH", `/listings/${listing.body.id}/status`, { status: "published" }, owner.token)).status, 200);
+    assert.equal((await request("PUT", "/users/me", { displayName: "My own profile", campusArea: "Library", id: owner.user.id }, other.token)).status, 200);
+    assert.equal((await User.findOne({ id: owner.user.id }).lean()).displayName, "Synthetic JWT student");
+    assert.equal((await User.findOne({ id: other.user.id }).lean()).displayName, "My own profile");
+  });
+
+  it("rejects exact expiry, a different signing key and a missing persisted identity", async () => {
+    const signedIn = await account("expiry202@nyu.edu");
+    const different = createTokenService({ secret: randomBytes(32).toString("hex"), now: () => now });
+    const forged = await different.issue({ id: signedIn.user.id, authVersion: 0 });
+    assert.equal((await request("GET", "/users/me", undefined, forged)).status, 401);
+    const missing = await apps[0].locals.tokens.issue({ id: "account-missing-202", authVersion: 0 });
+    assert.equal((await request("GET", "/users/me", undefined, missing)).status, 401);
+    now += 3600000 - 1;
+    assert.equal((await request("GET", "/users/me", undefined, signedIn.token)).status, 200);
+    now += 1;
+    assert.equal((await request("GET", "/users/me", undefined, signedIn.token)).status, 401);
+  });
+
+  it("revokes a reset user's JWT across independent apps while preserving another user's JWT", async () => {
+    const email = "reset202@nyu.edu";
+    const target = await account(email);
+    const other = await account("unaffected202@nyu.edu");
+    assert.equal((await request("GET", "/users/me", undefined, target.token, servers[1])).status, 200);
+    await reset(email);
+    assert.equal((await User.findOne({ id: target.user.id }).lean()).authVersion, 1);
+    for (const server of servers) {
+      assert.equal((await request("GET", "/users/me", undefined, target.token, server)).status, 401);
+      assert.equal((await request("GET", "/users/me", undefined, other.token, server)).status, 200);
+    }
+    assert.equal((await request("POST", "/auth/login", { email, password })).status, 401);
+    const replacement = await request("POST", "/auth/login", { email, password: "Synthetic replacement JWT password 202" });
+    assert.equal(replacement.status, 200);
+    assert.equal((await request("GET", "/users/me", undefined, replacement.body.token, servers[1])).status, 200);
+  });
+
+  it("accepts the same JWT in a fresh backend process until a persisted reset changes its version", async () => {
+    const email = "process202@nyu.edu";
+    const signedIn = await account(email);
+    assert.deepEqual(await freshProcess(signedIn.token), { status: 200, id: signedIn.user.id });
+    await reset(email);
+    assert.deepEqual(await freshProcess(signedIn.token), { status: 401, id: null });
+  });
+});

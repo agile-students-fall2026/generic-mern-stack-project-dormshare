@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it } from "mocha";
 import { expect } from "chai";
-import { createApp } from "../app.js";
+import { createTestApp as createApp, fixtureToken } from "./helpers/app.js";
 import { maxDescriptionLength } from "../routes/reports.js";
 import { createMockDataStore } from "../services/mockData.js";
 import { mockData } from "./fixtures.js";
@@ -10,12 +10,15 @@ const details = () => ({ reason: "Damage", description: "  Cracked screen.  ", r
 
 describe("Reporting routes (#118)", () => {
   let server;
+  let ownerToken;
   let data;
 
   beforeEach(async () => {
     const store = createMockDataStore({ apiKey: "test-key", fetchImpl: async () => Response.json(mockData()) });
     data = await store.load();
-    server = await startTestServer(createApp({ store }));
+    const app = createApp({ store });
+    ownerToken = await fixtureToken(app, "owner-1");
+    server = await startTestServer(app);
   });
 
   afterEach(async () => { await server?.close(); });
@@ -23,7 +26,7 @@ describe("Reporting routes (#118)", () => {
   async function api(method, path, body) {
     const response = await fetch(`${server.baseUrl}/api${path}`, {
       method,
-      headers: { "content-type": "application/json" },
+      headers: { authorization: `Bearer ${ownerToken}`, "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     return { status: response.status, body: await response.json() };
@@ -61,7 +64,7 @@ describe("Reporting routes (#118)", () => {
     });
 
     it("rejects a request with no body", async () => {
-      const response = await fetch(`${server.baseUrl}/api/reports`, { method: "POST" });
+      const response = await fetch(`${server.baseUrl}/api/reports`, { method: "POST", headers: { authorization: `Bearer ${ownerToken}` } });
       expect(response.status).to.equal(400);
       expect(await response.json()).to.deep.equal({ error: "Invalid report details." });
     });

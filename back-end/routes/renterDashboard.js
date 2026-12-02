@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { HttpError, requireRecord } from "../errors.js";
 import { bodyId, validateRequest } from "../middleware/validateRequest.js";
+import { requireUser } from "../middleware/currentUser.js";
 
 export function createRenterDashboardRouter() {
   const router = Router();
@@ -9,7 +10,7 @@ export function createRenterDashboardRouter() {
     message: "A positive integer listingId is required.",
   });
 
-  router.get("/rentals/mine", async (request, response) => {
+  router.get("/rentals/mine", requireUser, async (request, response) => {
     const { listings, rentals } = await request.app.locals.mockDataStore.load();
     const listingTitles = new Map(listings.map(({ id, title }) => [id, title]));
     const borrowedRentals = rentals
@@ -22,7 +23,7 @@ export function createRenterDashboardRouter() {
     response.json(borrowedRentals);
   });
 
-  router.get("/saved-items", async (request, response) => {
+  router.get("/saved-items", requireUser, async (request, response) => {
     const { listings } = await request.app.locals.mockDataStore.load();
     const savedIds = savedIdsByUser.get(request.currentUserId);
     response.json(listings.filter((listing) =>
@@ -30,7 +31,7 @@ export function createRenterDashboardRouter() {
     ));
   });
 
-  router.post("/saved-items", validateSavedItem(), async (request, response) => {
+  router.post("/saved-items", requireUser, validateSavedItem(), async (request, response) => {
     const { listingId } = request.validated.body;
 
     const userId = request.currentUserId;
@@ -54,7 +55,7 @@ export function createRenterDashboardRouter() {
     response.status(201).json(listing);
   });
 
-  router.delete("/saved-items", validateSavedItem(), (request, response) => {
+  router.delete("/saved-items", requireUser, validateSavedItem(), (request, response) => {
     const { listingId } = request.validated.body;
 
     const userId = request.currentUserId;

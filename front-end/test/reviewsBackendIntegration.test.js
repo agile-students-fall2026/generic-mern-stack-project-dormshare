@@ -1,7 +1,7 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createApp } from '../../back-end/app.js'
+import { createTestApp as createApp, fixtureToken } from '../../back-end/test/helpers/app.js'
 import { mockData } from '../../back-end/test/fixtures.js'
 import { startTestServer } from '../../back-end/test/helpers/server.js'
 import { createAuthSession } from '../src/context/authSession.js'
@@ -139,6 +139,8 @@ test('authenticated student reviews a completed rental through Express', async (
 
   session.signOut()
   assert.equal(currentUser, null)
+
+  setSessionToken(await fixtureToken(app, 'owner-1'))
 
   // Complete a real server handoff, then review as its owner.
   data.rentals.push({ ...data.rentals[0], id: 203, status: 'active' })

@@ -12,7 +12,7 @@ const sample = (user) => ({ id: user.id, kind: "demo", name: user.name,
 function snapshot(user, credentials, fixture = false) {
   if (!user) return null;
   return {
-    user: fixture ? { ...user, kind: fixtureKind(user) } : user,
+    user: fixture ? { ...user, kind: fixtureKind(user), authVersion: user.authVersion ?? 0 } : user,
     credentials: fixture ? credentials : user.kind === "registered" ? {
       salt: user.salt,
       hash: Buffer.from(Buffer.isBuffer(user.passwordHash) ? user.passwordHash : user.passwordHash.buffer),
@@ -117,7 +117,10 @@ export function createAccounts({ User, store, auth }) {
     },
     async changePassword(account, { salt, hash }) {
       if (!current(account)) return false;
+      const version = account.source.authVersion ?? 0;
+      if (!Number.isSafeInteger(version) || version < 0 || version >= Number.MAX_SAFE_INTEGER) return false;
       auth.credentials.set(account.identity.email, { ...account.credentials, salt, hash });
+      account.source.authVersion = version + 1;
       return true;
     },
     async demoUsers() {

@@ -1,5 +1,6 @@
 
 import { Router } from "express";
+import { requireUser } from "../middleware/currentUser.js";
 
 export const reviewsRouter = Router();
 
@@ -47,7 +48,7 @@ reviewsRouter.get("/users/:id/reputation", async (request, response) => {
 });
 
 // The current user's submitted review for a booking, or null.
-reviewsRouter.get("/bookings/:id/review", async (request, response) => {
+reviewsRouter.get("/bookings/:id/review", requireUser, async (request, response) => {
   const data = await request.app.locals.mockDataStore.load();
   const rental = findRental(data, request.params.id);
 
@@ -65,7 +66,7 @@ reviewsRouter.get("/bookings/:id/review", async (request, response) => {
 });
 
 // Submit one review per participant for a completed booking.
-reviewsRouter.post("/reviews", async (request, response) => {
+reviewsRouter.post("/reviews", requireUser, async (request, response) => {
   const {
     bookingId, communicationRating, itemCareRating, overallRating, comment = "",
   } = request.body ?? {};

@@ -1,6 +1,6 @@
 import { atlasDatabaseName, connectDatabase } from "../../database/connection.js";
 import { userSchema } from "../../models/user.js";
-import { createApp } from "../../app.js";
+import { createTestApp as createApp } from "./app.js";
 import { mockData } from "../fixtures.js";
 import { startTestServer } from "./server.js";
 

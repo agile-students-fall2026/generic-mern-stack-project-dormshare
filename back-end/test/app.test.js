@@ -1,6 +1,6 @@
 import { after, before, describe, it } from "mocha";
 import { expect } from "chai";
-import { createApp } from "../app.js";
+import { createTestApp as createApp } from "./helpers/app.js";
 
 const app = createApp();
 import { startTestServer } from "./helpers/server.js";

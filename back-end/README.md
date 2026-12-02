@@ -51,8 +51,10 @@ disconnects return safe 503 API responses until the connection recovers.
 
 - `GET /api/health` returns `{ "status": "ok" }` without loading feature data;
   it returns 503 while the injected Atlas connection is disconnected.
-- `GET /api/mock-data` returns the shared users, listings, rentals, conversations,
-  reviews, item requests, and Quick Borrow requests. The frontend loads it on startup.
+- `GET /api/mock-data` returns a privacy-scoped bootstrap. Anonymous visitors get
+  public users and published listings. Private arrays are empty. Signed-in users
+  get their rentals and chats plus permitted references and request responses.
+  The frontend reloads this bootstrap when the active identity changes.
 - Failed data loads return safe JSON errors. A missing key returns 503. An
   upstream failure or invalid response returns 502. A later request can retry.
 
@@ -151,9 +153,41 @@ IDs are numbers. Bookings use the `rentals` array and its `borrowerId`, `ownerId
 `listingId`, `terms`, and `extensionRequest` fields. A missing optional
 `quickBorrowRequests` collection becomes an empty array.
 
-`currentUser` resolves valid bearer sessions. Without a bearer, existing
-non-account features retain the `owner-1` fallback. Account profile routes
-require a real session.
+`currentUser` verifies optional JWTs and reads the persisted User. Without a
+bearer, both identity fields remain unset. Use `requireUser` before every private
+route's data loader. Both exports live in `middleware/currentUser.js`. Private
+routers can be guarded at their specific app mount. Mixed public/private routers
+need per-route guards before any parameter loader. Ownership checks still apply.
+
+## JWT authorization (#202)
+
+Set `JWT_SECRET` in the ignored backend settings to a private random signing
+secret of at least 32 UTF-8 bytes. There is no production default. Startup refuses
+missing or short settings before connecting to Atlas. Keep the same secret across
+backend restarts. Changing it invalidates all existing tokens. Never place it in
+frontend settings, source files, logs or issue comments.
+
+Password and local demo sign-in return `{ user, token }`. Tokens use HS256,
+issuer `dormshare`, audience `dormshare-web` and a one-hour expiry. Verification
+pins the algorithm and checks signature, required claims and expiry. Every
+authenticated request loads User and compares `authVersion`. Missing, deleted,
+unverified or stale registered identities return 401; database failures remain
+safe 503s. Demo identities are always rejected in production.
+
+Public listing reads, public reputation, community rules and health remain
+available without signing in. Account/recovery entry points remain public.
+Private feature reads and writes require `requireUser`; they never default to
+owner-1. The bootstrap allowlists its fields and relationships and never returns
+private reports through a general object spread.
+
+The frontend clears its bootstrap on account changes and logout and rejects
+stale completions. Browser token storage and refresh restoration remain #203.
+The API helper already sends the JWT through its existing bearer header.
+
+Tests use `test/helpers/app.js` to supply synthetic keys and mint real JWTs for
+explicit fixture identities. Production has no test-user or bearer bypass.
+The Atlas suite adds random `test202_` collections and a fresh process to verify
+persisted identity, ownership, exact expiry and reset revocation across servers.
 
 Validation and option values live in `../shared/`. The frontend imports the same
 rules through its existing service and option paths.
@@ -591,7 +625,7 @@ Invalid input returns 400, unknown bookings 404, nonparticipants 403,
 and incomplete bookings or duplicate reviews 409.
 
 Reviews remain in the shared in-memory store until the backend restarts.
-The existing no-token demo identity fallback remains unchanged.
+These private routes require JWT authentication and have no default identity.
 
 Frontend integration belongs to Issue #98.
 
@@ -623,11 +657,11 @@ protected by a partial unique index. Passwords use salted scrypt hashes. Only
 the signup verification digest is stored; the existing six-digit `demoCode`
 response remains for the current demo. Public responses omit credential fields.
 
-Accounts survive backend restarts. Sessions remain process-local opaque tokens
-until #202. Database sessions carry the captured account version and reject a
-changed version on use. Existing non-account routes retain the `owner-1`
-fallback without a token until #202 replaces it and applies shared JWT guards.
-This intermediate migration is not production authentication.
+Accounts survive backend restarts. JWTs remain valid until expiry across restarts
+when the signing secret and account version stay the same. Password resets change
+the account version and revoke earlier JWTs. All private feature routes require
+an authenticated identity. The six-digit signup verification is still a demo
+flow; production email verification remains outside this migration.
 
 Sample identities must already exist as `kind: demo` User records. The local
 sample-login endpoints never import users from Mockaroo or authorize a missing

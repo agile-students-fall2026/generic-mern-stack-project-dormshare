@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
+import { randomBytes } from "node:crypto";
 import express from "express";
 import { describe, it } from "mocha";
 import { startServer, installShutdownHandlers } from "../startServer.js";
@@ -11,7 +12,7 @@ function dependencies() {
   return {
     events, connection, database,
     options: {
-      env: { PORT: "0" },
+      env: { PORT: "0", JWT_SECRET: randomBytes(32).toString("hex") },
       connect: async () => { events.push("connect"); return connection; },
       databaseFactory: async () => { events.push("initialize"); return database; },
       appFactory: () => { events.push("create app"); return express(); },
@@ -20,6 +21,12 @@ function dependencies() {
 }
 
 describe("Backend database lifecycle", () => {
+  it("requires a private JWT secret before connecting to the database", async () => {
+    const fixture = dependencies();
+    delete fixture.options.env.JWT_SECRET;
+    await assert.rejects(startServer(fixture.options), /JWT_SECRET/);
+    assert.deepEqual(fixture.events, []);
+  });
   it("waits for database initialization before opening HTTP and closes HTTP and database once", async () => {
     const fixture = dependencies();
     let release;

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, it } from "mocha";
 import { expect } from "chai";
 import express from "express";
-import { createApp } from "../app.js";
+import { createTestApp as createApp, fixtureToken } from "./helpers/app.js";
 import { createRenterDashboardRouter } from "../routes/renterDashboard.js";
 import { mockData } from "./fixtures.js";
 import { startTestServer } from "./helpers/server.js";
@@ -9,6 +9,7 @@ import { startTestServer } from "./helpers/server.js";
 describe("Renter dashboard and saved items (#119)", () => {
   let data;
   let server;
+  let ownerToken;
 
   beforeEach(async () => {
     data = mockData();
@@ -26,7 +27,9 @@ describe("Renter dashboard and saved items (#119)", () => {
       borrowerId: "owner-1",
       status: "extension_requested",
     });
-    server = await startTestServer(createApp({ store: { load: async () => data } }));
+    const app = createApp({ store: { load: async () => data } });
+    ownerToken = await fixtureToken(app, "owner-1");
+    server = await startTestServer(app);
   });
 
   afterEach(async () => { await server?.close(); });
@@ -34,7 +37,7 @@ describe("Renter dashboard and saved items (#119)", () => {
   function request(path, method = "GET", body, baseUrl = server.baseUrl) {
     return fetch(`${baseUrl}/api${path}`, {
       method,
-      headers: { "content-type": "application/json", "x-user-id": "student-2" },
+      headers: { authorization: `Bearer ${ownerToken}`, "content-type": "application/json", "x-user-id": "student-2" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   }
@@ -115,6 +118,7 @@ describe("Renter dashboard and saved items (#119)", () => {
     app.use(express.json());
     app.use((req, _res, next) => {
       req.currentUserId = currentUserId;
+      req.authenticatedUserId = currentUserId;
       next();
     });
     app.use("/api", createRenterDashboardRouter());

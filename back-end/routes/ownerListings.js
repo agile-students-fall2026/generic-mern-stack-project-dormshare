@@ -1,9 +1,11 @@
 import { Router } from "express";
 import { listingCategories, listingStatuses } from "../../shared/options.mjs";
+import { requireUser } from "../middleware/currentUser.js";
 
 export const ownerListingsRouter = Router();
 
-ownerListingsRouter.param("id", async (request, response, next, id) => {
+async function loadOwnerListing(request, response, next) {
+  const id = request.params.id;
   const data = await request.app.locals.mockDataStore.load();
   const listing = data.listings.find((item) => String(item.id) === id);
   if (!listing) return response.status(404).json({ error: "Listing not found." });
@@ -12,7 +14,7 @@ ownerListingsRouter.param("id", async (request, response, next, id) => {
   }
   request.ownerListing = listing;
   next();
-});
+}
 
 function listingDetails(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
@@ -24,12 +26,12 @@ function listingDetails(body) {
 }
 
 // Mount before the public listing router so /mine is not treated as an item ID.
-ownerListingsRouter.get("/mine", async (request, response) => {
+ownerListingsRouter.get("/mine", requireUser, async (request, response) => {
   const data = await request.app.locals.mockDataStore.load();
   response.json(data.listings.filter((listing) => listing.ownerId === request.currentUserId));
 });
 
-ownerListingsRouter.post("/", async (request, response) => {
+ownerListingsRouter.post("/", requireUser, async (request, response) => {
   const details = listingDetails(request.body);
   if (!details) return response.status(400).json({ error: "Invalid listing details." });
 
@@ -46,7 +48,7 @@ ownerListingsRouter.post("/", async (request, response) => {
   response.status(201).json(listing);
 });
 
-ownerListingsRouter.put("/:id", (request, response) => {
+ownerListingsRouter.put("/:id", requireUser, loadOwnerListing, (request, response) => {
   const details = listingDetails(request.body);
   if (!details) return response.status(400).json({ error: "Invalid listing details." });
 
@@ -54,7 +56,7 @@ ownerListingsRouter.put("/:id", (request, response) => {
   response.json(request.ownerListing);
 });
 
-ownerListingsRouter.patch("/:id/status", (request, response) => {
+ownerListingsRouter.patch("/:id/status", requireUser, loadOwnerListing, (request, response) => {
   const body = request.body;
   if (!body || typeof body !== "object" || Array.isArray(body) || !listingStatuses.includes(body.status)) {
     return response.status(400).json({ error: "Invalid listing status." });
