@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { api, ApiError, setSessionToken } from '../src/services/api.js'
+import * as sessionApi from '../src/services/api.js'
 
 test('GET returns the parsed JSON from an /api path', async (t) => {
   const fetchMock = t.mock.method(
@@ -253,3 +254,68 @@ test('ignores a service response after the session changes', async (t) => {
     status: 401,
   })
 })
+
+function watchInvalidation(t) {
+  let count = 0
+  const disconnect = sessionApi.subscribeSessionInvalidation(() => { count += 1 })
+  t.after(disconnect)
+  t.after(() => setSessionToken(null))
+  return { get count() { return count }, disconnect }
+}
+
+for (const explicit of [false, true]) {
+  test(`active bearer rejection notifies session listeners (explicit=${explicit})`, async (t) => {
+    const events = watchInvalidation(t)
+    setSessionToken('active-token')
+    t.mock.method(globalThis, 'fetch', async () => Response.json({ error: 'Sign in again.' }, { status: 401 }))
+    await assert.rejects(api('/users/me', explicit ? { token: 'active-token' } : {}), { status: 401 })
+    assert.equal(events.count, 1)
+    events.disconnect()
+    await assert.rejects(api('/users/me'), { status: 401 })
+    assert.equal(events.count, 1)
+  })
+}
+
+test('public auth failures and unrelated candidate tokens do not invalidate the active session', async (t) => {
+  const events = watchInvalidation(t)
+  setSessionToken('active-token')
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ error: 'Rejected.' }, { status: 401 }))
+  for (const path of ['/auth/login', '/auth/forgot-password', '/auth/verify-reset-code']) {
+    await assert.rejects(api(path, { token: 'active-token' }), { status: 401 })
+  }
+  await assert.rejects(api('/users/me', { token: 'candidate-token' }), { status: 401 })
+  await assert.rejects(api('/users/me', { token: null }), { status: 401 })
+  setSessionToken(null)
+  await assert.rejects(api('/users/me'), { status: 401 })
+  assert.equal(events.count, 0)
+})
+
+test('forbidden and unavailable responses keep the active session', async (t) => {
+  const events = watchInvalidation(t)
+  setSessionToken('active-token')
+  for (const status of [403, 503]) {
+    t.mock.method(globalThis, 'fetch', async () => Response.json({ error: 'Rejected.' }, { status }))
+    await assert.rejects(api('/listings/mine'), { status })
+  }
+  assert.equal(events.count, 0)
+})
+
+for (const explicit of [false, true]) {
+  test(`an old 401 body cannot invalidate a newer session (explicit=${explicit})`, async (t) => {
+    const events = watchInvalidation(t)
+    setSessionToken('same-token')
+    const body = Promise.withResolvers()
+    const reading = Promise.withResolvers()
+    t.mock.method(globalThis, 'fetch', async () => ({
+      ok: false, status: 401,
+      json() { reading.resolve(); return body.promise },
+    }))
+    const request = api('/users/me', explicit ? { token: 'same-token' } : {})
+    await reading.promise
+    setSessionToken(null)
+    setSessionToken('same-token')
+    body.resolve({ error: 'Old rejection.' })
+    await assert.rejects(request, { status: 401 })
+    assert.equal(events.count, 0)
+  })
+}

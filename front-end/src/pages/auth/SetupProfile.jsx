@@ -54,7 +54,7 @@ function SetupProfile() {
       <section className="ds-account-surface">
         <Link className="ds-text-link" to="/login">Back</Link>
         <h1 className="ds-heading">Set up your profile</h1>
-        <p className="ds-account-help">Profile changes are saved to the demo backend.</p>
+        <p className="ds-account-help">Your profile changes are saved to your account.</p>
 
         <form
           className="ds-account-form"
