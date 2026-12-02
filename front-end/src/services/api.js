@@ -5,6 +5,12 @@ const NOT_RUNNING = 'Could not reach the back-end. Is it running?'
 
 let activeSessionToken = null
 let sessionRevision = 0
+const invalidationListeners = new Set()
+
+export function subscribeSessionInvalidation(listener) {
+  invalidationListeners.add(listener)
+  return () => invalidationListeners.delete(listener)
+}
 
 export function setSessionToken(token) {
   activeSessionToken = token || null
@@ -66,6 +72,16 @@ export async function api(path, { method = 'GET', body, token } = {}) {
   if (!response.ok) {
     const data = await response.json().catch(() => null)
     ensureCurrentSession()
+
+    if (
+      response.status === 401 &&
+      !path.startsWith('/auth/') &&
+      requestToken &&
+      requestToken === activeSessionToken &&
+      requestRevision === sessionRevision
+    ) {
+      for (const listener of invalidationListeners) listener()
+    }
 
     const fallback = response.status === 502
       ? NOT_RUNNING
