@@ -1,7 +1,25 @@
-import { api, setSessionToken } from '../services/api.js'
+import { api, setSessionToken, subscribeSessionInvalidation } from '../services/api.js'
 import { setCurrentUserId } from '../services/mockDataService.js'
 
 const PENDING_SIGNUP_KEY = 'dormshare-pending-verification'
+const SESSION_TOKEN_KEY = 'dormshare-session-token'
+
+function readStoredToken() {
+  try {
+    return globalThis.sessionStorage?.getItem(SESSION_TOKEN_KEY) || null
+  } catch {
+    return null
+  }
+}
+
+function saveToken(token) {
+  try {
+    if (token) globalThis.sessionStorage?.setItem(SESSION_TOKEN_KEY, token)
+    else globalThis.sessionStorage?.removeItem(SESSION_TOKEN_KEY)
+  } catch {
+    // Sign-in still works in memory when storage is unavailable.
+  }
+}
 
 export function readPendingSignup() {
   try {
@@ -38,21 +56,82 @@ function savePendingSignup(pending) {
       globalThis.sessionStorage?.removeItem(PENDING_SIGNUP_KEY)
     }
   } catch {
-    // Storage is optional for the Sprint 2 demo.
+    // Pending verification still works in memory.
   }
 }
 
 export function createAuthSession({
   onCurrentUser,
   onPendingSignup,
+  onRestoration = () => {},
 }) {
   let lastRequestId = 0
   let invalidatedThrough = 0
   let pendingSignupRequestId = 0
   let verificationRequestId = 0
-  let tokenRequestId = 0
+  let loginRequestId = 0
   let token = null
   let pendingSignup = readPendingSignup()
+  let restorationRevision = 0
+  let connectionRevision = 0
+  let restorationToken = null
+
+  function finishRestoration(status = 'ready', error = null) {
+    onRestoration({ status, error })
+  }
+
+  function installSession(nextToken, user, signInRequestId = 0) {
+    token = nextToken
+    restorationToken = null
+    loginRequestId = signInRequestId
+    setSessionToken(token)
+    setCurrentUserId(user.id)
+    saveToken(token)
+    onCurrentUser(user)
+    finishRestoration()
+  }
+
+  async function retryRestoration() {
+    const requestId = ++lastRequestId
+    const revision = ++restorationRevision
+    const candidate = token || restorationToken || readStoredToken()
+    restorationToken = candidate
+    const current = () => revision === restorationRevision && requestId > invalidatedThrough
+    clearSignedInSession(false)
+
+    if (!candidate) {
+      finishRestoration()
+      return
+    }
+
+    finishRestoration('restoring')
+    try {
+      const { user } = await api('/users/me', { token: candidate })
+      if (current()) installSession(candidate, user)
+    } catch (error) {
+      if (!current()) return
+      if (error.status === 401) {
+        clearSignedInSession()
+        finishRestoration()
+      } else {
+        finishRestoration('error', 'Could not restore your session. Please try again.')
+      }
+    }
+  }
+
+  function connect() {
+    const revision = ++connectionRevision
+    const unsubscribe = subscribeSessionInvalidation(() => {
+      invalidatedThrough = ++lastRequestId
+      clearSignedInSession()
+      finishRestoration()
+    })
+    void retryRestoration()
+    return () => {
+      unsubscribe()
+      if (revision === connectionRevision) restorationRevision += 1
+    }
+  }
 
   function updatePendingSignup(value, requestId = 0) {
     pendingSignup = value
@@ -120,6 +199,8 @@ export function createAuthSession({
   async function startSession(path, body) {
     invalidatedThrough = lastRequestId
     const requestId = ++lastRequestId
+    clearSignedInSession()
+    finishRestoration()
 
     const session = await api(path, {
       method: 'POST',
@@ -134,12 +215,7 @@ export function createAuthSession({
       throw new Error('Session changed. Please sign in again.')
     }
 
-    token = session.token
-    tokenRequestId = requestId
-    setSessionToken(token)
-    setCurrentUserId(user.id)
-
-    onCurrentUser(user)
+    installSession(session.token, user, requestId)
     updatePendingSignup(null)
 
     return user
@@ -173,18 +249,23 @@ export function createAuthSession({
     return user
   }
 
-  function clearSignedInSession() {
+  function clearSignedInSession(removeStoredToken = true) {
     token = null
-    tokenRequestId = 0
+    loginRequestId = 0
 
     setSessionToken(null)
     setCurrentUserId(null)
     onCurrentUser(null)
+    if (removeStoredToken) {
+      restorationToken = null
+      saveToken(null)
+    }
   }
 
   function signOut() {
     invalidatedThrough = ++lastRequestId
     clearSignedInSession()
+    finishRestoration()
     updatePendingSignup(null)
   }
 
@@ -192,10 +273,12 @@ export function createAuthSession({
     const startedRequestId = lastRequestId
 
     return () => {
-      if (tokenRequestId > startedRequestId) return
+      if (loginRequestId > startedRequestId) return
 
+      restorationRevision += 1
       invalidatedThrough = Math.max(invalidatedThrough, startedRequestId)
-      if (token) clearSignedInSession()
+      clearSignedInSession()
+      finishRestoration()
       if (pendingSignupRequestId > startedRequestId || verificationRequestId > invalidatedThrough) return
       if (pendingSignup?.demoCode && pendingSignup.email === email) return
       updatePendingSignup(null)
@@ -203,6 +286,8 @@ export function createAuthSession({
   }
 
   return {
+    connect,
+    retryRestoration,
     signUp,
     verifyEmail,
     signIn,
