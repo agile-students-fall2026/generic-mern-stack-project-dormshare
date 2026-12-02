@@ -99,3 +99,18 @@ between identities.
 
 - [Signing](https://github.com/panva/jose/blob/main/docs/jwt/sign/classes/SignJWT.md)
 - [Verification options](https://github.com/panva/jose/blob/main/docs/jwt/verify/interfaces/JWTVerifyOptions.md)
+
+## Verification on December 1, 2026
+
+- 582 backend tests pass. Measured coverage is 98.91% statements and 96.21%
+  branches. JWT middleware has full measured coverage.
+- 221 frontend tests pass. Frontend lint and production build pass.
+- All 18 Atlas checks pass, including four new JWT cases for persisted ownership,
+  exact expiry, wrong keys, reset revocation across independent apps and token
+  use in a fresh backend process. Only owned random test collections were changed.
+- Chromium checks pass for anonymous browsing, demo JWT login, logout cache
+  clearing, second-account bootstrap isolation and registered password sign-in.
+- Correctness, requirements and security reviews have no outstanding findings.
+- Signing configuration is kept in ignored backend settings. Tests use synthetic
+  keys and email adapters. No application records were changed or emails sent.
+- PR #227 remains the parent dependency. Neither task is merged by this work.
