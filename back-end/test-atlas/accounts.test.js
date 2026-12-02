@@ -6,6 +6,9 @@ import { after, before, describe, it } from "mocha";
 import { loadEnvironment } from "../config.js";
 import { atlasDatabaseName, connectDatabase } from "../database/connection.js";
 import { userSchema } from "../models/user.js";
+import { listingSchema } from "../models/listing.js";
+import { counterSchema } from "../models/counter.js";
+import { createIdAllocator, reserveIds } from "../database/allocateId.js";
 import { createTestApp as createApp } from "../test/helpers/app.js";
 import { mockData } from "../test/fixtures.js";
 import { startTestServer } from "../test/helpers/server.js";
@@ -23,7 +26,9 @@ describe("Atlas account persistence (#201, explicit opt-in)", function () {
   let User;
   let app;
   let server;
-  let created = false;
+  const listingCollection = collection.replace(/_users$/, "_listings");
+  const counterCollection = collection.replace(/_users$/, "_counters");
+  const created = [];
 
   const bind = () => { User = connection.model("Account201", userSchema, collection); };
 
@@ -33,11 +38,16 @@ describe("Atlas account persistence (#201, explicit opt-in)", function () {
       throw new Error("Set TEST_MONGODB_URI to a dedicated Atlas database named dormshare_test or dormshare_test_<suffix>.");
     }
     connection = await connectDatabase({ uri });
-    await connection.createCollection(collection);
-    created = true;
+    for (const name of [collection, listingCollection, counterCollection]) {
+      await connection.createCollection(name);
+      created.push(name);
+    }
     bind();
-    await User.init();
-    app = createApp({ database: { connection, models: { User } }, demoLogin: true,
+    const Listing = connection.model("TestListing", listingSchema, listingCollection);
+    const Counter = connection.model("TestCounter", counterSchema, counterCollection);
+    await Promise.all([User.init(), Listing.init(), Counter.init()]);
+    await reserveIds(Counter, "listing", 0);
+    app = createApp({ database: { connection, models: { User, Listing }, allocateId: createIdAllocator(Counter) }, demoLogin: true,
       store: { load: async () => data }, recovery: { deliver: async (message) => { messages.push(message); } } });
     server = await startTestServer(app);
   });
@@ -48,7 +58,7 @@ describe("Atlas account persistence (#201, explicit opt-in)", function () {
       await server?.close();
     } finally {
       try {
-        if (created && connection) await connection.collection(collection).drop().catch((error) => {
+        if (connection) for (const name of created) await connection.collection(name).drop().catch((error) => {
           if (error.code !== 26) throw new Error("Could not remove the isolated account test collection.");
         });
       } finally { await connection?.close(); }
@@ -187,7 +197,7 @@ describe("Atlas account persistence (#201, explicit opt-in)", function () {
     assert.equal(listing.status, 201);
     const loaded = await app.locals.mockDataStore.load();
     assert.ok(loaded.listings === data.listings && loaded.rentals === data.rentals && loaded.conversations === data.conversations);
-    assert.ok(data.listings.some((record) => record.id === listing.body.id && record.ownerId === signedIn.body.user.id));
+    assert.ok(!data.listings.some((record) => record.ownerId === signedIn.body.user.id));
     assert.ok((await request("GET", "/listings/mine", undefined, signedIn.body.token)).body.some((record) => record.id === listing.body.id));
   });
 
