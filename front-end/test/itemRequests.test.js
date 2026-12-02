@@ -2,12 +2,13 @@ import assert from 'node:assert/strict'
 import { before, test } from 'node:test'
 import { getConversation, sendOffer } from '../src/services/chat.js'
 import { getItemRequest, getLatestResponse, respondToRequest } from '../src/services/itemRequests.js'
-import { loadMockData } from '../src/services/mockDataService.js'
+import { loadMockData, setCurrentUserId } from '../src/services/mockDataService.js'
 import { mockResponse } from './fixtures.js'
 
 // Fixtures: request 2 ("HDMI cable") is from owner-1. student-2 owns the Projector
 // and already has a chat with owner-1 about it that contains an old $18 offer.
 before(async () => {
+  setCurrentUserId('owner-1')
   globalThis.fetch = async () => Response.json(mockResponse())
   await loadMockData()
 })

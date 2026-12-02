@@ -1,6 +1,8 @@
+import { setCurrentUserId } from '../src/services/mockDataService.js'
+import { setSessionToken } from '../src/services/api.js'
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, describe, it } from 'node:test'
-import { createApp } from '../../back-end/app.js'
+import { createTestApp as createApp, fixtureToken } from '../../back-end/test/helpers/app.js'
 import { startTestServer } from '../../back-end/test/helpers/server.js'
 import { getOwnerDashboard } from '../src/services/ownerDashboard.js'
 import { ApiError } from '../src/services/api.js'
@@ -15,6 +17,8 @@ describe('Owner dashboard API integration (#112)', () => {
 
   before(async () => {
     app = createApp({ store: { load: async () => data } })
+    setCurrentUserId('owner-1')
+    setSessionToken(await fixtureToken(app, 'owner-1'))
     server = await startTestServer(app)
     globalThis.fetch = (url, options) => nativeFetch(new URL(url, server.baseUrl), options)
   })
@@ -25,6 +29,8 @@ describe('Owner dashboard API integration (#112)', () => {
   })
 
   after(async () => {
+    setSessionToken(null)
+    setCurrentUserId(null)
     globalThis.fetch = nativeFetch
     await server?.close()
   })

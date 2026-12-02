@@ -1,7 +1,7 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createApp } from '../../back-end/app.js'
+import { createTestApp as createApp } from '../../back-end/test/helpers/app.js'
 import { mockData } from '../../back-end/test/fixtures.js'
 import { startTestServer } from '../../back-end/test/helpers/server.js'
 import {
@@ -177,5 +177,5 @@ test('real signup, verification and login scope listings to the account', async 
   restoredSession.signOut()
 
   assert.equal(currentUser, null)
-  assert.equal(CURRENT_USER_ID, 'owner-1')
+  assert.equal(CURRENT_USER_ID, null)
 })

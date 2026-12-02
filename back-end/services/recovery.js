@@ -73,7 +73,7 @@ function enforceLimit({ retryAfter }) {
   if (retryAfter) throw new RecoveryError(429, "Too many attempts. Try again later.", retryAfter);
 }
 
-export function createRecovery({ auth, store, deliver, now = Date.now, policy = {} }) {
+export function createRecovery({ accounts, deliver, now = Date.now, policy = {} }) {
   const {
     metadataCapacity = 10_000,
     deliveryCapacity = 20,
@@ -98,6 +98,7 @@ export function createRecovery({ auth, store, deliver, now = Date.now, policy = 
   function activeFor(entry, kind, time) {
     const active = entry?.active;
     if (!active) return undefined;
+    if (active.committing) return undefined;
     if (time >= active.expiresAt) {
       clearActive(entry);
       return undefined;
@@ -105,11 +106,18 @@ export function createRecovery({ auth, store, deliver, now = Date.now, policy = 
     if (active.kind === kind) return active;
   }
 
-  function accountFor(users, entry, active, time) {
+  function sameCredentials(current, previous) {
+    return current && previous && (accounts.persistent
+      ? current.version === previous.version && current.salt === previous.salt
+      : current === previous);
+  }
+
+  function accountFor(snapshot, entry, active, time) {
     const { email, userId, credentials, passwordRevision, expiresAt } = active;
     if (entry.active !== active || entry.passwordRevision !== passwordRevision ||
-        auth.credentials.get(email) !== credentials || time >= expiresAt) return undefined;
-    return users.find((user) => user.id === userId && emailOf(user.email) === email);
+        !sameCredentials(snapshot?.credentials, credentials) || time >= expiresAt) return undefined;
+    const user = snapshot.user;
+    return user.id === userId && emailOf(user.email) === email && user.kind === "registered" ? user : undefined;
   }
 
   const requestIPs = rollingAttempts({ limit: 20, windowMs: hour, capacity: metadataCapacity });
@@ -167,9 +175,9 @@ export function createRecovery({ auth, store, deliver, now = Date.now, policy = 
     const expiresAt = time + codeLifetime;
 
     schedule(async () => {
-      const { users } = await store.load();
-      const credentials = auth.credentials.get(email);
-      const user = users.find((item) => emailOf(item.email) === email);
+      const snapshot = await accounts.findByEmail(email);
+      const credentials = snapshot?.credentials;
+      const user = snapshot?.user;
       const startedAt = clock();
       if (!credentials || !user || entry.requestRevision !== requestRevision ||
           entry.passwordRevision !== passwordRevision || startedAt >= expiresAt) return;
@@ -177,10 +185,11 @@ export function createRecovery({ auth, store, deliver, now = Date.now, policy = 
       const { id: userId, email: to } = user;
       const { code, digest } = issueCode(entry, email, time, startedAt);
       await deliver({ kind: "password-reset", to, code, expiresAt });
+      const current = await accounts.findByEmail(email);
 
       if (entry.requestRevision !== requestRevision || entry.passwordRevision !== passwordRevision ||
-          auth.credentials.get(email) !== credentials || user.id !== userId || user.email !== to ||
-          clock() >= expiresAt) return;
+          !sameCredentials(current?.credentials, credentials) || current?.user.id !== userId || current?.user.email !== to ||
+          entry.active?.committing || clock() >= expiresAt) return;
 
       clearActive(entry);
       entry.active = { kind: "code", digest, email, userId, credentials, expiresAt, passwordRevision, wrong: 0 };
@@ -208,9 +217,9 @@ export function createRecovery({ auth, store, deliver, now = Date.now, policy = 
       throw invalidCode();
     }
 
-    const { users } = await store.load();
+    const snapshot = await accounts.findByEmail(email);
     const verifiedAt = clock();
-    if (!accountFor(users, entry, active, verifiedAt)) throw invalidCode();
+    if (!accountFor(snapshot, entry, active, verifiedAt)) throw invalidCode();
 
     const resetToken = randomBytes(32).toString("hex");
     const digest = digestOf(resetToken);
@@ -237,26 +246,30 @@ export function createRecovery({ auth, store, deliver, now = Date.now, policy = 
       throw new RecoveryError(400, "Enter a password between 8 and 128 characters.");
     }
 
-    const { users } = await store.load();
+    const snapshot = await accounts.findByEmail(active.email);
     const loadedAt = clock();
-    const user = accountFor(users, entry, active, loadedAt);
-    if (!user) throw invalidGrant();
+    const user = accountFor(snapshot, entry, active, loadedAt);
+    if (!user || active.committing) throw invalidGrant();
 
-    const { email, userId, credentials, expiresAt } = active;
+    const { expiresAt } = active;
     const to = user.email;
     const salt = randomBytes(16).toString("hex");
     const hash = scryptSync(password, salt, 32);
     const resetAt = clock();
     if (resetAt >= expiresAt) throw invalidGrant();
 
-    // Change the credential, consume the grant and fence pending requests together.
+    // Claim locally before the asynchronous conditional write. Pending deliveries
+    // cannot replace this grant while its database commit is in flight.
+    active.committing = true;
+    try {
+      if (!await accounts.changePassword(snapshot, { salt, hash })) throw invalidGrant();
+    } catch (error) {
+      delete active.committing;
+      throw error;
+    }
     clearActive(entry);
     entry.passwordRevision = Symbol();
     entry.requestRevision = undefined;
-    auth.credentials.set(email, { ...credentials, salt, hash });
-    for (const [session, ownerId] of auth.sessions) {
-      if (ownerId === userId) auth.sessions.delete(session);
-    }
     const noticeFailure = "Password change notice failed.";
     if (hasAdmissionCapacity(resetAt)) {
       reserveAdmission(resetAt);

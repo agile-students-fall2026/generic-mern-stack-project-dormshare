@@ -1,14 +1,16 @@
 import { Router } from "express";
-
-function isListingId(listingId) {
-  return Number.isSafeInteger(listingId) && listingId > 0;
-}
+import { HttpError, requireRecord } from "../errors.js";
+import { bodyId, validateRequest } from "../middleware/validateRequest.js";
+import { requireUser } from "../middleware/currentUser.js";
 
 export function createRenterDashboardRouter() {
   const router = Router();
   const savedIdsByUser = new Map();
+  const validateSavedItem = () => validateRequest([bodyId("listingId")], {
+    message: "A positive integer listingId is required.",
+  });
 
-  router.get("/rentals/mine", async (request, response) => {
+  router.get("/rentals/mine", requireUser, async (request, response) => {
     const { listings, rentals } = await request.app.locals.mockDataStore.load();
     const listingTitles = new Map(listings.map(({ id, title }) => [id, title]));
     const borrowedRentals = rentals
@@ -21,7 +23,7 @@ export function createRenterDashboardRouter() {
     response.json(borrowedRentals);
   });
 
-  router.get("/saved-items", async (request, response) => {
+  router.get("/saved-items", requireUser, async (request, response) => {
     const { listings } = await request.app.locals.mockDataStore.load();
     const savedIds = savedIdsByUser.get(request.currentUserId);
     response.json(listings.filter((listing) =>
@@ -29,18 +31,17 @@ export function createRenterDashboardRouter() {
     ));
   });
 
-  router.post("/saved-items", async (request, response) => {
-    const { listingId } = request.body ?? {};
-    if (!isListingId(listingId)) {
-      return response.status(400).json({ error: "A positive integer listingId is required." });
-    }
+  router.post("/saved-items", requireUser, validateSavedItem(), async (request, response) => {
+    const { listingId } = request.validated.body;
 
     const userId = request.currentUserId;
     const { listings } = await request.app.locals.mockDataStore.load();
-    const listing = listings.find((item) => item.id === listingId && item.status === "published");
-    if (!listing) return response.status(404).json({ error: "Listing not found." });
+    const listing = requireRecord(
+      listings.find((item) => item.id === listingId && item.status === "published"),
+      "Listing not found.",
+    );
     if (listing.ownerId === userId) {
-      return response.status(403).json({ error: "You cannot save your own listing." });
+      throw new HttpError(403, "You cannot save your own listing.");
     }
 
     let savedIds = savedIdsByUser.get(userId);
@@ -54,11 +55,8 @@ export function createRenterDashboardRouter() {
     response.status(201).json(listing);
   });
 
-  router.delete("/saved-items", (request, response) => {
-    const { listingId } = request.body ?? {};
-    if (!isListingId(listingId)) {
-      return response.status(400).json({ error: "A positive integer listingId is required." });
-    }
+  router.delete("/saved-items", requireUser, validateSavedItem(), (request, response) => {
+    const { listingId } = request.validated.body;
 
     const userId = request.currentUserId;
     const savedIds = savedIdsByUser.get(userId);

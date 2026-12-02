@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it } from "mocha";
 import { expect } from "chai";
-import { createApp } from "../app.js";
+import { createTestApp as createApp, fixtureToken } from "./helpers/app.js";
 import { mockData } from "./fixtures.js";
 import { startTestServer } from "./helpers/server.js";
 
@@ -8,18 +8,20 @@ describe("Notifications API (#101)", () => {
   let data;
   let app;
   let server;
-  const token = "a".repeat(64);
+  let token;
+  let ownerToken;
 
   beforeEach(async () => {
     data = mockData();
     app = createApp({ store: { load: async () => data } });
-    app.locals.auth.sessions.set(token, "student-2");
+    token = await fixtureToken(app, "student-2");
+    ownerToken = await fixtureToken(app, "owner-1");
     server = await startTestServer(app);
   });
 
   afterEach(async () => { await server?.close(); });
 
-  async function request(method, path, body, auth) {
+  async function request(method, path, body, auth = ownerToken) {
     const response = await fetch(`${server.baseUrl}/api${path}`, {
       method,
       headers: {

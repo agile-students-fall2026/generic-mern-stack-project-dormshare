@@ -1,10 +1,33 @@
 import { validateMockData } from '../../../shared/validateMockData.mjs'
 import { api } from './api.js'
 
-export let CURRENT_USER_ID = 'owner-1'
+export let CURRENT_USER_ID = null
+let identityRevision = 0
+const identityListeners = new Set()
+
+export function getMockDataRevision() {
+  return identityRevision
+}
+
+export function subscribeMockDataIdentity(listener) {
+  identityListeners.add(listener)
+  return () => identityListeners.delete(listener)
+}
 
 export function setCurrentUserId(id) {
-  CURRENT_USER_ID = id || 'owner-1'
+  const next = id || null
+  if (CURRENT_USER_ID === next) return
+  CURRENT_USER_ID = next
+  identityRevision += 1
+  users = []
+  listings = []
+  rentals = []
+  conversations = []
+  reviews = []
+  itemRequests = []
+  quickBorrowRequests = []
+  loading = undefined
+  for (const listener of identityListeners) listener()
 }
 
 let users = []
@@ -20,9 +43,11 @@ const sameId = (first, second) => String(first) === String(second)
 
 export function loadMockData() {
   if (!loading) {
-    // The back-end fetches the shared Mockaroo data and keeps the API key private.
+    // Each bootstrap belongs to the identity that requested it.
+    const revision = identityRevision
     loading = api('/mock-data')
       .then((data) => {
+        if (revision !== identityRevision) throw new Error('Session changed. Please try again.')
         validateMockData(data)
 
         users = data.users
@@ -34,7 +59,7 @@ export function loadMockData() {
         quickBorrowRequests = data.quickBorrowRequests ?? []
       })
       .catch((error) => {
-        loading = undefined
+        if (revision === identityRevision) loading = undefined
         throw error
       })
   }

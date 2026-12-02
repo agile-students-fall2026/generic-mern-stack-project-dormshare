@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "mocha";
-import { createApp } from "../app.js";
+import { createTestApp as createApp } from "./helpers/app.js";
 import { loadEnvironment, recoveryConfiguration } from "../config.js";
 import { mockData } from "./fixtures.js";
 import { startTestServer } from "./helpers/server.js";

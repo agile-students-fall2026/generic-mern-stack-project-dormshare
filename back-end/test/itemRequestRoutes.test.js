@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, it } from "mocha";
 import { expect } from "chai";
 import { validateMockData } from "../../shared/validateMockData.mjs";
-import { createApp } from "../app.js";
+import { createTestApp as createApp, fixtureToken } from "./helpers/app.js";
 import { mockData } from "./fixtures.js";
 import { startTestServer } from "./helpers/server.js";
 
 describe("Item request routes (#105)", () => {
   let data;
   let server;
+  let ownerToken;
 
   // The current user is owner-1. Request 1 is from student-2 and already has a reply in
   // conversation 1 about owner-1's Desk lamp. Request 2 is owner-1's own, request 3 is closed.
@@ -26,7 +27,9 @@ describe("Item request routes (#105)", () => {
       { ...lamp, id: 3, ownerId: "student-2", title: "Their projector" },
       { ...lamp, id: 4, title: "Projector" },
     );
-    server = await startTestServer(createApp({ store: { load: async () => data } }));
+    const app = createApp({ store: { load: async () => data } });
+    ownerToken = await fixtureToken(app, "owner-1");
+    server = await startTestServer(app);
   });
 
   afterEach(async () => { await server?.close(); });
@@ -34,7 +37,7 @@ describe("Item request routes (#105)", () => {
   async function request(method, path, body) {
     const response = await fetch(`${server.baseUrl}/api/item-requests${path}`, {
       method,
-      headers: { "content-type": "application/json" },
+      headers: { authorization: `Bearer ${ownerToken}`, "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     return { status: response.status, body: await response.json() };
