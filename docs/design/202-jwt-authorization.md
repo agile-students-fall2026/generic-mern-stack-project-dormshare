@@ -56,6 +56,10 @@ published listings with empty private arrays. Authenticated responses include
 only the viewer's rentals/chats, their referenced listings and reviews, and
 permission-filtered request responses. Reports and other private dynamic keys
 must never enter this bootstrap. Preserve its validated frontend shape.
+The frontend bootstrap cache must be scoped to identity in this same task.
+Clear it on switching or logout, reject superseded loads and hide private views
+until the current identity's bootstrap is ready. Include only request responses
+whose conversation and message references are visible in the returned graph.
 
 ## Account and recovery changes
 
@@ -87,7 +91,9 @@ Persisting reset codes/proofs and limits remains #204.
    Do not merge either PR or close #202 before required verification and review.
 
 Frontend session storage and refresh restoration remain #203. Existing API
-helpers already carry bearer strings, so token format alone needs no UI change.
+helpers already carry bearer strings. Bootstrap identity invalidation is included
+here because the new server projection must not share cached private records
+between identities.
 
 ## Library references
 
