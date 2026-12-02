@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it } from "mocha";
 import { expect } from "chai";
-import { createApp } from "../app.js";
+import { createTestApp as createApp, fixtureToken } from "./helpers/app.js";
 import { mockData } from "./fixtures.js";
 import { startTestServer } from "./helpers/server.js";
 
@@ -9,6 +9,7 @@ import { startTestServer } from "./helpers/server.js";
 describe("Requests board route (#114)", () => {
   let data;
   let server;
+  let ownerToken;
 
   beforeEach(async () => {
     data = mockData();
@@ -22,13 +23,15 @@ describe("Requests board route (#114)", () => {
       { ...item, id: 3, itemName: "Kettle", status: "closed", createdAt: "2026-11-07T09:00:00Z" },
       { ...item, id: 4, itemName: "Iron", createdAt: "2026-11-08T09:00:00Z" },
     );
-    server = await startTestServer(createApp({ store: { load: async () => data } }));
+    const app = createApp({ store: { load: async () => data } });
+    ownerToken = await fixtureToken(app, "owner-1");
+    server = await startTestServer(app);
   });
 
   afterEach(async () => { await server?.close(); });
 
   async function board(query = "") {
-    const response = await fetch(`${server.baseUrl}/api/requests-board${query}`);
+    const response = await fetch(`${server.baseUrl}/api/requests-board${query}`, { headers: { authorization: `Bearer ${ownerToken}` } });
     return { status: response.status, body: await response.json() };
   }
   const ids = (body) => body.map((request) => `${request.type}-${request.id}`);
@@ -91,7 +94,7 @@ describe("Requests board route (#114)", () => {
   it("shows a quick borrow request created through POST /api/quick-borrow as mine", async () => {
     await fetch(`${server.baseUrl}/api/quick-borrow`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { authorization: `Bearer ${ownerToken}`, "content-type": "application/json" },
       body: JSON.stringify({
         itemName: "Stapler", neededBy: "2026-12-01", borrowDuration: "1 hour",
         approximateArea: "Library", details: "One form.",

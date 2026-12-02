@@ -73,7 +73,7 @@ function enforceLimit({ retryAfter }) {
   if (retryAfter) throw new RecoveryError(429, "Too many attempts. Try again later.", retryAfter);
 }
 
-export function createRecovery({ auth, accounts, deliver, now = Date.now, policy = {} }) {
+export function createRecovery({ accounts, deliver, now = Date.now, policy = {} }) {
   const {
     metadataCapacity = 10_000,
     deliveryCapacity = 20,
@@ -251,7 +251,7 @@ export function createRecovery({ auth, accounts, deliver, now = Date.now, policy
     const user = accountFor(snapshot, entry, active, loadedAt);
     if (!user || active.committing) throw invalidGrant();
 
-    const { userId, expiresAt } = active;
+    const { expiresAt } = active;
     const to = user.email;
     const salt = randomBytes(16).toString("hex");
     const hash = scryptSync(password, salt, 32);
@@ -270,9 +270,6 @@ export function createRecovery({ auth, accounts, deliver, now = Date.now, policy
     clearActive(entry);
     entry.passwordRevision = Symbol();
     entry.requestRevision = undefined;
-    for (const [session, ownerId] of auth.sessions) {
-      if ((typeof ownerId === "string" ? ownerId : ownerId.userId) === userId) auth.sessions.delete(session);
-    }
     const noticeFailure = "Password change notice failed.";
     if (hasAdmissionCapacity(resetAt)) {
       reserveAdmission(resetAt);

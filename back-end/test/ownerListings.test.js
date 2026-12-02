@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, it } from "mocha";
 import { expect } from "chai";
 import express from "express";
-import { createApp } from "../app.js";
+import { createTestApp as createApp, fixtureToken } from "./helpers/app.js";
 import { currentUser } from "../middleware/currentUser.js";
 import { ownerListingsRouter } from "../routes/ownerListings.js";
 import { createMockDataStore } from "../services/mockData.js";
@@ -33,6 +33,7 @@ const invalidDetails = [
 
 describe("Owner listing routes (#106)", () => {
   let server;
+  let ownerToken;
   let app;
   let data;
 
@@ -46,6 +47,7 @@ describe("Owner listing routes (#106)", () => {
     const store = createMockDataStore({ apiKey: "test-key", fetchImpl: async () => Response.json(payload) });
     data = await store.load();
     app = createApp({ store });
+    ownerToken = await fixtureToken(app, "owner-1");
     server = await startTestServer(app);
   });
 
@@ -53,7 +55,7 @@ describe("Owner listing routes (#106)", () => {
 
   async function api(method, path = "", body) {
     const response = await fetch(`${server.baseUrl}/api/listings${path}`, {
-      method, headers: { "content-type": "application/json", "x-user-id": "student-2" },
+      method, headers: { authorization: `Bearer ${ownerToken}`, "content-type": "application/json", "x-user-id": "student-2" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     return { status: response.status, body: await response.json() };
@@ -218,12 +220,14 @@ describe("Owner listing routes (#106)", () => {
   it("can share the prefix with a separate public item-read router", async () => {
     const combined = express();
     combined.locals.mockDataStore = app.locals.mockDataStore;
+    combined.locals.accounts = app.locals.accounts;
+    combined.locals.tokens = app.locals.tokens;
     combined.use(currentUser);
     combined.use("/api/listings", ownerListingsRouter);
     combined.get("/api/listings/:id", (request, response) => response.json({ publicItem: request.params.id }));
     const probe = await startTestServer(combined);
     try {
-      const mine = await fetch(`${probe.baseUrl}/api/listings/mine`);
+      const mine = await fetch(`${probe.baseUrl}/api/listings/mine`, { headers: { authorization: `Bearer ${ownerToken}` } });
       expect((await mine.json()).map((listing) => listing.id)).to.deep.equal([1, 3, 4]);
       const otherItem = await fetch(`${probe.baseUrl}/api/listings/2`);
       expect(otherItem.status).to.equal(200);

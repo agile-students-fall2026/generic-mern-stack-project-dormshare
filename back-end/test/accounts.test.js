@@ -1,7 +1,7 @@
 
 import { afterEach, beforeEach, describe, it } from "mocha";
 import { expect } from "chai";
-import { createApp } from "../app.js";
+import { createTestApp as createApp } from "./helpers/app.js";
 import { mockData } from "./fixtures.js";
 import { startTestServer } from "./helpers/server.js";
 import { validateMockData } from "../../shared/validateMockData.mjs";
@@ -167,7 +167,7 @@ describe("Account and sign-in API (#92)", () => {
 
     const { body: login } = await api("POST", "/auth/login", details);
 
-    app.locals.auth.sessions.clear();
+    data.users.find((user) => user.id === created.user.id).authVersion = 1;
 
     const malformed = await api("PATCH", "/listings/1/status", {
       status: "paused",

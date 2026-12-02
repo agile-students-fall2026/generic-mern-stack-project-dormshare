@@ -13,14 +13,13 @@ const emailRule = () => body("email").isString().bail().trim().toLowerCase().mat
 const passwordRule = () => body("password").isString().bail().custom((value) => value.length >= 8 && value.length <= 128);
 const textRule = (field) => body(field).isString().bail().trim().custom((value) => value.length > 0 && value.length <= 80);
 
-function session(request, user) {
-  const token = randomBytes(32).toString("hex");
-  request.app.locals.auth.sessions.set(token, request.app.locals.accounts.persistent
-    ? { userId: user.id, authVersion: user.authVersion, kind: user.kind } : user.id);
+async function session(request, user) {
+  const token = await request.app.locals.tokens.issue(user);
   return { user: profile(user), token };
 }
 
 async function requireAccount(request, response, next) {
+  response.set("Cache-Control", "no-store");
   if (!request.authenticatedUserId) return fail(response, 401, "Sign in required.");
   const snapshot = request.accountSnapshot ?? await request.app.locals.accounts.findById(request.authenticatedUserId);
   if (!snapshot) return fail(response, 401, "Account not found.");
@@ -46,7 +45,7 @@ accountRouter.post("/auth/demo-login", async (request, response) => {
   if (typeof userId !== "string" || !userId.trim()) return fail(response, 400, "Choose a sample user.");
   const snapshot = await request.app.locals.accounts.findById(userId);
   if (snapshot?.user.kind !== "demo") return fail(response, 404, "Sample user not found.");
-  response.json(session(request, snapshot.user));
+  response.json(await session(request, snapshot.user));
 });
 
 accountRouter.post("/auth/signup", validateRequest([textRule("fullName"), emailRule(), passwordRule()], {
@@ -82,7 +81,7 @@ accountRouter.post("/auth/login", async (request, response) => {
   if (!credentials || !timingSafeEqual(scryptSync(password, credentials.salt, 32), credentials.hash) ||
       !await accounts.isCurrent(snapshot)) return fail(response, 401, "Invalid email or password.");
   if (!snapshot.user.emailVerified) return fail(response, 403, "Verify your email first.");
-  response.json(session(request, snapshot.user));
+  response.json(await session(request, snapshot.user));
 });
 
 accountRouter.get("/users/me", requireAccount, (request, response) => {

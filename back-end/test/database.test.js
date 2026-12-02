@@ -5,7 +5,7 @@ import { describe, it } from "mocha";
 import { atlasDatabaseName, connectDatabase, DatabaseError } from "../database/connection.js";
 import { createIdAllocator, initializeCounters, reserveIds } from "../database/allocateId.js";
 import { createModels } from "../models/index.js";
-import { createApp } from "../app.js";
+import { createTestApp as createApp } from "./helpers/app.js";
 import { mockData } from "./fixtures.js";
 import { startTestServer } from "./helpers/server.js";
 

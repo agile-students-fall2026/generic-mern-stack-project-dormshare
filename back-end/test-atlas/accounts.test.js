@@ -6,7 +6,7 @@ import { after, before, describe, it } from "mocha";
 import { loadEnvironment } from "../config.js";
 import { atlasDatabaseName, connectDatabase } from "../database/connection.js";
 import { userSchema } from "../models/user.js";
-import { createApp } from "../app.js";
+import { createTestApp as createApp } from "../test/helpers/app.js";
 import { mockData } from "../test/fixtures.js";
 import { startTestServer } from "../test/helpers/server.js";
 

@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, it } from "mocha";
 import { expect } from "chai";
-import { createApp } from "../app.js";
+import { createTestApp as createApp, fixtureToken } from "./helpers/app.js";
 import { createMockDataStore } from "../services/mockData.js";
 import { mockData } from "./fixtures.js";
 import { startTestServer } from "./helpers/server.js";
 
 describe("Owner dashboard API (#110)", () => {
   let server;
+  let ownerToken;
   let app;
   let data;
 
@@ -33,6 +34,7 @@ describe("Owner dashboard API (#110)", () => {
     const store = createMockDataStore({ apiKey: "test-key", fetchImpl: async () => Response.json(payload) });
     data = await store.load();
     app = createApp({ store });
+    ownerToken = await fixtureToken(app, "owner-1");
     server = await startTestServer(app);
   });
 
@@ -40,7 +42,7 @@ describe("Owner dashboard API (#110)", () => {
 
   async function dashboard(query = "") {
     const response = await fetch(`${server.baseUrl}/api/owner/dashboard${query}`, {
-      headers: { "x-user-id": "student-2" },
+      headers: { authorization: `Bearer ${ownerToken}`, "x-user-id": "student-2" },
     });
     return { status: response.status, body: await response.json() };
   }
@@ -166,7 +168,7 @@ describe("Owner dashboard API (#110)", () => {
 
   it("searches actual names and IDs rather than missing-record display labels", async () => {
     data.listings = [];
-    data.users = [];
+    data.users = data.users.filter((user) => user.id === "owner-1");
     expect((await dashboard("?search=Listing%20unavailable")).body.rentals).to.deep.equal([]);
     const response = await dashboard("?search=student-3");
     expect(response.body.rentals.map((rental) => rental.id)).to.deep.equal([104]);
@@ -180,6 +182,7 @@ describe("Owner dashboard API (#110)", () => {
   ]) {
     it(`rejects invalid filters before loading data: ${query}`, async () => {
       let loads = 0;
+      app.locals.accounts.findById = async () => ({ user: { id: "owner-1", kind: "demo", authVersion: 0 } });
       app.locals.mockDataStore.load = async () => { loads += 1; throw new Error("Must not load"); };
       expect(await dashboard(`?${query}`)).to.deep.equal({
         status: 400, body: { error: "Invalid dashboard filters." },

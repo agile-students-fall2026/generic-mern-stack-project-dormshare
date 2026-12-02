@@ -6,6 +6,7 @@ import { acceptOffer, getConversations, sendMessage } from '../src/services/chat
 import { mockResponse } from './fixtures.js'
 
 before(async () => {
+  mockDataService.setCurrentUserId('owner-1')
   mock.method(globalThis, 'fetch', async () => Response.json(mockResponse()))
   await mockDataService.loadMockData()
 })
