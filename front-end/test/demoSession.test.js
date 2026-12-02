@@ -70,7 +70,7 @@ test('sign-out prevents a late demo sign-in from restoring its session', async (
   release(Response.json({ token: 'sample-session', user: demoUser }))
   await assert.rejects(signingIn, /Session changed/)
   assert.equal(state.user, null)
-  assert.equal(CURRENT_USER_ID, 'owner-1')
+  assert.equal(CURRENT_USER_ID, null)
 })
 
 test('a newer normal sign-in wins over a late demo sign-in', async (t) => {

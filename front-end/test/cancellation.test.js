@@ -7,6 +7,7 @@ import { mockResponse } from './fixtures.js'
 // Fixture rentals (owner-1 owns, student-2 borrows, end date 2026-11-07):
 // 101 requested, 103 confirmed, 104 active, 105 extension_requested, 106 completed.
 before(async () => {
+  mockDataService.setCurrentUserId('owner-1')
   mock.method(globalThis, 'fetch', async () => Response.json(mockResponse()))
   await mockDataService.loadMockData()
 })
