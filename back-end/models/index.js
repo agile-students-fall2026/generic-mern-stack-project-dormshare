@@ -1,3 +1,4 @@
+import { bookingSchema } from "./booking.js";
 import { counterSchema } from "./counter.js";
 import { userSchema } from "./user.js";
 
@@ -6,6 +7,7 @@ import { userSchema } from "./user.js";
 const definitions = {
   Counter: { schema: counterSchema, collection: "counters" },
   User: { schema: userSchema, collection: "users" },
+  Booking: { schema: bookingSchema, collection: "bookings" },
 };
 
 export function createModels(connection) {

@@ -211,6 +211,50 @@ describe("Booking routes (#91)", () => {
     });
   });
 
+  describe("double-booking (#207)", () => {
+    const taken = "Those dates overlap another confirmed booking for this listing.";
+    // owner-2's kettle (listing 2) is held 2030-12-10 to 2030-12-15.
+    beforeEach(() => {
+      data.rentals.push({
+        ...data.rentals[0], id: 300, listingId: 2, ownerId: "owner-2", borrowerId: "student-2",
+        startDate: "2030-12-10", endDate: "2030-12-15", status: "active", totalPrice: 7.5,
+      });
+    });
+
+    it("refuses a request that overlaps a confirmed, active or extending booking", async () => {
+      for (const [startDate, endDate] of [["2030-12-09", "2030-12-11"], ["2030-12-12", "2030-12-13"], ["2030-12-14", "2030-12-20"]]) {
+        const { status, body } = await api("POST", "", { listingId: 2, startDate, endDate });
+        expect(status, `${startDate}..${endDate}`).to.equal(409);
+        expect(body.error).to.equal(taken);
+      }
+      expect(data.rentals).to.have.length(5);
+    });
+
+    it("allows dates that only touch the held range, and ignores finished bookings", async () => {
+      expect((await api("POST", "", { listingId: 2, startDate: "2030-12-15", endDate: "2030-12-16" })).status).to.equal(201);
+      expect((await api("POST", "", { listingId: 2, startDate: "2030-12-08", endDate: "2030-12-10" })).status).to.equal(201);
+      data.rentals.find((rental) => rental.id === 300).status = "completed";
+      expect((await api("POST", "", { listingId: 2, startDate: "2030-12-11", endDate: "2030-12-12" })).status).to.equal(201);
+    });
+
+    it("refuses to confirm a request whose dates were taken after it was made", async () => {
+      data.rentals.push({
+        ...data.rentals[0], id: 301, listingId: 1, ownerId: "owner-1", borrowerId: "student-2",
+        startDate: "2030-12-01", endDate: "2030-12-05", status: "requested", totalPrice: 20,
+      }, {
+        ...data.rentals[0], id: 302, listingId: 1, ownerId: "owner-1", borrowerId: "owner-2",
+        startDate: "2030-12-04", endDate: "2030-12-06", status: "requested", totalPrice: 10,
+      });
+      expect((await api("PATCH", "/301/status", { status: "confirmed" })).status).to.equal(200);
+      const { status, body } = await api("PATCH", "/302/status", { status: "confirmed" });
+      expect(status).to.equal(409);
+      expect(body.error).to.equal(taken);
+      expect(data.rentals.find((rental) => rental.id === 302).status).to.equal("requested");
+      // Declining it is still fine.
+      expect((await api("PATCH", "/302/status", { status: "declined" })).status).to.equal(200);
+    });
+  });
+
   it("makes new bookings visible to other routes through the shared store", async () => {
     const created = await api("POST", "", { listingId: 2, startDate: "2030-12-01", endDate: "2030-12-04" });
     const mine = await fetch(`${server.baseUrl}/api/rentals/mine`, { headers: { authorization: `Bearer ${ownerToken}` } }).then((response) => response.json());
