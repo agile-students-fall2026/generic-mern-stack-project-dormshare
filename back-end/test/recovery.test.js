@@ -305,6 +305,54 @@ describe("Password recovery API (#139)", () => {
     },
   ));
 
+  it("claims a reset before an asynchronous password write and fences pending delivery", () => withServer(
+    async ({ app, signup, forgot, idle, messages, verifyCode, reset, advance, login }) => {
+      await signup();
+      await forgot();
+      await idle();
+      const token = grantOf(await verifyCode(codeOf(messages[0])));
+      const changePassword = app.locals.accounts.changePassword;
+      let release;
+      let entered;
+      const started = new Promise((resolve) => { entered = resolve; });
+      const pending = new Promise((resolve) => { release = resolve; });
+      app.locals.accounts.changePassword = async (...args) => {
+        entered();
+        await pending;
+        return changePassword(...args);
+      };
+      const resetting = reset(token);
+      await started;
+      try {
+        expectResponse(await reset(token), 400, { error: badGrant });
+        advance(minute);
+        await forgot();
+        await idle();
+      } finally { release(); }
+      expectResponse(await resetting, 200, { message: updated });
+      expectResponse(await verifyCode(codeOf(messages[1])), 400, { error: badCode });
+      expect((await login(details, newPassword)).status).to.equal(200);
+      await idle();
+    },
+  ));
+
+  it("keeps a grant usable after a failed conditional password write", () => withServer(
+    async ({ app, signup, forgot, idle, messages, verifyCode, reset, login }) => {
+      await signup();
+      await forgot();
+      await idle();
+      const token = grantOf(await verifyCode(codeOf(messages[0])));
+      const changePassword = app.locals.accounts.changePassword;
+      app.locals.accounts.changePassword = async () => { throw new Error("synthetic private database failure"); };
+      expectResponse(await reset(token), 500, { error: "An unexpected error occurred." });
+      expect((await login()).status).to.equal(200);
+      app.locals.accounts.changePassword = changePassword;
+      expectResponse(await reset(token), 200, { message: updated });
+      expect((await login(details, newPassword)).status).to.equal(200);
+      await idle();
+    },
+  ));
+
   it("expires codes at 15 minutes from request admission", () => withServer(
     async ({ messages, signup, forgot, verifyCode, advance, idle }) => {
       await signup();

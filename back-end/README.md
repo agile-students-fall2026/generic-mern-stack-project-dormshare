@@ -595,7 +595,7 @@ The existing no-token demo identity fallback remains unchanged.
 
 Frontend integration belongs to Issue #98.
 
-## Account and sign-in routes (#92)
+## Account and sign-in routes (#92, #201)
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
@@ -617,13 +617,45 @@ Unverified accounts cannot log in (403); invalid credentials return 401.
 Protected requests use `Authorization: Bearer <token>`.
 Profile updates accept `{ "displayName": "Student", "campusArea": "Washington Square" }`.
 
-Authentication is simulated for Sprint 2. Verification codes are returned in
-signup responses rather than emailed. Accounts and sessions reset on restart.
-Existing non-account routes retain the `owner-1` fallback without a token.
-This is not production authentication.
+Registration, signup verification, profile updates and passwords now use the
+private User model on the shared Atlas connection. Emails are normalized and
+protected by a partial unique index. Passwords use salted scrypt hashes. Only
+the signup verification digest is stored; the existing six-digit `demoCode`
+response remains for the current demo. Public responses omit credential fields.
+
+Accounts survive backend restarts. Sessions remain process-local opaque tokens
+until #202. Database sessions carry the captured account version and reject a
+changed version on use. Existing non-account routes retain the `owner-1`
+fallback without a token until #202 replaces it and applies shared JWT guards.
+This intermediate migration is not production authentication.
+
+Sample identities must already exist as `kind: demo` User records. The local
+sample-login endpoints never import users from Mockaroo or authorize a missing
+identity. Contribute password-free User fixtures through #199's shared seed
+framework. Normal startup never seeds. Production rejects sample sessions and
+disables sample login. Registered accounts cannot be opened through that path.
+
+Unmigrated feature routes receive only a safe User directory from
+`services/accountDirectory.js`. Existing feature arrays remain shared during
+their migrations. Private User documents never enter the mock store. Remove
+this bridge when #219 removes the runtime mock bootstrap.
+
+The repository selects its fixture adapter only in database-free test apps.
+Production startup injects the shared User model; an incomplete database registry
+fails rather than silently falling back to in-memory account storage.
+
+`npm run test:atlas` includes isolated account checks in randomly named
+`test201_` collections, including a fresh backend process for login/profile
+persistence. Use only the dedicated test database documented above. All recovery
+tests capture email through synthetic adapters. They send no live email.
 
 
 ## Password recovery (#139)
+
+Password writes now use the account repository and atomically increment
+`authVersion`. Signup verification state is preserved and existing sessions are
+revoked. Codes, reset permissions and attempt limits still live in this backend
+process until #204, so restart invalidates outstanding recovery attempts.
 
 Keep these settings in the backend environment only:
 

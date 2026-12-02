@@ -113,7 +113,7 @@ describe("Database outage behavior", () => {
   it("rejects API requests during disconnect and resumes after reconnect without loading mock data", async () => {
     const database = { connection: { readyState: 0 }, models: {} };
     let reads = 0;
-    const server = await startTestServer(createApp({ database, store: { load: async () => { reads += 1; return mockData(); } } }));
+    const server = await startTestServer(createApp({ database, accounts: { persistent: true }, store: { load: async () => { reads += 1; return mockData(); } } }));
     try {
       let response = await fetch(`${server.baseUrl}/api/health`);
       assert.equal(response.status, 503);
