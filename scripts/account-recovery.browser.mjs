@@ -7,7 +7,7 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { env } from 'node:process'
 import { test } from 'node:test'
-import { createApp } from '../back-end/app.js'
+import { createTestApp as createApp } from '../back-end/test/helpers/app.js'
 import { mockData } from '../back-end/test/fixtures.js'
 
 const engine = env.PLAYWRIGHT_BROWSER || 'chromium'

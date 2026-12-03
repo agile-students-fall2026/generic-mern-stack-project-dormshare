@@ -8,6 +8,7 @@ import { atlasDatabaseName, connectDatabase } from "../database/connection.js";
 import { userSchema } from "../models/user.js";
 import { listingSchema } from "../models/listing.js";
 import { counterSchema } from "../models/counter.js";
+import { recoveryStateSchema, recoveryLimitSchema } from "../models/recovery.js";
 import { createIdAllocator, reserveIds } from "../database/allocateId.js";
 import { createTestApp as createApp } from "../test/helpers/app.js";
 import { mockData } from "../test/fixtures.js";
@@ -21,16 +22,25 @@ describe("Atlas account persistence (#201, explicit opt-in)", function () {
   const messages = [];
   const data = mockData();
   const password = "Synthetic account password 201";
+  const recoverySecret = randomBytes(32).toString("hex");
   let uri;
   let connection;
   let User;
+  let RecoveryState;
+  let RecoveryLimit;
   let app;
   let server;
   const listingCollection = collection.replace(/_users$/, "_listings");
   const counterCollection = collection.replace(/_users$/, "_counters");
+  const recoveryStateCollection = collection.replace(/_users$/, "_recovery_states");
+  const recoveryLimitCollection = collection.replace(/_users$/, "_recovery_limits");
   const created = [];
 
-  const bind = () => { User = connection.model("Account201", userSchema, collection); };
+  const bind = () => {
+    User = connection.model("Account201", userSchema, collection);
+    RecoveryState = connection.model("AccountRecoveryState201", recoveryStateSchema, recoveryStateCollection);
+    RecoveryLimit = connection.model("AccountRecoveryLimit201", recoveryLimitSchema, recoveryLimitCollection);
+  };
 
   before(async () => {
     uri = process.env.TEST_MONGODB_URI;
@@ -38,17 +48,17 @@ describe("Atlas account persistence (#201, explicit opt-in)", function () {
       throw new Error("Set TEST_MONGODB_URI to a dedicated Atlas database named dormshare_test or dormshare_test_<suffix>.");
     }
     connection = await connectDatabase({ uri });
-    for (const name of [collection, listingCollection, counterCollection]) {
+    for (const name of [collection, listingCollection, counterCollection, recoveryStateCollection, recoveryLimitCollection]) {
       await connection.createCollection(name);
       created.push(name);
     }
     bind();
     const Listing = connection.model("TestListing", listingSchema, listingCollection);
     const Counter = connection.model("TestCounter", counterSchema, counterCollection);
-    await Promise.all([User.init(), Listing.init(), Counter.init()]);
+    await Promise.all([User.init(), Listing.init(), Counter.init(), RecoveryState.init(), RecoveryLimit.init()]);
     await reserveIds(Counter, "listing", 0);
-    app = createApp({ database: { connection, models: { User, Listing }, allocateId: createIdAllocator(Counter) }, demoLogin: true,
-      store: { load: async () => data }, recovery: { deliver: async (message) => { messages.push(message); } } });
+    app = createApp({ database: { connection, models: { User, Listing, RecoveryState, RecoveryLimit }, allocateId: createIdAllocator(Counter) }, demoLogin: true,
+      store: { load: async () => data }, recovery: { secret: recoverySecret, deliver: async (message) => { messages.push(message); } } });
     server = await startTestServer(app);
   });
 
@@ -232,6 +242,7 @@ describe("Atlas account persistence (#201, explicit opt-in)", function () {
     } finally {
       connection = await connectDatabase({ uri });
       bind();
+      await Promise.all([User.init(), RecoveryState.init(), RecoveryLimit.init()]);
     }
   });
 });
