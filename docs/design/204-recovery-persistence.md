@@ -143,3 +143,47 @@ are never modified by these guards.
 
 References: [Mongoose transactions](https://mongoosejs.com/docs/transactions.html)
 and [MongoDB TTL behavior](https://www.mongodb.com/docs/manual/core/index-ttl/).
+
+## Private work cancellation
+
+A private job has a fifteen-second cancellation deadline inside its
+forty-five-second wall-clock lease. Resource leases use wall time independently
+of the injected permission clock. A delayed lease claim leaves a further
+ten-second margin before expiry. Native account reads receive the abort signal
+and a ten-second server execution bound. Provider requests combine that signal
+with their existing ten-second delivery timeout. Cancellation is checked again
+before delivery and activation. Custom delivery adapters must honor the optional
+second argument `{ signal }`.
+
+Review reproduced a lookup exceeding shared private capacity when its old lease
+expired. Regressions now cover a paused lookup with the permission clock advanced
+past forty-five seconds, cancellation before lease expiry, native MongoDB abort
+handling and propagation to the provider request.
+
+Native cancellation follows the [MongoDB driver abort contract](https://www.mongodb.com/docs/drivers/node/current/crud/query/cursor/).
+
+## Verification on December 2, 2026
+
+- All 623 backend tests pass. Overall measured coverage is 98.13% statements
+  and 94.50% branches. The repository has full measured statement coverage;
+  persisted recovery has 98.36% statements and 88.20% branches.
+- All 36 Atlas checks pass, including seventeen recovery cases for reconnect,
+  independent apps, fresh processes, shared limits, expiry, concurrent proof
+  and reset consumption, actual password-write rollback, stale delivery,
+  retained history, native cancellation and private projections.
+- All 245 frontend tests pass. Frontend lint, production build and whitespace
+  checks pass.
+- All eight existing recovery browser scenarios pass in Chromium and WebKit.
+  Their fixture setup now uses the shared signed-token helper. These browser
+  cases use the database-free adapter; Atlas cases verify the persisted path.
+- Independent correctness review reproduced a private work lease capacity gap.
+  Cancellation and wall-clock lease regressions failed before correction and
+  now pass. Follow-up correctness and security review have no open findings.
+- Test email used synthetic capture adapters only. Atlas suites created and
+  removed only their owned random collections. Application records and live
+  inboxes were not touched.
+- Added only the missing RECOVERY_SECRET to ignored local backend settings.
+  No credential values were displayed or committed. Every deployed backend
+  must use the same stable private value. Newly deployed recovery requires a
+  fresh request for any code issued by the previous in-memory implementation.
+- Peer review and merge remain required for #204 and story #181.
