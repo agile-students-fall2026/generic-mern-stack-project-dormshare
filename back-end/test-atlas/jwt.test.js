@@ -8,6 +8,7 @@ import { atlasDatabaseName, connectDatabase } from "../database/connection.js";
 import { userSchema } from "../models/user.js";
 import { listingSchema } from "../models/listing.js";
 import { counterSchema } from "../models/counter.js";
+import { recoveryStateSchema, recoveryLimitSchema } from "../models/recovery.js";
 import { createIdAllocator, reserveIds } from "../database/allocateId.js";
 import { createTokenService } from "../services/tokens.js";
 import { mockData } from "../test/fixtures.js";
@@ -17,8 +18,9 @@ describe("Atlas JWT authorization (#202, explicit opt-in)", function () {
   this.timeout(60000);
   const collection = `test202_${randomUUID().replaceAll("-", "")}_users`;
   const secret = randomBytes(32).toString("hex");
+  const recoverySecret = randomBytes(32).toString("hex");
   const password = "Synthetic JWT account password 202";
-  const initialTime = Date.UTC(2026, 11, 1, 12);
+  const initialTime = Math.floor(Date.now() / 1000) * 1000;
   const data = mockData();
   const messages = [];
   const apps = [];
@@ -30,6 +32,8 @@ describe("Atlas JWT authorization (#202, explicit opt-in)", function () {
   let uri;
   const listingCollection = collection.replace(/_users$/, "_listings");
   const counterCollection = collection.replace(/_users$/, "_counters");
+  const recoveryStateCollection = collection.replace(/_users$/, "_recovery_states");
+  const recoveryLimitCollection = collection.replace(/_users$/, "_recovery_limits");
   const created = [];
 
   before(async () => {
@@ -38,21 +42,23 @@ describe("Atlas JWT authorization (#202, explicit opt-in)", function () {
       throw new Error("Set TEST_MONGODB_URI to a dedicated Atlas database named dormshare_test or dormshare_test_<suffix>.");
     }
     connection = await connectDatabase({ uri });
-    for (const name of [collection, listingCollection, counterCollection]) {
+    for (const name of [collection, listingCollection, counterCollection, recoveryStateCollection, recoveryLimitCollection]) {
       await connection.createCollection(name);
       created.push(name);
     }
     User = connection.model("Jwt202", userSchema, collection);
     const Listing = connection.model("TestListing", listingSchema, listingCollection);
     const Counter = connection.model("TestCounter", counterSchema, counterCollection);
-    await Promise.all([User.init(), Listing.init(), Counter.init()]);
+    const RecoveryState = connection.model("JwtRecoveryState202", recoveryStateSchema, recoveryStateCollection);
+    const RecoveryLimit = connection.model("JwtRecoveryLimit202", recoveryLimitSchema, recoveryLimitCollection);
+    await Promise.all([User.init(), Listing.init(), Counter.init(), RecoveryState.init(), RecoveryLimit.init()]);
     await reserveIds(Counter, "listing", 0);
     for (let index = 0; index < 2; index += 1) {
       const app = createApp({
-        database: { connection, models: { User, Listing }, allocateId: createIdAllocator(Counter) },
+        database: { connection, models: { User, Listing, RecoveryState, RecoveryLimit }, allocateId: createIdAllocator(Counter) },
         tokens: createTokenService({ secret, now: () => now }),
         store: { load: async () => { featureReads += 1; return data; } },
-        recovery: { now: () => now, deliver: async (message) => { messages.push(message); } },
+        recovery: { secret: recoverySecret, now: () => now, deliver: async (message) => { messages.push(message); } },
       });
       apps.push(app);
       servers.push(await startTestServer(app));
