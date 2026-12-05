@@ -1,0 +1,163 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { after, before, describe, it } from "mocha";
+import { loadEnvironment } from "../config.js";
+import { createIdAllocator, reserveIds } from "../database/allocateId.js";
+import { atlasDatabaseName, connectDatabase } from "../database/connection.js";
+import { bookingSchema } from "../models/booking.js";
+import { counterSchema } from "../models/counter.js";
+import { userSchema } from "../models/user.js";
+import { createTestApp as createApp, fixtureToken } from "../test/helpers/app.js";
+import { mockData } from "../test/fixtures.js";
+import { startTestServer } from "../test/helpers/server.js";
+
+loadEnvironment({ directory: fileURLToPath(new URL("../", import.meta.url)) });
+
+// Booking persistence (#207) against an isolated set of Atlas collections.
+// Listings still come from the fixture store until #205's Listing model lands.
+describe("Atlas booking persistence (#207, explicit opt-in)", function () {
+  this.timeout(60000);
+  const prefix = `test207_${randomUUID().replaceAll("-", "")}`;
+  const names = { users: `${prefix}_users`, bookings: `${prefix}_bookings`, counters: `${prefix}_counters` };
+  const data = mockData();
+  data.users.push({ id: "student-3", name: "Third student" });
+  data.listings.push({ ...data.listings[0], id: 2, title: "Kettle", price: 1.5 });
+  const created = [];
+  let uri;
+  let connection;
+  let Booking;
+  let app;
+  let server;
+  const tokens = {};
+
+  before(async () => {
+    uri = process.env.TEST_MONGODB_URI;
+    if (!uri || !/^dormshare_test(?:_[a-zA-Z0-9]+)?$/.test(atlasDatabaseName(uri))) {
+      throw new Error("Set TEST_MONGODB_URI to a dedicated Atlas database named dormshare_test or dormshare_test_<suffix>.");
+    }
+    connection = await connectDatabase({ uri });
+    for (const name of Object.values(names)) {
+      await connection.createCollection(name);
+      created.push(name);
+    }
+    const User = connection.model("User207", userSchema, names.users);
+    Booking = connection.model("Booking207", bookingSchema, names.bookings);
+    const Counter = connection.model("Counter207", counterSchema, names.counters);
+    await Promise.all([User.init(), Booking.init(), Counter.init()]);
+    await reserveIds(Counter, "booking", 0);
+    for (const id of ["owner-1", "student-2", "student-3"]) {
+      await User.create({ id, kind: "demo", name: id, displayName: id, campusArea: "", emailVerified: false });
+    }
+    app = createApp({
+      database: { connection, models: { User, Booking }, allocateId: createIdAllocator(Counter) },
+      store: { load: async () => data },
+    });
+    for (const id of ["owner-1", "student-2", "student-3"]) tokens[id] = await fixtureToken(app, id);
+    server = await startTestServer(app);
+  });
+
+  after(async () => {
+    try {
+      await server?.close();
+    } finally {
+      try {
+        if (connection) for (const name of created) await connection.collection(name).drop().catch((error) => {
+          if (error.code !== 26) throw new Error("Could not remove the isolated booking test collections.");
+        });
+      } finally { await connection?.close(); }
+    }
+  });
+
+  async function api(method, path, body, user = "student-2") {
+    const response = await fetch(`${server.baseUrl}/api/bookings${path}`, {
+      method,
+      headers: { authorization: `Bearer ${tokens[user]}`, "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: response.status, body: await response.json() };
+  }
+
+  const request = (dates, user = "student-2", listingId = 1) =>
+    api("POST", "", { listingId, ...dates, message: "Synthetic booking" }, user);
+
+  it("stores a request with allocated IDs and returns the existing response shape", async () => {
+    const first = await request({ startDate: "2031-01-01", endDate: "2031-01-04" });
+    assert.equal(first.status, 201);
+    assert.equal(first.body.status, "requested");
+    assert.equal(first.body.ownerId, "owner-1");
+    assert.equal(first.body.borrowerId, "student-2");
+    assert.equal(first.body.totalPrice, 15);
+    assert.deepEqual(first.body.terms, { pricePerDay: 5, rentalTerms: "Return clean.", message: "Synthetic booking" });
+    assert.match(first.body.createdAt, /^\d{4}-\d{2}-\d{2}$/);
+    assert.equal(first.body.extensionRequest, null);
+    for (const key of ["_id", "__v", "updatedAt", "sourceOfferId"]) assert.equal(Object.hasOwn(first.body, key), false);
+
+    const parallel = await Promise.all([1, 2, 3].map((index) =>
+      request({ startDate: `2031-02-0${index}`, endDate: `2031-02-0${index + 1}` }, "student-3", 2)));
+    assert.ok(parallel.every((result) => result.status === 201));
+    assert.equal(new Set([first.body.id, ...parallel.map((result) => result.body.id)]).size, 4);
+
+    const fresh = await connectDatabase({ uri });
+    try {
+      const stored = await fresh.collection(names.bookings).findOne({ id: first.body.id });
+      assert.equal(stored.listingId, 1);
+      assert.equal(stored.startDate, "2031-01-01");
+      assert.ok(stored.updatedAt instanceof Date);
+    } finally { await fresh.close(); }
+  });
+
+  it("validates before writing and keeps bookings private to their two people", async () => {
+    const before = await Booking.countDocuments();
+    assert.equal((await request({ startDate: "2031-03-05", endDate: "2031-03-01" })).status, 400);
+    assert.equal((await request({ startDate: "2031-02-30", endDate: "2031-03-01" })).status, 400);
+    assert.equal((await request({ startDate: "2031-03-01", endDate: "2031-03-02" }, "owner-1")).status, 400);
+    assert.equal((await api("POST", "", { listingId: "1", startDate: "2031-03-01", endDate: "2031-03-02" })).status, 400);
+    assert.equal((await request({ startDate: "2031-03-01", endDate: "2031-03-02" }, "student-2", 999)).status, 404);
+    assert.equal(await Booking.countDocuments(), before);
+
+    const { body } = await request({ startDate: "2031-03-01", endDate: "2031-03-02" });
+    assert.equal((await api("GET", `/${body.id}`)).status, 200);
+    assert.equal((await api("GET", `/${body.id}`, undefined, "owner-1")).status, 200);
+    assert.equal((await api("GET", `/${body.id}`, undefined, "student-3")).status, 403);
+    assert.equal((await api("GET", "/abc")).status, 404);
+    assert.equal((await api("PATCH", `/${body.id}/status`, { status: "confirmed" }, "student-2")).status, 403);
+    const waiting = await api("GET", "/requests", undefined, "owner-1");
+    assert.ok(waiting.body.some((rental) => rental.id === body.id));
+    assert.deepEqual((await api("GET", "/requests", undefined, "student-3")).body, []);
+  });
+
+  it("lets exactly one of two competing decisions win", async () => {
+    const { body } = await request({ startDate: "2031-04-01", endDate: "2031-04-03" });
+    const results = await Promise.all([
+      api("PATCH", `/${body.id}/status`, { status: "confirmed" }, "owner-1"),
+      api("PATCH", `/${body.id}/status`, { status: "declined" }, "owner-1"),
+    ]);
+    assert.deepEqual(results.map((result) => result.status).sort(), [200, 409]);
+    const winner = results.find((result) => result.status === 200).body.status;
+    assert.equal((await Booking.findOne({ id: body.id }).lean()).status, winner);
+  });
+
+  it("never confirms two overlapping bookings for the same listing", async () => {
+    const first = await request({ startDate: "2031-05-01", endDate: "2031-05-05" });
+    const second = await request({ startDate: "2031-05-03", endDate: "2031-05-07" }, "student-3");
+    const results = await Promise.all([first, second].map(({ body }) =>
+      api("PATCH", `/${body.id}/status`, { status: "confirmed" }, "owner-1")));
+    assert.ok(results.filter((result) => result.status === 200).length <= 1);
+    assert.equal(await Booking.countDocuments({ listingId: 1, status: "confirmed", startDate: { $lt: "2031-05-07" },
+      endDate: { $gt: "2031-05-01" } }) <= 1, true);
+
+    // Once one is confirmed, overlapping requests are refused; adjacent dates are fine.
+    const confirmed = results.find((result) => result.status === 200)
+      ?? await api("PATCH", `/${first.body.id}/status`, { status: "confirmed" }, "owner-1");
+    const { startDate, endDate } = confirmed.body;
+    assert.equal((await request({ startDate, endDate }, "student-3")).status, 409);
+    assert.equal((await request({ startDate: endDate, endDate: "2031-05-20" }, "student-3")).status, 201);
+  });
+
+  it("leaves extensions and cancellations to #208 instead of pretending to save them", async () => {
+    const { body } = await request({ startDate: "2031-06-01", endDate: "2031-06-02" });
+    assert.equal((await api("POST", `/${body.id}/cancel`)).status, 503);
+    assert.equal((await Booking.findOne({ id: body.id }).lean()).status, "requested");
+  });
+});

@@ -323,9 +323,14 @@ report, using the same response for both. Frontend integration remains in #121.
 
 ## Booking routes
 
-`routes/bookings.js` handles #91 under `/api/bookings`. Bookings are stored in
-the shared `rentals` array, so other routes such as `/api/rentals/mine` and the
-owner dashboard see them immediately.
+`routes/bookings.js` handles #91 under `/api/bookings`. With the shared database
+(#207), bookings are stored in the `bookings` collection through the `Booking`
+model (`models/booking.js`) and get their IDs from the `booking` counter. Fixture
+tests without a database still use the shared `rentals` array.
+
+Until the other features migrate, routes that read the shared `rentals` array
+(dashboards, handoff, reviews, notifications) don't see bookings stored in
+MongoDB. Extensions and cancellations return 503 for stored bookings until #208.
 
 | Method | Path | Response |
 | --- | --- | --- |
@@ -357,6 +362,17 @@ GET `/:id` returns 403 for bookings the current user is not part of. PATCH
 `/:id/status` accepts `{ "status": "confirmed" }` or `{ "status": "declined" }`,
 returns 403 for anyone but the owner, and 409 if the booking was already
 answered. Unknown booking IDs return 404. Frontend integration remains in #93.
+
+Decisions are conditional updates on the booking's current status, so two
+competing answers (two tabs, a double click) can't both succeed: one gets 200 and
+the other 409.
+
+A listing can't be double-booked. `confirmed`, `active` and `extension_requested`
+bookings hold their dates (`endDate` is exclusive, so a booking may start on the
+day another is returned). A new request that overlaps one of them returns 409,
+and so does confirming a request whose dates have since been taken. Confirmation
+re-checks after writing, so two overlapping requests confirmed at the same moment
+can't both stay confirmed.
 
 
 ## Extension and cancellation routes
