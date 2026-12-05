@@ -209,11 +209,11 @@ test('connect cleanup fences abandoned restoration and reconnect works in Strict
 
 test('active session rejection clears token and identity but preserves pending verification', async (t) => {
   const session = setup(t)
-  const pending = { email: 'pending@nyu.edu', demoCode: '123456' }
+  const pending = { email: 'pending@nyu.edu' }
   t.after(session.actions.connect())
   t.mock.method(globalThis, 'fetch', async (path, options) => {
     if (path === '/api/auth/login') return Response.json({ token: 'active-token' })
-    if (path === '/api/auth/signup') return Response.json({ user: { email: pending.email }, demoCode: pending.demoCode })
+    if (path === '/api/auth/signup') return Response.json({ user: { email: pending.email } })
     if (path === '/api/users/me' && options.method === 'GET') return Response.json({ user: student })
     return Response.json({ error: 'Session expired.' }, { status: 401 })
   })
