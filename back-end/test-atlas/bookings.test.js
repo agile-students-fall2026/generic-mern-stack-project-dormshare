@@ -6,6 +6,7 @@ import { loadEnvironment } from "../config.js";
 import { createIdAllocator, reserveIds } from "../database/allocateId.js";
 import { atlasDatabaseName, connectDatabase } from "../database/connection.js";
 import { bookingSchema } from "../models/booking.js";
+import { bookingLockSchema } from "../models/bookingLock.js";
 import { counterSchema } from "../models/counter.js";
 import { userSchema } from "../models/user.js";
 import { createTestApp as createApp, fixtureToken } from "../test/helpers/app.js";
@@ -19,7 +20,9 @@ loadEnvironment({ directory: fileURLToPath(new URL("../", import.meta.url)) });
 describe("Atlas booking persistence (#207, #208, explicit opt-in)", function () {
   this.timeout(60000);
   const prefix = `test207_${randomUUID().replaceAll("-", "")}`;
-  const names = { users: `${prefix}_users`, bookings: `${prefix}_bookings`, counters: `${prefix}_counters` };
+  const names = {
+    users: `${prefix}_users`, bookings: `${prefix}_bookings`, counters: `${prefix}_counters`, locks: `${prefix}_locks`,
+  };
   const data = mockData();
   data.users.push({ id: "student-3", name: "Third student" });
   data.listings.push({ ...data.listings[0], id: 2, title: "Kettle", price: 1.5 });
@@ -53,13 +56,14 @@ describe("Atlas booking persistence (#207, #208, explicit opt-in)", function () 
     });
     Booking = connection.model("Booking207", schema, names.bookings);
     const Counter = connection.model("Counter207", counterSchema, names.counters);
-    await Promise.all([User.init(), Booking.init(), Counter.init()]);
+    const BookingLock = connection.model("BookingLock208", bookingLockSchema, names.locks);
+    await Promise.all([User.init(), Booking.init(), Counter.init(), BookingLock.init()]);
     await reserveIds(Counter, "booking", 0);
     for (const id of ["owner-1", "student-2", "student-3"]) {
       await User.create({ id, kind: "demo", name: id, displayName: id, campusArea: "", emailVerified: false });
     }
     app = createApp({
-      database: { connection, models: { User, Booking }, allocateId: createIdAllocator(Counter) },
+      database: { connection, models: { User, Booking, BookingLock }, allocateId: createIdAllocator(Counter) },
       store: { load: async () => data },
     });
     for (const id of ["owner-1", "student-2", "student-3"]) tokens[id] = await fixtureToken(app, id);
@@ -254,26 +258,89 @@ describe("Atlas booking persistence (#207, #208, explicit opt-in)", function () 
     assert.equal(approved.body.totalPrice, 30);
   });
 
-  it("refuses an extension request and a rollback built from stale copies", async () => {
+  it("refuses an extension request built from a stale copy", async () => {
     const booking = await activeBooking("2031-11-01", "2031-11-03");
     // Request read at cycle 0; meanwhile cycle 1 is asked and declined.
     const declined = { extensionSequence: 1, extensionRequest: { newEndDate: "2031-11-08", status: "declined" } };
     beforeNextUpdate(() => Booking.collection.updateOne({ id: booking.id }, { $set: declined }));
     assert.equal((await api("POST", `/${booking.id}/extensions`, { newEndDate: "2031-11-05" })).status, 409);
     assert.deepEqual((await Booking.findOne({ id: booking.id }).lean()).extensionRequest, declined.extensionRequest);
+  });
 
-    // Cycle 2: while approving, someone else is confirmed for the extra days,
-    // and before the rollback runs the extended booking has moved on.
-    await api("POST", `/${booking.id}/extensions`, { newEndDate: "2031-11-05" });
-    const other = await request({ startDate: "2031-11-04", endDate: "2031-11-06" }, "student-3");
-    beforeNextUpdate(() => Booking.collection.updateOne({ id: other.body.id }, { $set: { status: "confirmed" } }));
-    const later = {
-      status: "active", extensionSequence: 3, endDate: "2031-11-05", totalPrice: 20,
-      extensionRequest: { newEndDate: "2031-11-09", status: "declined" },
-    };
-    beforeNextUpdate(() => Booking.collection.updateOne({ id: booking.id }, { $set: later }));
-    assert.equal((await api("PATCH", `/${booking.id}/extensions`, { approve: true }, "owner-1")).status, 409);
-    const stored = await Booking.findOne({ id: booking.id }).lean();
-    for (const [key, value] of Object.entries(later)) assert.deepEqual(stored[key], value, key);
+  // #208 review (Hassan): A is active Dec 1-3 and asks to extend to Dec 5; B
+  // asks for Dec 4-5. All changes go through the API; only timing is controlled.
+  async function extensionAgainstRequest(month) {
+    const a = await activeBooking(`2032-${month}-01`, `2032-${month}-03`);
+    assert.equal((await api("POST", `/${a.id}/extensions`, { newEndDate: `2032-${month}-05` })).status, 201);
+    const b = await request({ startDate: `2032-${month}-04`, endDate: `2032-${month}-05` }, "student-3");
+    assert.equal(b.status, 201);
+    return { a, b: b.body };
+  }
+
+  async function assertNoOverlaps() {
+    const holding = await Booking.find({ listingId: 1, status: { $in: ["confirmed", "active", "extension_requested"] } }).lean();
+    for (const first of holding) {
+      for (const second of holding) {
+        if (first.id < second.id) {
+          assert.ok(!(first.startDate < second.endDate && second.startDate < first.endDate),
+            `bookings ${first.id} and ${second.id} overlap`);
+        }
+      }
+    }
+  }
+
+  it("never saves an approval whose extra days were confirmed for someone else meanwhile", async () => {
+    const { a, b } = await extensionAgainstRequest("01");
+    // Between A's approval check and its write, B is confirmed and A's borrower
+    // asks for the next extension.
+    let confirmB;
+    let nextRequest;
+    beforeNextUpdate(async () => {
+      confirmB = api("PATCH", `/${b.id}/status`, { status: "confirmed" }, "owner-1");
+      nextRequest = api("POST", `/${a.id}/extensions`, { newEndDate: "2032-01-07" });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    });
+    const approveA = await api("PATCH", `/${a.id}/extensions`, { approve: true }, "owner-1");
+    const [confirmed, next] = await Promise.all([confirmB, nextRequest]);
+
+    assert.equal(approveA.status, 200);
+    assert.equal(confirmed.status, 409);
+    assert.equal(next.status, 409);
+    const stored = await Booking.findOne({ id: a.id }).lean();
+    assert.equal(stored.endDate, "2032-01-05");
+    assert.equal(stored.totalPrice, 20);
+    assert.equal((await Booking.findOne({ id: b.id }).lean()).status, "requested");
+    await assertNoOverlaps();
+  });
+
+  it("refuses the approval, with nothing saved, when the other booking is confirmed first", async () => {
+    const { a, b } = await extensionAgainstRequest("02");
+    let approveA;
+    beforeNextUpdate(async () => {
+      approveA = api("PATCH", `/${a.id}/extensions`, { approve: true }, "owner-1");
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    });
+    assert.equal((await api("PATCH", `/${b.id}/status`, { status: "confirmed" }, "owner-1")).status, 200);
+    assert.equal((await approveA).status, 409);
+    const stored = await Booking.findOne({ id: a.id }).lean();
+    assert.equal(stored.status, "extension_requested");
+    assert.equal(stored.endDate, "2032-02-03");
+    assert.equal(stored.totalPrice, 10);
+    assert.equal(stored.extensionRequest.status, "pending");
+    // Nothing was saved, so the borrower can't build a new cycle on it.
+    assert.equal((await api("POST", `/${a.id}/extensions`, { newEndDate: "2032-02-07" })).status, 409);
+    await assertNoOverlaps();
+  });
+
+  it("lets only one side win when the approval and the confirmation race freely", async () => {
+    for (const month of ["03", "04", "05"]) {
+      const { a, b } = await extensionAgainstRequest(month);
+      const results = await Promise.all([
+        api("PATCH", `/${a.id}/extensions`, { approve: true }, "owner-1"),
+        api("PATCH", `/${b.id}/status`, { status: "confirmed" }, "owner-1"),
+      ]);
+      assert.deepEqual(results.map((result) => result.status).sort(), [200, 409]);
+      await assertNoOverlaps();
+    }
   });
 });

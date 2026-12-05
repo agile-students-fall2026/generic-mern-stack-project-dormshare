@@ -46,6 +46,14 @@ const fail = (response, status, error) => response.status(status).json({ error }
 // booking still has the expected status (and any `expected` fields, such as the
 // extension cycle), so two competing or stale decisions can't both win.
 // `expected` keys may be dotted paths; null also matches a missing field.
+//
+// holdingDates(listingId, work) runs work(store) so that no other change that
+// makes a booking of the same listing hold dates can run alongside it. Confirming
+// a request and approving an extension use it: they check for an overlap and
+// write in one step, so nothing is ever saved and then undone. work may run more
+// than once (MongoDB retries a transaction that lost a race), so it only reads
+// and writes through the store it's given and returns a result instead of
+// answering the request itself.
 
 const valueAt = (object, path) => path.split(".").reduce((value, key) => value?.[key], object) ?? null;
 // The extension cycle a request or decision was made in. Older bookings may not
@@ -73,11 +81,18 @@ export function mockBookings(data) {
       if (!Object.entries(expected).every(([path, value]) => valueAt(current, path) === (value ?? null))) return null;
       return Object.assign(current, changes);
     },
+    // The fixture store is in memory and nothing in work waits on I/O, so one
+    // request's work finishes before another request's starts.
+    holdingDates(_listingId, work) {
+      return work(this);
+    },
   };
 }
 
-export function databaseBookings({ models, allocateId }, store) {
-  const { Booking, Listing } = models;
+export function databaseBookings(database, store, session = null) {
+  const { models, allocateId, connection } = database;
+  const { Booking, BookingLock, Listing } = models;
+  const inSession = { session };
   return {
     persistent: true,
     // Listings move to MongoDB in #205; until that model is registered, read them
@@ -87,7 +102,7 @@ export function databaseBookings({ models, allocateId }, store) {
       const data = await store.load();
       return data.listings.find((listing) => listing.id === id) ?? null;
     },
-    find: (id) => Booking.findOne({ id: Number(id) }),
+    find: (id) => Booking.findOne({ id: Number(id) }, null, inSession),
     list: (filter) => Booking.find(filter).sort({ id: 1 }),
     async hasOverlap({ listingId, startDate, endDate, excludeId }) {
       const filter = {
@@ -95,7 +110,7 @@ export function databaseBookings({ models, allocateId }, store) {
         startDate: { $lt: endDate }, endDate: { $gt: startDate },
       };
       if (excludeId !== undefined) filter.id = { $ne: excludeId };
-      return Boolean(await Booking.exists(filter));
+      return Boolean(await Booking.exists(filter).session(session));
     },
     async create(fields) {
       return Booking.create({ id: await allocateId("booking"), ...fields });
@@ -103,15 +118,39 @@ export function databaseBookings({ models, allocateId }, store) {
     transition: (rental, from, changes, expected = {}) => Booking.findOneAndUpdate(
       { ...expected, id: rental.id, ownerId: rental.ownerId, status: from },
       { $set: changes },
-      { returnDocument: "after", runValidators: true },
+      { returnDocument: "after", runValidators: true, session },
     ),
+    // One transaction per call. Its first write bumps the listing's lock
+    // document, so a second holdingDates() for the same listing conflicts with
+    // it: MongoDB aborts one and withTransaction() retries it after the other
+    // commits, reading the committed result. Snapshot reads keep the overlap
+    // check and the write consistent with each other.
+    async holdingDates(listingId, work, attempt = 1) {
+      const transactionSession = await connection.startSession();
+      try {
+        let result;
+        await transactionSession.withTransaction(async () => {
+          await BookingLock.updateOne({ _id: listingId }, { $inc: { version: 1 } },
+            { upsert: true, session: transactionSession });
+          result = await work(databaseBookings(database, store, transactionSession));
+        }, { readConcern: { level: "snapshot" }, writeConcern: { w: "majority" } });
+        return result;
+      } catch (error) {
+        // The very first lock document for a listing can be created by two
+        // transactions at once; the loser gets a duplicate key. Try it again.
+        if (error?.code === 11000 && attempt < 3) return this.holdingDates(listingId, work, attempt + 1);
+        throw error;
+      } finally {
+        await transactionSession.endSession();
+      }
+    },
   };
 }
 
 // Pick the store for this request.
 bookingsRouter.use(async (request, _response, next) => {
   const { database, mockDataStore } = request.app.locals;
-  if (database?.models?.Booking) {
+  if (database?.models?.Booking && database.models.BookingLock) {
     request.bookings = databaseBookings(database, mockDataStore);
   } else {
     request.data = await mockDataStore.load();
@@ -205,23 +244,27 @@ bookingsRouter.patch("/:id/status", async (request, response) => {
   }
   if (rental.status !== "requested") return fail(response, 409, `Booking is already ${rental.status}.`);
 
-  const dates = { listingId: rental.listingId, startDate: rental.startDate, endDate: rental.endDate, excludeId: rental.id };
-  if (status === "confirmed" && await bookings.hasOverlap(dates)) return fail(response, 409, DATES_TAKEN);
-
-  const updated = await bookings.transition(rental, "requested", { status });
-  if (!updated) {
-    // Someone else answered first (double click, two tabs).
+  // A decline frees nothing up and holds nothing, so a conditional update is
+  // enough: one of two competing answers wins, the other gets 409.
+  if (status === "declined") {
+    const updated = await bookings.transition(rental, "requested", { status });
+    if (updated) return response.json(updated);
     const current = await bookings.find(rental.id);
     return fail(response, 409, `Booking is already ${current?.status ?? "changed"}.`);
   }
-  // Two overlapping requests confirmed at the same moment can both pass the
-  // check above. Re-check after writing: whichever sees the other steps back,
-  // so at most one of them stays confirmed.
-  if (status === "confirmed" && await bookings.hasOverlap(dates)) {
-    await bookings.transition(updated, "confirmed", { status: "requested" });
-    return fail(response, 409, DATES_TAKEN);
-  }
-  response.json(updated);
+
+  // Confirming holds the dates, so the overlap check and the write happen in one
+  // step that no other confirmation or extension of this listing can interleave with.
+  const result = await bookings.holdingDates(rental.listingId, async (store) => {
+    const current = await store.find(rental.id);
+    if (current?.status !== "requested") return { status: 409, error: `Booking is already ${current?.status ?? "changed"}.` };
+    const dates = { listingId: current.listingId, startDate: current.startDate, endDate: current.endDate, excludeId: current.id };
+    if (await store.hasOverlap(dates)) return { status: 409, error: DATES_TAKEN };
+    const updated = await store.transition(current, "requested", { status: "confirmed" });
+    return updated ? { status: 200, booking: updated } : { status: 409, error: "Booking was changed. Try again." };
+  });
+  if (result.error) return fail(response, result.status, result.error);
+  response.json(result.booking);
 });
 
 // ---- Extensions (#95, persisted in #208) ----
@@ -269,41 +312,43 @@ bookingsRouter.patch("/:id/extensions", async (request, response) => {
   }
 
   const { newEndDate } = rental.extensionRequest;
-  const before = { endDate: rental.endDate, totalPrice: rental.totalPrice };
   // The decision only applies to the extension it was made for. A delayed answer
   // to an earlier request (same status, newer cycle) gets 409 and changes nothing.
   const sameRequest = {
     extensionSequence: extensionCycle(rental), endDate: rental.endDate, totalPrice: rental.totalPrice,
     "extensionRequest.newEndDate": newEndDate, "extensionRequest.status": "pending",
   };
-  const changes = { status: "active", extensionRequest: { newEndDate, status: approve ? "approved" : "declined" } };
-  const extraDays = { listingId: rental.listingId, startDate: rental.endDate, endDate: newEndDate, excludeId: rental.id };
-  if (approve) {
-    const pricePerDay = await dailyRate(bookings, rental);
-    if (pricePerDay === null) return fail(response, 409, "This booking has no usable daily rate.");
-    const totalPrice = roundCents(rental.totalPrice + countDays(rental.endDate, newEndDate) * pricePerDay);
-    if (!Number.isFinite(totalPrice)) return fail(response, 400, "Booking total is too large.");
-    // Someone else may have been confirmed for those days since the request.
-    if (await bookings.hasOverlap(extraDays)) return fail(response, 409, EXTRA_DAYS_TAKEN);
-    Object.assign(changes, { endDate: newEndDate, totalPrice });
+  const answer = { status: "active", extensionRequest: { newEndDate, status: approve ? "approved" : "declined" } };
+  const noPendingRequest = "There is no pending extension request.";
+
+  // Declining holds nothing new, so the fenced conditional update is enough.
+  if (!approve) {
+    const updated = await bookings.transition(rental, "extension_requested", answer, sameRequest);
+    return updated ? response.json(updated) : fail(response, 409, noPendingRequest);
   }
 
-  const updated = await bookings.transition(rental, "extension_requested", changes, sameRequest);
-  if (!updated) return fail(response, 409, "There is no pending extension request.");
-  // Same race guard as confirming a request: if an overlapping booking was
-  // confirmed at the same moment, put the extension back to pending.
-  if (approve && await bookings.hasOverlap(extraDays)) {
-    // Only undo our own approval: if the borrower has already started another
-    // cycle or anything else moved on, leave the newer state alone.
-    await bookings.transition(updated, "active", {
-      ...before, status: "extension_requested", extensionRequest: { newEndDate, status: "pending" },
-    }, {
-      extensionSequence: extensionCycle(rental), endDate: newEndDate, totalPrice: changes.totalPrice,
-      "extensionRequest.newEndDate": newEndDate, "extensionRequest.status": "approved",
-    });
-    return fail(response, 409, EXTRA_DAYS_TAKEN);
-  }
-  response.json(updated);
+  const pricePerDay = await dailyRate(bookings, rental);
+  if (pricePerDay === null) return fail(response, 409, "This booking has no usable daily rate.");
+  const totalPrice = roundCents(rental.totalPrice + countDays(rental.endDate, newEndDate) * pricePerDay);
+  if (!Number.isFinite(totalPrice)) return fail(response, 400, "Booking total is too large.");
+
+  // Approving holds the extra days. As with confirming, the overlap check and the
+  // write happen in one step, so a failed approval is never saved (and so never
+  // visible to a later request or extension) and nothing has to be undone.
+  const result = await bookings.holdingDates(rental.listingId, async (store) => {
+    const current = await store.find(rental.id);
+    const stillPending = current?.status === "extension_requested" &&
+      Object.entries(sameRequest).every(([path, value]) => valueAt(current, path) === (value ?? null));
+    if (!stillPending) return { status: 409, error: noPendingRequest };
+    const extraDays = { listingId: current.listingId, startDate: current.endDate, endDate: newEndDate, excludeId: current.id };
+    // Someone else may have been confirmed for those days since the request.
+    if (await store.hasOverlap(extraDays)) return { status: 409, error: EXTRA_DAYS_TAKEN };
+    const updated = await store.transition(current, "extension_requested",
+      { ...answer, endDate: newEndDate, totalPrice }, sameRequest);
+    return updated ? { status: 200, booking: updated } : { status: 409, error: noPendingRequest };
+  });
+  if (result.error) return fail(response, result.status, result.error);
+  response.json(result.booking);
 });
 
 // ---- Cancellation (#99, persisted in #208) ----

@@ -66,3 +66,16 @@ describe("Booking model (#207)", () => {
     }
   }));
 });
+
+describe("BookingLock model (#208)", () => {
+  it("is registered with numeric listing IDs and never needs a placeholder", async () => {
+    const connection = mongoose.createConnection();
+    try {
+      const { BookingLock } = createModels(connection);
+      assert.equal(BookingLock.collection.collectionName, "bookingLocks");
+      await new BookingLock({ _id: 3 }).validate();
+      assert.equal(new BookingLock({ _id: 3 }).version, 0);
+      for (const _id of [0, 1.5, "abc"]) await assert.rejects(new BookingLock({ _id }).validate(), mongoose.Error.ValidationError);
+    } finally { await connection.close(); }
+  });
+});
