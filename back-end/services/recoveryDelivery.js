@@ -17,7 +17,7 @@ export function createBrevoDelivery({ apiKey, from, fromName, fetchImpl = global
   }
   const sender = { email: from, name: fromName.trim() };
 
-  return async function deliver({ kind, to, code, expiresAt }) {
+  return async function deliver({ kind, to, code, expiresAt }, { signal: workSignal } = {}) {
     let subject;
     let textContent;
     if (kind === "password-reset") {
@@ -32,7 +32,8 @@ If you did not request a password reset, you can ignore this email.`;
       throw new TypeError("Invalid recovery message.");
     }
 
-    const signal = AbortSignal.timeout(deliveryTimeout);
+    const timeout = AbortSignal.timeout(deliveryTimeout);
+    const signal = workSignal ? AbortSignal.any([timeout, workSignal]) : timeout;
     let response;
     try {
       response = await fetchImpl(brevoEndpoint, {

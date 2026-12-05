@@ -9,6 +9,7 @@ import { mockData } from "./fixtures.js";
 import { startTestServer } from "./helpers/server.js";
 
 const senderEnv = {
+  RECOVERY_SECRET: "Synthetic stable recovery configuration secret",
   BREVO_API_KEY: "fixture-api-key",
   RECOVERY_FROM: "recovery@example.test",
   RECOVERY_FROM_NAME: "DormShare",
@@ -90,10 +91,17 @@ describe("Backend environment configuration", () => {
     assert.deepEqual(env, { PORT: "4000" });
   }));
 
-  it("enables recovery from the three sender settings alone", () => {
+  it("enables recovery with sender settings and a stable private secret", () => {
     const config = recoveryConfiguration(senderEnv);
-    assert.deepEqual(Object.keys(config), ["deliver"]);
+    assert.deepEqual(Object.keys(config), ["deliver", "secret"]);
+    assert.equal(config.secret, senderEnv.RECOVERY_SECRET);
     assert.equal(typeof config.deliver, "function");
+  });
+
+  it("disables recovery for missing, blank or short digest secrets", () => {
+    for (const secret of [undefined, "", " ".repeat(32), "short"]) {
+      assert.equal(recoveryConfiguration({ ...senderEnv, RECOVERY_SECRET: secret }), undefined);
+    }
   });
 
   it("omits delivery for incomplete or invalid sender settings", () => {
