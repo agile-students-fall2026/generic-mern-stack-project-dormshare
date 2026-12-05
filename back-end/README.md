@@ -330,7 +330,8 @@ tests without a database still use the shared `rentals` array.
 
 Until the other features migrate, routes that read the shared `rentals` array
 (dashboards, handoff, reviews, notifications) don't see bookings stored in
-MongoDB. Extensions and cancellations return 503 for stored bookings until #208.
+MongoDB. Extensions, extension decisions and cancellations (#208) are stored the
+same way, as conditional updates on the booking's current status.
 
 | Method | Path | Response |
 | --- | --- | --- |
@@ -370,9 +371,16 @@ the other 409.
 A listing can't be double-booked. `confirmed`, `active` and `extension_requested`
 bookings hold their dates (`endDate` is exclusive, so a booking may start on the
 day another is returned). A new request that overlaps one of them returns 409,
-and so does confirming a request whose dates have since been taken. Confirmation
-re-checks after writing, so two overlapping requests confirmed at the same moment
-can't both stay confirmed.
+and so does confirming a request whose dates have since been taken.
+
+Confirming a request and approving an extension are the two changes that make a
+booking hold dates. With the database, each runs as one MongoDB transaction that
+first bumps the listing's document in the internal `bookingLocks` collection,
+then checks for an overlap and writes. Two of these for the same listing can't
+run at the same time: MongoDB aborts one, it is retried after the other commits,
+and it then sees the other's dates. So an overlap is never saved, a refused
+change is never visible to anyone, and nothing has to be undone. Atlas runs as a
+replica set, which transactions need.
 
 
 ## Extension and cancellation routes
@@ -403,11 +411,24 @@ the listing's current price, like the frontend `dailyRate()`. If neither is
 usable, approving returns 409 without changing the booking (declining still
 works). A total too large to store returns 400 without changing the booking.
 
+The extra days must be free: asking for or approving an extension that runs into
+another `confirmed`, `active` or `extension_requested` booking of the same
+listing returns 409 without changing anything. Approval takes the same
+per-listing transaction as confirming a request (see above), so a booking
+confirmed for those days at the same moment and the approval can't both succeed.
+
+Each extension request starts a new cycle (`extensionSequence`). Requests and
+decisions are conditional on the cycle, return date and
+pending request they were made for, so a delayed answer to an earlier cycle gets
+409 and leaves a newer request, its dates and its price unchanged.
+
 POST `/:id/cancel` takes no body. Before pickup, the borrower can withdraw a
 `requested` booking, and either person can cancel a `confirmed` one. Owners
 decline requests with PATCH `/:id/status` instead, so the owner cancelling a
 `requested` booking returns 409. Active, completed, declined, and cancelled
-bookings return 409. People outside the booking get 403.
+bookings return 409. People outside the booking get 403. If the booking changes
+between loading and cancelling (picked up, declined, cancelled in another tab),
+the cancel returns 409 and nothing is overwritten.
 
 Frontend integration remains in #97 and #100.
 
