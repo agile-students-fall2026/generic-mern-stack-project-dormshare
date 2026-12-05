@@ -206,6 +206,27 @@ describe("Booking changes on the database path (#208)", () => {
 });
 
 describe("mock booking store transitions (#208)", () => {
+  // Hassan's #236 note: two confirmations run straight through holdingDates()
+  // with Promise.all, on separate store instances over the same fixture data.
+  it("serializes overlapping confirmations on fixture stores too", async () => {
+    const requested = (id, startDate, endDate) => ({
+      id, listingId: 1, ownerId: "owner-1", borrowerId: "student-2", startDate, endDate, status: "requested",
+    });
+    const data = { listings: [], rentals: [requested(1, "2030-01-01", "2030-01-05"), requested(2, "2030-01-03", "2030-01-07")] };
+    const confirm = (id) => mockBookings(data).holdingDates(1, async (store) => {
+      const current = await store.find(id);
+      const dates = { listingId: 1, startDate: current.startDate, endDate: current.endDate, excludeId: id };
+      if (await store.hasOverlap(dates)) return "taken";
+      await store.transition(current, "requested", { status: "confirmed" });
+      return "confirmed";
+    });
+    expect((await Promise.all([confirm(1), confirm(2)])).sort()).to.deep.equal(["confirmed", "taken"]);
+    expect(data.rentals.filter((rental) => rental.status === "confirmed")).to.have.length(1);
+    // A failed piece of work doesn't block the listing.
+    await mockBookings(data).holdingDates(1, async () => { throw new Error("boom"); }).catch(() => {});
+    expect(await mockBookings(data).holdingDates(1, async () => "next")).to.equal("next");
+  });
+
   it("only applies when the status and every expected field still match", async () => {
     const data = { rentals: [{ id: 1, status: "extension_requested", extensionSequence: 2,
       extensionRequest: { newEndDate: "2030-01-07", status: "pending" } }], listings: [] };

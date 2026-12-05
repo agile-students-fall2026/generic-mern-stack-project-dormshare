@@ -60,6 +60,12 @@ const valueAt = (object, path) => path.split(".").reduce((value, key) => value?.
 // have the field yet; null matches that in both stores.
 const extensionCycle = (rental) => rental.extensionSequence ?? null;
 
+// Fixture stores are rebuilt per request over the same data, so their per-listing
+// queues are kept per data object. holdingDates() chains work for a listing onto
+// the previous work for it, so even when two requests' callbacks interleave at
+// their awaits, the overlap check and write of one finish before the next starts.
+const fixtureQueues = new WeakMap();
+
 export function mockBookings(data) {
   return {
     persistent: false,
@@ -81,10 +87,16 @@ export function mockBookings(data) {
       if (!Object.entries(expected).every(([path, value]) => valueAt(current, path) === (value ?? null))) return null;
       return Object.assign(current, changes);
     },
-    // The fixture store is in memory and nothing in work waits on I/O, so one
-    // request's work finishes before another request's starts.
-    holdingDates(_listingId, work) {
-      return work(this);
+    holdingDates(listingId, work) {
+      if (!fixtureQueues.has(data)) fixtureQueues.set(data, new Map());
+      const queues = fixtureQueues.get(data);
+      const previous = queues.get(listingId) ?? Promise.resolve();
+      const run = previous.then(() => work(this));
+      // Keep the queue going even if this work fails.
+      const settled = run.catch(() => {});
+      queues.set(listingId, settled);
+      settled.then(() => { if (queues.get(listingId) === settled) queues.delete(listingId); });
+      return run;
     },
   };
 }
