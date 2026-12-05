@@ -52,5 +52,8 @@ test logs or repository files.
 - [x] Obtain independent correctness and security reviews after tests pass.
 - [x] Address concrete findings and rerun affected checks.
 - [x] Update setup and API documentation and record validation evidence.
-- [ ] Publish a focused PR for #239 and request teammate review.
-- [ ] Leave the PR unmerged and #239 open until reviewed integration is complete.
+- [x] Publish a focused PR for #239 and request teammate review.
+- [x] Leave the PR unmerged and #239 open until reviewed integration is complete.
+
+Published as #240 with Omer and Sherry requested for review. Validation evidence
+is recorded in `docs/testing/239-signup-email-verification.md`.
