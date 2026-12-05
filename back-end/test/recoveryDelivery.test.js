@@ -35,6 +35,14 @@ function assertSafeRejection(result, message) {
 }
 
 describe("Brevo recovery delivery", () => {
+  it("passes private work cancellation through to the provider request", async () => {
+    const { deliver, requests } = captureDelivery();
+    const controller = new AbortController();
+    await deliver(reset, { signal: controller.signal });
+    assert.equal(requests[0].signal.aborted, false);
+    controller.abort();
+    assert.equal(requests[0].signal.aborted, true);
+  });
   it("submits a plain text recovery code and its expiry over HTTPS", async () => {
     const { deliver, requests } = captureDelivery();
     await deliver(reset);

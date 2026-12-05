@@ -12,7 +12,7 @@
     "db:check": "node check-db.js",
     "test": "mocha \"test/**/*.test.js\"",
     "test:atlas": "mocha \"test-atlas/**/*.test.js\"",
-    "test:coverage": "c8 --all --include app.js --include errors.js --include \"middleware/**\" --include \"routes/**\" --include \"database/**\" --include \"models/**\" --include services/accounts.js --include services/accountDirectory.js --include services/recovery.js --include services/tokens.js --include startServer.js --reporter=text mocha \"test/**/*.test.js\""
+    "test:coverage": "c8 --all --include app.js --include errors.js --include \"middleware/**\" --include \"routes/**\" --include \"database/**\" --include \"models/**\" --include services/accounts.js --include services/accountDirectory.js --include services/recovery.js --include services/persistedRecovery.js --include services/recoveryRepository.js --include services/tokens.js --include startServer.js --reporter=text mocha \"test/**/*.test.js\""
   },
   "dependencies": {
     "dotenv": "^18.0.9",

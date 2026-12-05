@@ -1,17 +1,16 @@
-// Booking (#91), extension (#95) and cancellation (#99) routes. Read and change rentals in the shared mock data store (#88);
-// nothing is saved to a database yet.
+// Booking (#91), extension (#95) and cancellation (#99) routes.
+// #207: when the shared database registers the Booking model, requests, lists and
+// owner decisions are stored in MongoDB; otherwise (fixture tests) they use the
+// shared mock data store. Extensions and cancellations move over in #208.
 import { Router } from "express";
+import { isCalendarDate } from "../middleware/validateRequest.js";
 
 export const bookingsRouter = Router();
 
 const sameId = (a, b) => String(a) === String(b);
 // A real calendar date in YYYY-MM-DD form. Rejects 2026-13-01, 2026-02-30 and
 // 2026-02-29 (not a leap year), which Date would otherwise roll over or reject.
-export const isDate = (value) => {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-};
+export const isDate = isCalendarDate;
 // The earliest calendar date that is "today" anywhere (UTC-12). The booking form
 // blocks start dates before the viewer's local today; the server can't see the
 // viewer's time zone, so it accepts any date that is today somewhere and rejects
@@ -23,6 +22,13 @@ const roundCents = (amount) => Math.round(amount * 100) / 100;
 
 const isRate = (value) => Number.isFinite(value) && value >= 0;
 
+// Statuses that hold the item for their dates. A listing can't have two of
+// these overlapping (end dates are exclusive: a booking may start on the day
+// another one is returned).
+export const BLOCKING_STATUSES = ["confirmed", "active", "extension_requested"];
+const overlaps = (rental, startDate, endDate) => rental.startDate < endDate && startDate < rental.endDate;
+const DATES_TAKEN = "Those dates overlap another confirmed booking for this listing.";
+
 // Daily rate for a booking: the agreed rate stored on it, falling back to the
 // listing's current price like the frontend dailyRate(). Null if neither is usable.
 const dailyRate = (data, rental) => {
@@ -33,22 +39,89 @@ const dailyRate = (data, rental) => {
 
 const fail = (response, status, error) => response.status(status).json({ error });
 
-// Load the shared data before every booking route.
+// ---- Storage ----
+// Both stores expose the same small interface so the routes don't care where
+// bookings live. transition() is a conditional update: it only applies if the
+// booking still has the expected status, so two competing decisions can't both win.
+
+function mockBookings(data) {
+  return {
+    persistent: false,
+    findListing: async (id) => data.listings.find((listing) => listing.id === id) ?? null,
+    find: async (id) => data.rentals.find((rental) => sameId(rental.id, id)) ?? null,
+    list: async (filter) => data.rentals.filter((rental) =>
+      Object.entries(filter).every(([key, value]) => rental[key] === value)),
+    hasOverlap: async ({ listingId, startDate, endDate, excludeId }) => data.rentals.some((rental) =>
+      rental.listingId === listingId && !sameId(rental.id, excludeId) &&
+      BLOCKING_STATUSES.includes(rental.status) && overlaps(rental, startDate, endDate)),
+    async create(fields) {
+      const rental = { id: Math.max(0, ...data.rentals.map((item) => item.id)) + 1, ...fields };
+      data.rentals.push(rental);
+      return rental;
+    },
+    async transition(rental, from, changes) {
+      if (rental.status !== from) return null;
+      return Object.assign(rental, changes);
+    },
+  };
+}
+
+function databaseBookings({ models, allocateId }, store) {
+  const { Booking, Listing } = models;
+  return {
+    persistent: true,
+    // Listings move to MongoDB in #205; until that model is registered, read them
+    // from the shared store like the other unmigrated features.
+    async findListing(id) {
+      if (Listing) return Listing.findOne({ id }).lean();
+      const data = await store.load();
+      return data.listings.find((listing) => listing.id === id) ?? null;
+    },
+    find: (id) => Booking.findOne({ id: Number(id) }),
+    list: (filter) => Booking.find(filter).sort({ id: 1 }),
+    async hasOverlap({ listingId, startDate, endDate, excludeId }) {
+      const filter = {
+        listingId, status: { $in: BLOCKING_STATUSES },
+        startDate: { $lt: endDate }, endDate: { $gt: startDate },
+      };
+      if (excludeId !== undefined) filter.id = { $ne: excludeId };
+      return Boolean(await Booking.exists(filter));
+    },
+    async create(fields) {
+      return Booking.create({ id: await allocateId("booking"), ...fields });
+    },
+    transition: (rental, from, changes) => Booking.findOneAndUpdate(
+      { id: rental.id, ownerId: rental.ownerId, status: from },
+      { $set: changes },
+      { returnDocument: "after", runValidators: true },
+    ),
+  };
+}
+
+// Pick the store for this request.
 bookingsRouter.use(async (request, _response, next) => {
-  request.data = await request.app.locals.mockDataStore.load();
+  const { database, mockDataStore } = request.app.locals;
+  if (database?.models?.Booking) {
+    request.bookings = databaseBookings(database, mockDataStore);
+  } else {
+    request.data = await mockDataStore.load();
+    request.bookings = mockBookings(request.data);
+  }
   next();
 });
 
-// Load the booking named in the URL, or answer 404.
-bookingsRouter.param("id", (request, response, next, id) => {
-  request.rental = request.data.rentals.find((rental) => sameId(rental.id, id));
+// Load the booking named in the URL, or answer 404. Non-numeric IDs can't exist.
+bookingsRouter.param("id", async (request, response, next, id) => {
+  if (/^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id))) {
+    request.rental = await request.bookings.find(id);
+  }
   if (!request.rental) return fail(response, 404, "Booking not found.");
   next();
 });
 
 // Borrower requests a published listing for a date range.
-bookingsRouter.post("/", (request, response) => {
-  const { data, currentUserId } = request;
+bookingsRouter.post("/", async (request, response) => {
+  const { bookings, currentUserId } = request;
   const { listingId, startDate, endDate, message = "" } = request.body ?? {};
 
   if (typeof message !== "string") return fail(response, 400, "message must be text.");
@@ -56,8 +129,8 @@ bookingsRouter.post("/", (request, response) => {
   if (!Number.isSafeInteger(listingId) || listingId < 1) {
     return fail(response, 400, "A positive integer listingId is required.");
   }
-  const listing = data.listings.find((item) => item.id === listingId && item.status === "published");
-  if (!listing) return fail(response, 404, "Listing not found.");
+  const listing = await bookings.findListing(listingId);
+  if (!listing || listing.status !== "published") return fail(response, 404, "Listing not found.");
   if (!isDate(startDate) || !isDate(endDate) || endDate <= startDate) {
     return fail(response, 400, "startDate and endDate must be YYYY-MM-DD, with endDate after startDate.");
   }
@@ -67,9 +140,11 @@ bookingsRouter.post("/", (request, response) => {
   // A huge listing price can overflow to Infinity, which would break the shared data.
   const totalPrice = roundCents(countDays(startDate, endDate) * listing.price);
   if (!Number.isFinite(totalPrice)) return fail(response, 400, "Booking total is too large.");
+  if (await bookings.hasOverlap({ listingId: listing.id, startDate, endDate })) {
+    return fail(response, 409, DATES_TAKEN);
+  }
 
-  const rental = {
-    id: Math.max(0, ...data.rentals.map((item) => item.id)) + 1,
+  const rental = await bookings.create({
     listingId: listing.id,
     ownerId: listing.ownerId,
     borrowerId: currentUserId,
@@ -80,32 +155,21 @@ bookingsRouter.post("/", (request, response) => {
     totalPrice,
     createdAt: new Date().toISOString().slice(0, 10),
     extensionRequest: null,
-  };
-  data.rentals.push(rental);
+  });
   response.status(201).json(rental);
 });
 
 // Requests waiting on the current user as owner.
 // Declared before /:id so "requests" isn't read as a booking id.
-bookingsRouter.get("/requests", (request, response) => {
-  response.json(
-    request.data.rentals.filter(
-      (rental) => sameId(rental.ownerId, request.currentUserId) && rental.status === "requested",
-    ),
-  );
+bookingsRouter.get("/requests", async (request, response) => {
+  response.json(await request.bookings.list({ ownerId: request.currentUserId, status: "requested" }));
 });
 
 // Extension requests waiting on the current user as owner (#95).
 // Declared before /:id so "extension-requests" isn't read as a booking id.
-bookingsRouter.get("/extension-requests", (request, response) => {
-  response.json(
-    request.data.rentals.filter(
-      (rental) =>
-        sameId(rental.ownerId, request.currentUserId) &&
-        rental.status === "extension_requested" &&
-        Boolean(rental.extensionRequest?.newEndDate),
-    ),
-  );
+bookingsRouter.get("/extension-requests", async (request, response) => {
+  const waiting = await request.bookings.list({ ownerId: request.currentUserId, status: "extension_requested" });
+  response.json(waiting.filter((rental) => Boolean(rental.extensionRequest?.newEndDate)));
 });
 
 // Only the owner or borrower can see a booking.
@@ -117,9 +181,10 @@ bookingsRouter.get("/:id", (request, response) => {
   response.json(rental);
 });
 
-// Owner accepts or declines a request.
-bookingsRouter.patch("/:id/status", (request, response) => {
-  const { rental } = request;
+// Owner accepts or declines a request. Confirming is refused if the dates now
+// overlap another confirmed booking of the same listing.
+bookingsRouter.patch("/:id/status", async (request, response) => {
+  const { rental, bookings } = request;
   const { status } = request.body ?? {};
 
   if (!["confirmed", "declined"].includes(status)) {
@@ -130,14 +195,39 @@ bookingsRouter.patch("/:id/status", (request, response) => {
   }
   if (rental.status !== "requested") return fail(response, 409, `Booking is already ${rental.status}.`);
 
-  rental.status = status;
-  response.json(rental);
+  const dates = { listingId: rental.listingId, startDate: rental.startDate, endDate: rental.endDate, excludeId: rental.id };
+  if (status === "confirmed" && await bookings.hasOverlap(dates)) return fail(response, 409, DATES_TAKEN);
+
+  const updated = await bookings.transition(rental, "requested", { status });
+  if (!updated) {
+    // Someone else answered first (double click, two tabs).
+    const current = await bookings.find(rental.id);
+    return fail(response, 409, `Booking is already ${current?.status ?? "changed"}.`);
+  }
+  // Two overlapping requests confirmed at the same moment can both pass the
+  // check above. Re-check after writing: whichever sees the other steps back,
+  // so at most one of them stays confirmed.
+  if (status === "confirmed" && await bookings.hasOverlap(dates)) {
+    await bookings.transition(updated, "confirmed", { status: "requested" });
+    return fail(response, 409, DATES_TAKEN);
+  }
+  response.json(updated);
 });
+
+// Extensions and cancellations still change the shared mock store; #208 moves
+// them to MongoDB. Until then they answer 503 for stored bookings rather than
+// pretending to save a change.
+const notMigratedYet = (request, response, next) => {
+  if (request.bookings.persistent) {
+    return fail(response, 503, "Extensions and cancellations aren't connected to the database yet.");
+  }
+  next();
+};
 
 // ---- Extensions (#95) ----
 
 // Borrower asks to return an active rental later.
-bookingsRouter.post("/:id/extensions", (request, response) => {
+bookingsRouter.post("/:id/extensions", notMigratedYet, (request, response) => {
   const { rental } = request;
   const { newEndDate } = request.body ?? {};
 
@@ -158,7 +248,7 @@ bookingsRouter.post("/:id/extensions", (request, response) => {
 
 // Owner approves or declines. Either way the rental goes back to active;
 // if approved, the return date moves and the extra days are added to the total.
-bookingsRouter.patch("/:id/extensions", (request, response) => {
+bookingsRouter.patch("/:id/extensions", notMigratedYet, (request, response) => {
   const { rental } = request;
   const { approve } = request.body ?? {};
 
@@ -188,7 +278,7 @@ bookingsRouter.patch("/:id/extensions", (request, response) => {
 
 // Before pickup: the borrower can withdraw a request; once confirmed, either
 // person can cancel. Owners decline requests instead of cancelling them.
-bookingsRouter.post("/:id/cancel", (request, response) => {
+bookingsRouter.post("/:id/cancel", notMigratedYet, (request, response) => {
   const { rental, currentUserId } = request;
   const isBorrower = sameId(rental.borrowerId, currentUserId);
   const isOwner = sameId(rental.ownerId, currentUserId);

@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { HttpError } from "../errors.js";
 
 const emailOf = (value) => typeof value === "string" ? value.trim().toLowerCase() : "";
@@ -25,13 +25,17 @@ function snapshot(user, credentials, fixture = false) {
 
 export function createAccounts({ User, store, auth }) {
   if (User) {
-    const read = async (query) => snapshot(await query.select(privateFields).lean());
+    const bind = (query, session) => session ? query.session(session) : query;
+    const read = async (query, session, signal) => {
+      if (signal) query.setOptions({ signal, maxTimeMS: 10000 });
+      return snapshot(await bind(query, session).select(privateFields).lean());
+    };
     const condition = (account) => ({ id: account.identity.id, kind: "registered", email: account.identity.email,
       authVersion: account.credentials?.version, salt: account.credentials?.salt });
     return {
       persistent: true,
-      findByEmail: (email) => read(User.findOne({ email: emailOf(email), kind: "registered" })),
-      findById: (id) => read(User.findOne({ id })),
+      findByEmail: (email, { session, signal } = {}) => read(User.findOne({ email: emailOf(email), kind: "registered" }), session, signal),
+      findById: (id, { session, signal } = {}) => read(User.findOne({ id }), session, signal),
       async create(user, credentials) {
         try {
           const document = await User.create({ ...user, email: emailOf(user.email), kind: "registered", authVersion: 0,
@@ -48,15 +52,21 @@ export function createAccounts({ User, store, auth }) {
       updateProfile: (id, { displayName, campusArea }) => read(User.findOneAndUpdate({ id, kind: "registered" }, {
         $set: { name: displayName, displayName, campusArea },
       }, { returnDocument: "after", runValidators: true })),
-      async isCurrent(account) {
-        return Boolean(account?.credentials && await User.findOne(condition(account)).select("id").lean());
+      async isCurrent(account, { session } = {}) {
+        return Boolean(account?.credentials && await bind(User.findOne(condition(account)), session).select("id").lean());
       },
-      async changePassword(account, { salt, hash }) {
+      async guardCredentials(account, { session } = {}) {
+        if (!account?.credentials) return false;
+        return Boolean(await bind(User.findOneAndUpdate(condition(account), {
+          $set: { recoveryFence: randomUUID() },
+        }, { returnDocument: "after", runValidators: true }), session).select("id").lean());
+      },
+      async changePassword(account, { salt, hash }, { session } = {}) {
         if (!Number.isSafeInteger(account?.credentials?.version) || account.credentials.version < 0 ||
             account.credentials.version >= Number.MAX_SAFE_INTEGER) return false;
-        return Boolean(await User.findOneAndUpdate(condition(account), {
+        return Boolean(await bind(User.findOneAndUpdate(condition(account), {
           $set: { salt, passwordHash: hash }, $inc: { authVersion: 1 },
-        }, { returnDocument: "after", runValidators: true }).select("id").lean());
+        }, { returnDocument: "after", runValidators: true }), session).select("id").lean());
       },
       async demoUsers() {
         return (await User.find({ kind: "demo" }).select("id kind name displayName campusArea").lean()).map(sample);

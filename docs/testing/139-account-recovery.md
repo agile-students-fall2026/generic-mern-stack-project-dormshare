@@ -1,6 +1,7 @@
 # Account recovery verification
 
-The recovery flow uses the existing account credential and session maps. It
+The production recovery flow uses the shared Atlas account, recovery-state and
+limit models. Database-free browser fixtures retain their synthetic adapters. It
 requests an emailed code, exchanges correct proof for a restricted reset
 permission, then accepts a new password and confirmation. It never signs the
 student in automatically.
@@ -62,7 +63,11 @@ test email. Adapter tests validate the code and notice payloads, safe errors,
 and timeout with a fake provider.
 
 Browser engines do not reproduce a physical phone's on-screen keyboard.
-Accounts, sessions, and recovery state still reset when the backend restarts.
+Production accounts and recovery permissions survive backend restarts. JWTs
+remain valid until expiry while their signing key and persisted authVersion
+remain current. Keep RECOVERY_SECRET stable and private across all backend
+instances. The #204 Atlas suite verifies reconnects, fresh processes, shared
+limits, single-use reset transactions and revocation using owned collections.
 
 The owner authorized a live recovery check on November 21, 2026. A temporary
 loopback app used synthetic account data and the configured Brevo adapter.
