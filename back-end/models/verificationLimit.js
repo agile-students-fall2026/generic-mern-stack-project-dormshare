@@ -13,6 +13,7 @@ export const verificationLimitSchema = new Schema({
   times: { type: [integer()], default: [], select: false, validate: bounded },
   expiresAt: { type: Date, required() { return this.scope !== "control"; } },
   revision: { ...integer(), default: 0 },
+  admissions: { type: [integer()], default: [], select: false, validate: bounded },
   jobs: { type: [lease], default: [], select: false, validate: bounded },
 }, { id: false, bufferCommands: false, strict: "throw", toJSON: { transform() { return {}; } } });
 

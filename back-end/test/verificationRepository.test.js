@@ -15,12 +15,13 @@ describe("Real Mongoose verification query validation (#239)", () => {
       const session = new TestSession();
       const calls = [];
       const control = { scope: "control", keyDigest: "a".repeat(64), revision: 1, jobs: [], times: [] };
-      VerificationLimit.collection.updateOne = async (_filter, _update, options) => {
-        calls.push({ type: "limit", session: options.session });
+      VerificationLimit.collection.updateOne = async (_filter, update, options) => {
+        calls.push({ type: "limit", update, session: options.session });
         return { acknowledged: true };
       };
       VerificationLimit.collection.findOneAndUpdate = async (_filter, _update, options) => {
         assert.equal(options.session, session);
+        assert.notEqual(options.projection?.admissions, 0, "Private admissions must be loaded into the transaction");
         return control;
       };
       User.collection.findOneAndUpdate = async (filter, update, options) => {
@@ -32,6 +33,9 @@ describe("Real Mongoose verification query validation (#239)", () => {
       const identity = { id: "account-test", email: "student@nyu.edu" };
       const revision = "a".repeat(8) + "-" + "a".repeat(4) + "-" + "a".repeat(4) + "-" + "a".repeat(4) + "-" + "a".repeat(12);
       const result = await repository.transact(async (tx) => {
+        // Existing control documents predate the admissions field.
+        assert.deepEqual(tx.control.admissions, []);
+        tx.control.admissions.push(25000);
         assert.equal(await tx.prepareUser({ ...identity, revision, recentCodes: [] }), true);
         assert.equal(await tx.activateUser({ ...identity, revision, active: { digest: "b".repeat(64), expiresAt: new Date(2000), attempts: 0 } }), true);
         assert.equal(await tx.rejectCode({ ...identity, digest: "b".repeat(64), time: 1000 }), true);
@@ -57,6 +61,8 @@ describe("Real Mongoose verification query validation (#239)", () => {
       assert.equal(writes[4].update.$set.emailVerified, true);
       assert.deepEqual(writes[4].update.$unset, { verification: "", verificationDigest: "" });
       assert.equal(calls.filter((call) => call.type === "limit").at(-1).session, session);
+      assert.deepEqual(calls.find((call) => call.type === "limit").update.$setOnInsert.admissions, []);
+      assert.deepEqual(calls.filter((call) => call.type === "limit").at(-1).update.$set.admissions, [25000]);
       await assert.rejects(repository.transact((tx) => tx.activateUser({ ...identity, revision,
         active: { digest: "b".repeat(64), expiresAt: new Date(), attempts: 6 } })));
     } finally { await connection.close(); }

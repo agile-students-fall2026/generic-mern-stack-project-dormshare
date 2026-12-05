@@ -47,10 +47,15 @@ export function createVerification({ database, deliver, secret, now = Date.now, 
       if (byIP.error) return byIP;
       const byAddress = await attempt(tx, "request-address", digest("address", email), time, 5, hour, minute);
       if (byAddress.error) return byAddress;
-      tx.control.jobs = tx.control.jobs.filter((job) => job.expiresAt > Date.now());
-      if (tx.control.jobs.length >= 20) return { error: unavailable() };
+      // Public reservations have a fixed duration for every address. Provider
+      // completion and private delivery leases cannot release this capacity.
+      tx.control.admissions = (tx.control.admissions ?? []).filter((expiry) => expiry > time);
+      if (tx.control.admissions.length >= 20) return { error: unavailable() };
+      tx.control.admissions.push(time + 25000);
       const user = await tx.findUser(email);
       if (!user || user.kind !== "registered" || user.emailVerified) return null;
+      tx.control.jobs = tx.control.jobs.filter((job) => job.expiresAt > Date.now());
+      if (tx.control.jobs.length >= 20) return null;
       const recentCodes = (user.verification?.recentCodes ?? []).filter((entry) => entry.requestedAt > time - hour);
       if (recentCodes.length >= 5) return { error: unavailable() };
       let code;

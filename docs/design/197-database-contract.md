@@ -96,7 +96,7 @@ Keep enum values in [shared/options.mjs](../../shared/options.mjs).
 | Report / `reports` | `id`, `reporterId` → User, optional linked booking/conversation/listing IDs, `reason`, `description`, `imageName`, `status`, `createdAt` | `{ reporterId: 1, createdAt: -1 }` |
 | RecoveryState / `recoveryStates` | Private `userId`, active code or proof digest, `kind`, `expiresAt`, attempts, request revision, captured `authVersion`, recent code digests with timestamps | Unique `userId`; TTL `expiresAt` with `expireAfterSeconds: 0` |
 | RecoveryLimit / `recoveryLimits` | Private digest of address/IP key, limiter `scope`, bounded attempt timestamps/admission expiry and `expiresAt` | Unique `{ scope: 1, keyDigest: 1 }`; TTL `expiresAt` |
-| VerificationLimit / `verificationLimits` | Private signup limiter scope, HMAC address/IP key, bounded attempt timestamps and delivery leases | Unique `{ scope: 1, keyDigest: 1 }`; TTL `expiresAt` on transient rows; permanent control row has no expiry |
+| VerificationLimit / `verificationLimits` | Private signup limiter scope, HMAC address/IP key, bounded attempt timestamps, public admission expiries and separate private delivery leases | Unique `{ scope: 1, keyDigest: 1 }`; TTL `expiresAt` on transient rows; permanent control row has no expiry |
 | Counter / `counters` | `_id` is sequence name; `value` is last reserved safe integer | Built-in unique `_id` |
 
 Schema owners may add query indexes after inspecting their queries. A search

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { fork } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { after, before, beforeEach, describe, it } from "mocha";
@@ -219,4 +219,55 @@ describe("Atlas signup verification (#239, explicit opt-in)", function () {
       await wrong(service(), delayed.code);
     } finally { delayed.release(); await delayed.pending; }
   });
+
+  it("adds persistent admissions to a control row created before the privacy fix", async () => {
+    await VerificationLimit.collection.insertOne({ scope: "control",
+      keyDigest: createHash("sha256").update("dormshare-verification-control").digest("hex"),
+      revision: 0, jobs: [] });
+    const current = service();
+    await current.resend({ email: "legacy-control-missing@nyu.edu", ip: "legacy-control-ip" });
+    await current.idle();
+    const stored = await VerificationLimit.findOne({ scope: "control" }).select("+admissions +jobs").lean();
+    assert.equal(stored.admissions.length, 1);
+    assert.equal(stored.jobs.length, 0);
+    assert.equal(stored.expiresAt, undefined, "The shared control record must remain permanent");
+  });
+
+  for (const kind of ["unknown", "verified", "eligible"]) {
+    it(`persists equal public admission capacity for ${kind} addresses across connections`, async () => {
+      const row = index => ({ id: `account-admission-${index}`, kind: "registered", name: "Synthetic student",
+        displayName: "Synthetic student", email: `admission-${index}@nyu.edu`, emailVerified: kind === "verified",
+        authVersion: 0, salt: "a".repeat(32), passwordHash: Buffer.alloc(32, 1) });
+      if (kind !== "unknown") await User.insertMany(Array.from({ length: 20 }, (_, index) => row(index)));
+      await User.create({ ...row(20), emailVerified: false });
+      await User.create({ ...row(21), emailVerified: true });
+      const confirmation = { message: "If this email needs verification, a code will be sent.", retryAfterSeconds: 60 };
+      const input = index => ({ email: `admission-${index}@nyu.edu`, ip: `atlas-admission-${index}` });
+      for (let index = 0; index < 20; index += 1) {
+        const current = service();
+        assert.deepEqual(await current.resend(input(index)), confirmation);
+        await current.idle();
+      }
+      const stored = await VerificationLimit.findOne({ scope: "control" }).select("+admissions +jobs").lean();
+      assert.equal(stored.admissions.length, 20);
+      assert.equal(stored.jobs.length, 0, "Completed delivery must release private leases only");
+      if (kind !== "eligible") assert.equal(messages.length, 0);
+      const fresh = await connectDatabase({ uri: process.env.TEST_MONGODB_URI });
+      try {
+        const models = { User: fresh.model("AdmissionFreshUser", userSchema, names.users),
+          VerificationLimit: fresh.model("AdmissionFreshLimit", verificationLimitSchema, names.limits) };
+        const current = service(models, async message => { messages.push(message); }, fresh);
+        for (const index of [20, 21, 22]) {
+          await assert.rejects(current.resend(input(index)), error => error.status === 503);
+        }
+        time += 24999;
+        await assert.rejects(current.resend(input(23)), error => error.status === 503);
+        time += 1;
+        assert.deepEqual(await current.resend(input(24)), confirmation);
+        await current.idle();
+        const reopened = await VerificationLimit.findOne({ scope: "control" }).select("+admissions").lean();
+        assert.equal(reopened.admissions.length, 1);
+      } finally { await fresh.close(); }
+    });
+  }
 });

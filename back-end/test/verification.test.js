@@ -144,7 +144,10 @@ describe("Persisted signup verification (#239)", () => {
       h.advance(60000);
     }
     await assert.rejects(h.rebuild().request(h.request), { status: 429 });
-    for (let index = 0; index < 20; index += 1) await h.service.request({ email: `missing-${index}@nyu.edu`, ip: "shared-ip" });
+    for (let index = 0; index < 20; index += 1) {
+      await h.service.request({ email: `missing-${index}@nyu.edu`, ip: "shared-ip" });
+      h.advance(25000);
+    }
     await assert.rejects(h.rebuild().request({ email: "missing-last@nyu.edu", ip: "shared-ip" }), { status: 429 });
     assert.equal(h.messages.length, 5);
   });
@@ -163,6 +166,22 @@ describe("Persisted signup verification (#239)", () => {
       await assert.rejects(h.rebuild().request({ email: "unknown-capacity@nyu.edu", ip: "other-ip" }), { status: 503 });
     } finally { release.resolve(); await Promise.all(pending); }
     assert.equal(h.repository.control.jobs.length, 0);
+  });
+
+  it("preserves all existing code state when private leases are full behind a public admission", async () => {
+    const h = harness();
+    await h.service.request(h.request);
+    const previous = structuredClone(h.repository.accounts.get(email).verification);
+    h.advance(60000);
+    h.repository.control.jobs.push(...Array.from({ length: 20 }, (_, index) => ({ id: `private-${index}`, expiresAt: Date.now() + 45000 })));
+    const jobs = structuredClone(h.repository.control.jobs);
+    assert.deepEqual(await h.rebuild().resend(h.request), {
+      message: "If this email needs verification, a code will be sent.", retryAfterSeconds: 60,
+    });
+    assert.equal(h.messages.length, 1);
+    assert.deepEqual(h.repository.accounts.get(email).verification, previous);
+    assert.deepEqual(h.repository.control.jobs, jobs);
+    assert.equal(h.repository.control.admissions.length, 1);
   });
 
   it("aborts provider work at ten seconds and never activates a code after its deadline", async () => {

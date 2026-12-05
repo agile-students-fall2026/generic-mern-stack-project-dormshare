@@ -36,6 +36,33 @@ async function withRoutes(test, { failDelivery = false, configured = true, deliv
 const details = { fullName: "Synthetic student", email: "student@nyu.edu", password: "Synthetic secure password" };
 
 describe("Signup email and resend API (#239)", () => {
+  it("keeps HTTP public capacity equal for eligible, unknown and verified email", () => withRoutes(async ({ post, repository, messages }) => {
+    const classes = ["eligible", "unknown", "verified"];
+    for (const kind of ["eligible", "verified"]) repository.accounts.set(`${kind}@nyu.edu`, {
+      id: `account-${kind}`, kind: "registered", email: `${kind}@nyu.edu`,
+      displayName: "Student", campusArea: "", emailVerified: kind === "verified",
+    });
+    const jobs = Array.from({ length: 20 }, (_, index) => ({ id: `lease-${index}`, expiresAt: Date.now() + 45000 }));
+    repository.control.jobs.push(...jobs);
+    const admitted = [];
+    for (const kind of classes) admitted.push(await post("resend-verification", { email: `${kind}@nyu.edu` }));
+    assert.equal(admitted[0].status, 202);
+    assert.deepEqual(admitted[1], admitted[0]);
+    assert.deepEqual(admitted[2], admitted[0]);
+    assert.equal(messages.length, 0);
+    assert.deepEqual(repository.control.jobs, jobs);
+    assert.equal(repository.control.admissions.length, 3);
+    for (const kind of ["eligible", "verified"]) repository.accounts.set(`new-${kind}@nyu.edu`, {
+      id: `account-new-${kind}`, kind: "registered", email: `new-${kind}@nyu.edu`,
+      displayName: "Student", campusArea: "", emailVerified: kind === "verified",
+    });
+    repository.control.admissions = Array(20).fill(1025000);
+    const denied = [];
+    for (const kind of classes) denied.push(await post("resend-verification", { email: `new-${kind}@nyu.edu` }));
+    assert.equal(denied[0].status, 503);
+    assert.deepEqual(denied[1], denied[0]);
+    assert.deepEqual(denied[2], denied[0]);
+  }));
   it("returns only a profile and delivery status, sends again through resend, and verifies without a session", () => withRoutes(async ({ post, messages, advance, verification }) => {
     const signup = await post("signup", details);
     assert.equal(signup.status, 201);

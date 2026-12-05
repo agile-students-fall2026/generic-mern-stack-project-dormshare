@@ -5,11 +5,11 @@ The checks ran with Node 26.4.0. No project dependencies were added.
 
 ## Automated results
 
-- Backend coverage run: 649 tests pass. Overall coverage is 97.04% statements
-  and 93.60% branches. The verification service has 100% statement coverage;
-  its repository has 94.44% statement coverage.
+- Backend coverage run: 657 tests pass. Overall coverage is 97.05% statements
+  and 93.55% branches. The verification service has 100% statement coverage;
+  its repository has 94.52% statement coverage.
 - Frontend: 253 tests pass. Lint and production build pass.
-- Full explicit Atlas suite: 49 checks pass, including eight signup verification
+- Full explicit Atlas suite: 53 checks pass, including twelve signup verification
   checks and the existing account, JWT and recovery checks.
 - Chromium and WebKit each pass four signup browser cases and all 14 existing
   session restoration cases.
@@ -50,6 +50,33 @@ accounts. Held-provider service and HTTP tests failed before changing resend to
 acknowledge bounded work before delivery. They now pass. The separate signup call
 still returns delivery status for the account it just created. Final correctness
 and security rechecks found no remaining findings.
+
+## Public admission review follow-up
+
+Omer identified that only eligible accounts reserved private delivery jobs.
+Using those jobs as public capacity made later resend availability depend on
+account eligibility and provider completion.
+
+The fix adds a separate private admissions array on the shared control record.
+Each accepted eligible, unknown or verified address holds one reservation for
+25 seconds. No-email requests and completed or failed deliveries keep that full
+reservation. Private email leases retain their own twenty-job limit. When they
+are full, resend still acknowledges admitted requests and preserves existing
+verification state. Existing control records safely initialize admissions.
+
+The new service regressions first failed against the previous head. They now
+cover equal capacity for all account classes, successful, failed and held mail,
+exact expiry boundaries and reconstruction. Held jobs remain capped as the
+logical clock advances beyond 45 seconds. HTTP tests compare all three address
+classes with public capacity full and private delivery leases full. Atlas tests
+check all three classes across independent connections and an older control row.
+
+Independent correctness and security reviews found no remaining issues in this
+amendment. No frontend behavior or public response shape changes.
+
+The review update passed all 657 backend tests with coverage, all 253 frontend
+tests and the full 53-check Atlas suite. The unchanged frontend retains the
+earlier lint, build and browser verification above.
 
 ## Boundaries
 

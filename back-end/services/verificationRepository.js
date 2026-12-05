@@ -10,7 +10,7 @@ const activeIdentity = (input) => ({ ...identity(input), "verification.active.di
 export function createVerificationRepository({ connection, models: { User, VerificationLimit } }) {
   let initialized;
   function initialize() {
-    initialized ??= VerificationLimit.updateOne(controlKey, { $setOnInsert: { revision: 0, jobs: [] } }, {
+    initialized ??= VerificationLimit.updateOne(controlKey, { $setOnInsert: { revision: 0, admissions: [], jobs: [] } }, {
       upsert: true, runValidators: true,
     }).catch((error) => {
       if (error.code !== 11000) { initialized = undefined; throw error; }
@@ -23,8 +23,9 @@ export function createVerificationRepository({ connection, models: { User, Verif
     return connection.transaction(async (session) => {
       const control = await VerificationLimit.findOneAndUpdate(controlKey, { $inc: { revision: 1 } }, {
         session, returnDocument: "after",
-      }).select("+keyDigest +times +jobs").lean();
+      }).select("+keyDigest +times +admissions +jobs").lean();
       if (!control) throw new DatabaseError();
+      control.admissions ??= [];
       const update = (filter, changes) => User.findOneAndUpdate(filter, changes, {
         session, returnDocument: "after", runValidators: true,
       });
@@ -63,7 +64,7 @@ export function createVerificationRepository({ connection, models: { User, Verif
         },
       };
       const result = await work(context);
-      await VerificationLimit.updateOne(controlKey, { $set: { jobs: control.jobs } }, { session, runValidators: true });
+      await VerificationLimit.updateOne(controlKey, { $set: { admissions: control.admissions, jobs: control.jobs } }, { session, runValidators: true });
       return result;
     }, { readPreference: "primary", readConcern: { level: "snapshot" }, writeConcern: { w: "majority" } });
   }

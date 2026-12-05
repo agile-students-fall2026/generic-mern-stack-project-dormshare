@@ -2,7 +2,7 @@
 export function memoryVerificationRepository(users = []) {
   const accounts = new Map(users.map((user) => [user.email, structuredClone(user)]));
   const limits = new Map();
-  const control = { jobs: [] };
+  const control = { admissions: [], jobs: [] };
   let queue = Promise.resolve();
   const eligible = (input) => {
     const user = accounts.get(input.email);

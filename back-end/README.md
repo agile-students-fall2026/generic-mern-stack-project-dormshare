@@ -672,6 +672,11 @@ Resend accepts `{ email }` and returns a generic 202 confirmation for unverified
 verified and unknown addresses, including provider delivery failure. It does not
 recreate accounts or wait for provider delivery based on account status. Work is
 accepted before the response and runs with bounded private delivery leases.
+Every accepted request holds one public capacity reservation for 25 seconds,
+including unknown and already verified addresses. Those reservations remain
+occupied after delivery succeeds, fails or requires no email. The public pool
+allows twenty reservations. Private email leases are separately limited to
+twenty and cannot change the generic resend response when they fill up.
 Allow 60 seconds between sends and at most five sends per
 hour per address. Shared IP limits allow 20 send attempts per hour and ten
 verification attempts per 15 minutes. A 429 includes `Retry-After`.
@@ -719,9 +724,11 @@ fails rather than silently falling back to in-memory account storage.
 persistence. Use only the dedicated test database documented above. All recovery
 tests capture email through synthetic adapters. They send no live email.
 
-The eight #239 Atlas checks use random `test239_` collections. They verify code
+The twelve #239 Atlas checks use random `test239_` collections. They verify code
 expiry, attempt limits, resend cooldown, single use across connections, failed
-and overlapping deliveries, fresh-process verification and password-change preservation. See the
+and overlapping deliveries, fresh-process verification, password-change
+preservation, equal admission capacity across account classes and compatibility
+with older control records. See the
 [signup interface](../docs/design/239-signup-email-interface.md) for the contract.
 
 Deploy the updated frontend and backend together because signup no longer returns

@@ -99,6 +99,7 @@ type VerificationLimit = {
   times: number[];         // bounded by scope maximum, at most twenty
   expiresAt?: Date;
   revision: number;
+  admissions: number[];    // control only, at most twenty fixed public expiries
   jobs: DeliveryLease[];   // control only, at most twenty
 };
 ```
@@ -153,6 +154,17 @@ delivery status for the account just created. Public resend reserves work and
 returns its generic confirmation before provider delivery. It never waits for
 the provider only for eligible addresses. Background work uses the same shared
 leases, revision guards and timeout, and is included in idle coordination.
+
+Public admission is separate from private mail leases. Every admitted eligible,
+unknown or verified address holds one private control-row expiry for 25 seconds.
+There are at most twenty such public reservations. They are checked before User
+lookup and remain occupied after no email, success, failure or private lease
+release. At the deadline, another service instance can reuse the capacity.
+Public admission never depends on private job count. If all twenty private mail
+leases are busy, admitted resend still returns the generic acknowledgement and
+leaves User verification state unchanged. Existing control rows with no
+admissions field start with an empty array. The field is private, bounded,
+initialized, selected and persisted beside jobs in the shared transaction.
 
 New requests reserve a digest history entry before delivery. Failed or timed-out sends still count toward send limits and history, so retry behavior cannot create a mail flood or a repeat-code alias. Histories and all arrays stay bounded.
 

@@ -21,8 +21,13 @@ describe("Private signup verification models (#239)", () => {
       await limit.validate();
       assert.deepEqual(limit.toJSON(), {});
       assert.equal(limit.expiresAt, undefined);
+      assert.deepEqual(limit.admissions, []);
+      assert.equal(VerificationLimit.schema.path("admissions").options.select, false);
       assert.ok(VerificationLimit.schema.indexes().some(([keys, options]) => keys.scope === 1 && keys.keyDigest === 1 && options.unique));
       await assert.rejects(new VerificationLimit({ scope: "request-ip", keyDigest: "b".repeat(64), times: Array(21).fill(0), expiresAt: new Date() }).validate());
+      for (const admissions of [Array(21).fill(1), [-1], [0.5], [Number.MAX_SAFE_INTEGER + 1]]) {
+        await assert.rejects(new VerificationLimit({ scope: "control", keyDigest: "b".repeat(64), admissions }).validate());
+      }
     } finally { await connection.close(); }
   });
 });
