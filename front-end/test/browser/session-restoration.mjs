@@ -33,7 +33,7 @@ async function request(path, body, token, method = 'POST') {
 
 try {
   const account = await request('/auth/signup', { fullName: 'Session student', email: 'session-browser@nyu.edu', password: 'Synthetic session password 203' })
-  await request('/auth/verify', { email: account.user.email, code: account.demoCode })
+  await request('/auth/verify', { email: account.user.email, code: app.locals.verificationMessages.filter((message) => message.to === account.user.email).at(-1).code })
   vite = await createServer({ root, server: { host: '127.0.0.1', port: 0, proxy: { '/api': backend.baseUrl } } })
   await vite.listen()
   const origin = `http://127.0.0.1:${vite.httpServer.address().port}`

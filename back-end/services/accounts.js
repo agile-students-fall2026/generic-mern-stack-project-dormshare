@@ -39,7 +39,8 @@ export function createAccounts({ User, store, auth }) {
       async create(user, credentials) {
         try {
           const document = await User.create({ ...user, email: emailOf(user.email), kind: "registered", authVersion: 0,
-            salt: credentials.salt, passwordHash: credentials.hash, verificationDigest: digestOf(credentials.code) });
+            salt: credentials.salt, passwordHash: credentials.hash,
+            ...(credentials.code === undefined ? {} : { verificationDigest: digestOf(credentials.code) }) });
           return snapshot(document.toObject({ transform: false }));
         } catch (error) {
           if (error.code === 11000) throw duplicate();

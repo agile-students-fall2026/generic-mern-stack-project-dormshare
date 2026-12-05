@@ -88,7 +88,6 @@ test('signup verification survives a page reload', async (t) => {
       if (url === '/api/auth/signup') {
         return Response.json({
           user: { email: 'student@nyu.edu' },
-          demoCode: '123456',
         }, { status: 201 })
       }
 
@@ -117,7 +116,6 @@ test('signup verification survives a page reload', async (t) => {
 
   assert.deepEqual(firstPage.pending, {
     email: 'student@nyu.edu',
-    demoCode: '123456',
   })
 
   assert.ok(readPendingSignup())
@@ -127,12 +125,11 @@ test('signup verification survives a page reload', async (t) => {
 
   assert.deepEqual(restoredPage.pending, {
     email: 'student@nyu.edu',
-    demoCode: '123456',
   })
 
   await restoredPage.actions.verifyEmail('123456')
 
-  assert.equal(restoredPage.pending.demoCode, '')
+  assert.equal(restoredPage.pending.verified, true)
   assert.equal(readPendingSignup(), null)
   assert.equal(storage.getItem('dormshare-pending-verification'), null)
   assert.equal(fetchMock.mock.callCount(), 2)
@@ -226,7 +223,7 @@ test('login forwards identity to listing services and sign-out clears it', async
 test('reset sign-out keeps matching or newer pending email verification', async (t) => {
   prepare(t)
 
-  const pending = { email: 'pending@nyu.edu', demoCode: '123456' }
+  const pending = { email: 'pending@nyu.edu' }
   let listingAuthorization
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === '/api/auth/login') {
@@ -241,7 +238,7 @@ test('reset sign-out keeps matching or newer pending email verification', async 
     }
 
     if (url === '/api/auth/signup') {
-      return Response.json({ user: { email: pending.email }, demoCode: pending.demoCode }, { status: 201 })
+      return Response.json({ user: { email: pending.email } }, { status: 201 })
     }
 
     assert.equal(url, '/api/listings/mine')
@@ -362,7 +359,7 @@ test('late reset clears unrelated verification installed by an earlier signup re
   prepare(t)
 
   const signupResponse = Promise.withResolvers()
-  const pending = { email: 'pending@nyu.edu', demoCode: '123456' }
+  const pending = { email: 'pending@nyu.edu' }
 
   t.mock.method(globalThis, 'fetch', async (url) => {
     assert.equal(url, '/api/auth/signup')
@@ -373,7 +370,7 @@ test('late reset clears unrelated verification installed by an earlier signup re
   const olderSignup = session.actions.signUp('Pending Student', pending.email, 'password123')
   const finishReset = session.actions.prepareResetSignOut(account.email)
 
-  signupResponse.resolve(Response.json({ user: { email: pending.email }, demoCode: pending.demoCode }, { status: 201 }))
+  signupResponse.resolve(Response.json({ user: { email: pending.email } }, { status: 201 }))
   await olderSignup
   assert.deepEqual(readPendingSignup(), pending)
 
@@ -384,7 +381,7 @@ test('late reset clears unrelated verification installed by an earlier signup re
 
 test('late reset clears unrelated pending signup after two newer sign-in failures', async (t) => {
   const storage = prepare(t)
-  const pending = { email: 'pending@nyu.edu', demoCode: '123456' }
+  const pending = { email: 'pending@nyu.edu' }
   storage.setItem('dormshare-pending-verification', JSON.stringify(pending))
 
   t.mock.method(globalThis, 'fetch', async (url) => {
@@ -408,7 +405,7 @@ test('late reset preserves a newer signup and still invalidates an earlier sign-
 
   const loginResponse = Promise.withResolvers()
   const signupResponse = Promise.withResolvers()
-  const pending = { email: 'pending@nyu.edu', demoCode: '123456' }
+  const pending = { email: 'pending@nyu.edu' }
 
   t.mock.method(globalThis, 'fetch', async (url) => {
     if (url === '/api/auth/login') return loginResponse.promise
@@ -426,7 +423,7 @@ test('late reset preserves a newer signup and still invalidates an earlier sign-
   loginResponse.resolve(Response.json({ token: 'a'.repeat(64) }))
   await assert.rejects(olderSignIn, /Session changed/)
 
-  signupResponse.resolve(Response.json({ user: { email: pending.email }, demoCode: pending.demoCode }, { status: 201 }))
+  signupResponse.resolve(Response.json({ user: { email: pending.email } }, { status: 201 }))
   await newerSignup
   assert.equal(session.user, null)
   assert.deepEqual(session.pending, pending)
@@ -436,24 +433,24 @@ test('late reset preserves a newer signup and still invalidates an earlier sign-
 test('late reset preserves newer verification for a different email', async (t) => {
   const storage = prepare(t)
   const verificationResponse = Promise.withResolvers()
-  const pending = { email: 'pending@nyu.edu', demoCode: '123456' }
+  const pending = { email: 'pending@nyu.edu' }
   storage.setItem('dormshare-pending-verification', JSON.stringify(pending))
 
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     assert.equal(url, '/api/auth/verify')
-    assert.deepEqual(JSON.parse(options.body), { email: pending.email, code: pending.demoCode })
+    assert.deepEqual(JSON.parse(options.body), { email: pending.email, code: '123456' })
     return verificationResponse.promise
   })
 
   const session = harness()
   const finishReset = session.actions.prepareResetSignOut(account.email)
-  const newerVerification = session.actions.verifyEmail(pending.demoCode)
+  const newerVerification = session.actions.verifyEmail('123456')
   finishReset()
 
   const verified = { ...account, email: pending.email }
   verificationResponse.resolve(Response.json({ user: verified }))
   assert.deepEqual(await newerVerification, verified)
-  assert.deepEqual(session.pending, { email: pending.email, demoCode: '' })
+  assert.deepEqual(session.pending, { email: pending.email, verified: true })
   assert.equal(readPendingSignup(), null)
   assert.equal(session.user, null)
 })

@@ -51,8 +51,8 @@ function Signup() {
         <Link className="ds-text-link" to="/">Back</Link>
         <h1 className="ds-heading">Create an account</h1>
         <p className="ds-account-help">
-          Create your NYU account. This Sprint 2 demo uses a verification code
-          shown on screen rather than sending an email.
+          Create your NYU account. We will email you a six-digit verification code
+          before you sign in.
         </p>
 
         <form

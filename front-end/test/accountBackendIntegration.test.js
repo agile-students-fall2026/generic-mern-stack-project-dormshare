@@ -73,18 +73,18 @@ test('real signup, verification and login scope listings to the account', async 
   )
 
   assert.equal(signup.user.emailVerified, false)
-  assert.match(signup.demoCode, /^\d{6}$/)
+  assert.equal(Object.hasOwn(signup, 'demoCode'), false)
+  const code = app.locals.verificationMessages.filter((message) => message.to === 'integration@nyu.edu').at(-1).code
+  assert.match(code, /^\d{6}$/)
 
   // Simulate reloading the application during verification.
-  assert.deepEqual(readPendingSignup(), {
-    email: 'integration@nyu.edu',
-    demoCode: signup.demoCode,
-  })
+  assert.equal(readPendingSignup().email, 'integration@nyu.edu')
+  assert.equal(Object.hasOwn(readPendingSignup(), 'demoCode'), false)
 
   const restoredSession = newSession()
 
   const verified = await restoredSession.verifyEmail(
-    signup.demoCode
+    code
   )
 
   assert.equal(verified.emailVerified, true)

@@ -18,11 +18,12 @@ export function setSessionToken(token) {
 }
 
 export class ApiError extends Error {
-  constructor(message, status, errors) {
+  constructor(message, status, errors, retryAfterSeconds) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.errors = errors
+    if (retryAfterSeconds) this.retryAfterSeconds = retryAfterSeconds
   }
 }
 
@@ -87,10 +88,12 @@ export async function api(path, { method = 'GET', body, token } = {}) {
       ? NOT_RUNNING
       : `Request failed (${response.status}).`
 
+    const retryAfter = Number(response.headers?.get?.('Retry-After'))
     throw new ApiError(
       data?.error ?? fallback,
       response.status,
       data?.errors,
+      Number.isSafeInteger(retryAfter) && retryAfter > 0 && retryAfter <= 3600 ? retryAfter : undefined,
     )
   }
 

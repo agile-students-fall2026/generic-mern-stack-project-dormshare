@@ -52,7 +52,8 @@ describe("Account and sign-in API (#92)", () => {
       emailVerified: false,
     });
     expect(body).not.to.have.property("token");
-    expect(body.demoCode).to.match(/^\d{6}$/);
+    expect(body).not.to.have.property("demoCode");
+    expect(app.locals.verificationMessages.at(-1).code).to.match(/^\d{6}$/);
     expect(data.users).to.have.length(3);
     expect(JSON.stringify(data.users)).not.to.include(details.password);
     expect(JSON.stringify(body)).not.to.include(details.password);
@@ -85,11 +86,11 @@ describe("Account and sign-in API (#92)", () => {
 
     expect((await verify("000000")).status).to.equal(400);
 
-    const result = await verify(created.demoCode);
+    const result = await verify(app.locals.verificationMessages.at(-1).code);
     expect(result.status).to.equal(200);
     expect(result.body.user.emailVerified).to.equal(true);
 
-    expect((await verify(created.demoCode)).status).to.equal(400);
+    expect((await verify(app.locals.verificationMessages.at(-1).code)).status).to.equal(400);
   });
 
   it("requires verification before login and creates a session", async () => {
@@ -106,7 +107,7 @@ describe("Account and sign-in API (#92)", () => {
     expect((await api("POST", "/auth/login", details)).status).to.equal(403);
 
     expect((await api("POST", "/auth/verify", {
-      email: details.email, code: created.demoCode,
+      email: details.email, code: app.locals.verificationMessages.at(-1).code,
     })).status).to.equal(200);
 
     const login = await api("POST", "/auth/login", details);
@@ -127,7 +128,7 @@ describe("Account and sign-in API (#92)", () => {
     })).status).to.equal(401);
 
     await api("POST", "/auth/verify", {
-      email: details.email, code: created.demoCode,
+      email: details.email, code: app.locals.verificationMessages.at(-1).code,
     });
 
     const { body: login } = await api("POST", "/auth/login", details);
@@ -162,7 +163,7 @@ describe("Account and sign-in API (#92)", () => {
     const { body: created } = await signup();
 
     await api("POST", "/auth/verify", {
-      email: details.email, code: created.demoCode,
+      email: details.email, code: app.locals.verificationMessages.at(-1).code,
     });
 
     const { body: login } = await api("POST", "/auth/login", details);
@@ -187,7 +188,7 @@ describe("Account and sign-in API (#92)", () => {
     const { body: created } = await signup();
 
     await api("POST", "/auth/verify", {
-      email: details.email, code: created.demoCode,
+      email: details.email, code: app.locals.verificationMessages.at(-1).code,
     });
 
     const { body: login } = await api("POST", "/auth/login", details);
