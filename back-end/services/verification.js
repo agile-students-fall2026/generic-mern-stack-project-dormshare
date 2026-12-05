@@ -1,4 +1,5 @@
 import { createHmac, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
+import { setImmediate } from "node:timers/promises";
 import { HttpError } from "../errors.js";
 import { createVerificationRepository } from "./verificationRepository.js";
 
@@ -111,6 +112,21 @@ export function createVerification({ database, deliver, secret, now = Date.now, 
     finally { jobs.delete(job); }
   }
 
+  async function resend({ email: input, ip }) {
+    const email = normalize(input);
+    if (!validEmail(email)) throw new HttpError(400, "Enter a valid NYU email.");
+    const prepared = await begin(email, ip);
+    if (prepared) {
+      // Acknowledgement never waits for provider latency or delivery outcome.
+      // Admission and the shared lease were already committed by begin().
+      const job = setImmediate().then(() => send(prepared))
+        .catch(() => { console.warn("Verification email delivery failed."); })
+        .finally(() => { jobs.delete(job); });
+      jobs.add(job);
+    }
+    return { message: "If this email needs verification, a code will be sent.", retryAfterSeconds: 60 };
+  }
+
   async function verify({ email: input, code, ip }) {
     const email = normalize(input);
     return run(async (tx) => {
@@ -131,5 +147,5 @@ export function createVerification({ database, deliver, secret, now = Date.now, 
   }
 
   async function idle() { while (jobs.size) await Promise.all(jobs); }
-  return { available, request, verify, idle };
+  return { available, request, resend, verify, idle };
 }

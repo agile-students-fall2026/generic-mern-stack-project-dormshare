@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
+import { fork } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { after, before, beforeEach, describe, it } from "mocha";
 import { atlasDatabaseName, connectDatabase } from "../database/connection.js";
 import { userSchema } from "../models/user.js";
@@ -103,6 +105,28 @@ describe("Atlas signup verification (#239, explicit opt-in)", function () {
     await wrong(service(), code);
     assert.equal((await User.findOne({ email }).lean()).emailVerified, false);
     assert.equal(await User.countDocuments({ email }), 1, "Code expiry must never delete an account");
+  });
+
+  it("verifies a previously issued code in a fresh backend process", async () => {
+    await ask(service());
+    const result = await new Promise((resolve, reject) => {
+      const child = fork(fileURLToPath(new URL("../test/helpers/verificationProcess.js", import.meta.url)), [], {
+        env: { PATH: process.env.PATH, NODE_ENV: "test", TEST_MONGODB_URI: process.env.TEST_MONGODB_URI,
+          VERIFICATION_TEST_PREFIX: prefix }, stdio: ["ignore", "ignore", "ignore", "ipc"],
+      });
+      let outcome;
+      const deadline = setTimeout(() => { child.kill(); reject(new Error("Isolated verification process timed out")); }, 30000);
+      child.once("message", message => { outcome = message; });
+      child.once("error", () => { clearTimeout(deadline); reject(new Error("Could not start isolated verification process")); });
+      child.once("exit", () => {
+        clearTimeout(deadline);
+        if (outcome) resolve(outcome);
+        else reject(new Error("Isolated verification process returned no result"));
+      });
+      child.send({ email, code: latest(), secret, time });
+    });
+    assert.deepEqual(result, { ok: true });
+    assert.equal((await User.findOne({ email }).lean()).emailVerified, true);
   });
 
   it("shares resend cooldown and IP limits across service reconstruction", async () => {

@@ -5,7 +5,7 @@ import { memoryVerificationRepository } from "./helpers/verificationRepository.j
 import { createVerification } from "../services/verification.js";
 import { startTestServer } from "./helpers/server.js";
 
-async function withRoutes(test, { failDelivery = false, configured = true } = {}) {
+async function withRoutes(test, { failDelivery = false, configured = true, deliver } = {}) {
   const repository = memoryVerificationRepository();
   const messages = [];
   let time = 1000000;
@@ -21,6 +21,7 @@ async function withRoutes(test, { failDelivery = false, configured = true } = {}
     now: () => time, generateCode: () => String(++sequence).padStart(6, "0"), deliver: async (message) => {
       if (failDelivery) throw new Error("private provider response");
       messages.push(message);
+      await deliver?.(message);
     } });
   const app = createTestApp({ accounts, verification });
   const server = await startTestServer(app);
@@ -29,13 +30,13 @@ async function withRoutes(test, { failDelivery = false, configured = true } = {}
       headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     return { status: response.status, body: await response.json(), retry: response.headers.get("retry-after") };
   };
-  try { await test({ post, messages, repository, advance: (duration) => { time += duration; }, creates: () => creates }); }
+  try { await test({ post, messages, repository, verification, advance: (duration) => { time += duration; }, creates: () => creates }); }
   finally { await verification.idle(); await server.close(); }
 }
 const details = { fullName: "Synthetic student", email: "student@nyu.edu", password: "Synthetic secure password" };
 
 describe("Signup email and resend API (#239)", () => {
-  it("returns only a profile and delivery status, sends again through resend, and verifies without a session", () => withRoutes(async ({ post, messages, advance }) => {
+  it("returns only a profile and delivery status, sends again through resend, and verifies without a session", () => withRoutes(async ({ post, messages, advance, verification }) => {
     const signup = await post("signup", details);
     assert.equal(signup.status, 201);
     assert.deepEqual(signup.body.verification, { delivery: "sent", retryAfterSeconds: 60 });
@@ -48,6 +49,7 @@ describe("Signup email and resend API (#239)", () => {
     advance(60000);
     const resent = await post("resend-verification", { email: details.email });
     assert.equal(resent.status, 202);
+    await verification.idle();
     assert.equal(messages.length, 2);
     assert.equal((await post("verify", { email: details.email, code: messages[0].code })).status, 400);
     const verified = await post("verify", { email: details.email, code: messages[1].code });
@@ -75,4 +77,21 @@ describe("Signup email and resend API (#239)", () => {
     assert.equal(response.status, 503);
     assert.equal(creates(), 0);
   }, { configured: false }));
+
+  it("returns the same resend response for eligible and unknown email while provider delivery is held", async () => {
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    let sent = 0;
+    await withRoutes(async ({ post, advance, verification }) => {
+      await post("signup", details);
+      advance(60000);
+      const eligible = post("resend-verification", { email: details.email });
+      try {
+        const missing = await post("resend-verification", { email: "missing@nyu.edu" });
+        const observed = await Promise.race([eligible, new Promise((resolve) => setTimeout(() => resolve("waiting-for-provider"), 200))]);
+        assert.notEqual(observed, "waiting-for-provider", "Eligible resend must not wait for provider completion");
+        assert.deepEqual(observed, missing);
+      } finally { release(); await eligible; await verification.idle(); }
+    }, { deliver: async () => { if (++sent > 1) await held; } });
+  });
 });

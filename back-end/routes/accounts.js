@@ -75,8 +75,9 @@ accountRouter.post("/auth/verify", async (request, response) => {
 accountRouter.post("/auth/resend-verification", validateRequest([emailRule()], {
   message: "Enter a valid NYU email.",
 }), async (request, response) => {
-  await request.app.locals.verification.request({ email: request.validated.body.email, ip: request.socket.remoteAddress });
-  response.status(202).json({ message: "If this email needs verification, a code will be sent.", retryAfterSeconds: 60 });
+  response.status(202).json(await request.app.locals.verification.resend({
+    email: request.validated.body.email, ip: request.socket.remoteAddress,
+  }));
 });
 
 accountRouter.post("/auth/login", async (request, response) => {

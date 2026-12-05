@@ -21,6 +21,24 @@ function harness(options = {}) {
 }
 
 describe("Persisted signup verification (#239)", () => {
+  it("acknowledges resend before delivery completes and tracks that work through idle", async () => {
+    const entered = deferred();
+    const release = deferred();
+    const h = harness({ deliver: async () => { entered.resolve(); await release.promise; } });
+    assert.equal(typeof h.service.resend, "function", "Resend must have a provider-independent acknowledgement");
+    try {
+      assert.deepEqual(await h.service.resend(h.request), { message: "If this email needs verification, a code will be sent.", retryAfterSeconds: 60 });
+      await entered.promise;
+      assert.equal(h.repository.accounts.get(email).verification.active, undefined);
+      let idle = false;
+      const waiting = h.service.idle().then(() => { idle = true; });
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.equal(idle, false);
+      release.resolve();
+      await waiting;
+      assert.equal(h.repository.accounts.get(email).verification.active.attempts, 0);
+    } finally { release.resolve(); await h.service.idle(); }
+  });
   it("sends a leading-zero code without storing it and consumes it once", async () => {
     const h = harness();
     assert.equal(h.service.available(), true);

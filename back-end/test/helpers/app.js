@@ -35,6 +35,10 @@ export function createTestApp(options = {}) {
       if (!snapshot) throw new HttpError(400, "Invalid verification code.");
       return { user: Object.fromEntries(["id", "email", "displayName", "campusArea", "emailVerified"].map((key) => [key, snapshot.user[key]])) };
     },
+    async resend(input) {
+      await this.request(input);
+      return { message: "If this email needs verification, a code will be sent.", retryAfterSeconds: 60 };
+    },
     idle: async () => {},
   });
   app = createApp({ ...options, verification, tokens: options.tokens ?? createTokenService({ secret: randomBytes(32).toString("hex") }) });

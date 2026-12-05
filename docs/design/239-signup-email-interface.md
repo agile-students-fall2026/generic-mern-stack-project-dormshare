@@ -36,6 +36,7 @@ type Delivery = (
 interface VerificationService {
   available(): boolean;
   request(input: EmailInput): Promise<DeliveryResult>;
+  resend(input: EmailInput): Promise<{ message: string; retryAfterSeconds: number }>;
   verify(input: VerifyInput): Promise<{ user: PublicUser }>;
   idle(): Promise<void>;
 }
@@ -146,6 +147,12 @@ Limits that charge an invalid attempt must commit before the public error is thr
 ## Delivery and concurrency invariants
 
 Each delivery owns a random revision and a bounded shared lease. Provider work runs outside transactions with a ten-second timeout and abort signal. Activation requires a current unexpired lease, matching pending revision, unverified User and code deadline still in the future. Release and failure cleanup affect only the caller's lease and pending revision. Older completion cannot activate after a newer resend or after verification. Failure preserves the previous active digest and attempt count. A code sent but not safely activated is rejected. idle waits for currently owned mail work for test/shutdown coordination.
+
+Signup request waits for its bounded provider result so it can return the public
+delivery status for the account just created. Public resend reserves work and
+returns its generic confirmation before provider delivery. It never waits for
+the provider only for eligible addresses. Background work uses the same shared
+leases, revision guards and timeout, and is included in idle coordination.
 
 New requests reserve a digest history entry before delivery. Failed or timed-out sends still count toward send limits and history, so retry behavior cannot create a mail flood or a repeat-code alias. Histories and all arrays stay bounded.
 

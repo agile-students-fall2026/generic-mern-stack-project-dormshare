@@ -670,7 +670,9 @@ codes return the same safe 400 error.
 
 Resend accepts `{ email }` and returns a generic 202 confirmation for unverified,
 verified and unknown addresses, including provider delivery failure. It does not
-recreate accounts. Allow 60 seconds between sends and at most five sends per
+recreate accounts or wait for provider delivery based on account status. Work is
+accepted before the response and runs with bounded private delivery leases.
+Allow 60 seconds between sends and at most five sends per
 hour per address. Shared IP limits allow 20 send attempts per hour and ten
 verification attempts per 15 minutes. A 429 includes `Retry-After`.
 Login accepts `{ email, password }` and returns `{ user, token }`.
@@ -717,10 +719,15 @@ fails rather than silently falling back to in-memory account storage.
 persistence. Use only the dedicated test database documented above. All recovery
 tests capture email through synthetic adapters. They send no live email.
 
-The seven #239 Atlas checks use random `test239_` collections. They verify code
+The eight #239 Atlas checks use random `test239_` collections. They verify code
 expiry, attempt limits, resend cooldown, single use across connections, failed
-and overlapping deliveries, and password-change preservation. See the
+and overlapping deliveries, fresh-process verification and password-change preservation. See the
 [signup interface](../docs/design/239-signup-email-interface.md) for the contract.
+
+Deploy the updated frontend and backend together because signup no longer returns
+`demoCode`. Existing verified accounts and passwords remain unchanged. Previously
+unverified accounts can request a new emailed code from the verification page.
+Their old on-screen codes are not accepted by the new public verification route.
 
 
 ## Password recovery (#139, #204)
