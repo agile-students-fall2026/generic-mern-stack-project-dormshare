@@ -28,12 +28,13 @@ Only those exact flag combinations are supported. The acknowledgement does not
 stop running servers or detect other teammates' processes. Coordinate the run;
 do not leave app traffic running while reserving incoming seed ID ranges.
 
-Only Counter exists on the foundation branch today. The apply command therefore
-fails with a list of missing feature models before seed counters/records are
-written. It neither substitutes placeholder production models nor omits related
-records. #199's framework and isolated tests can be reviewed now; applying the
-normal fixture pack against the real feature schemas remains a team integration
-step before the issue is fully complete.
+Current master registers Counter, User, Listing and the private recovery models.
+The apply command still requires the real Booking, Conversation, Message,
+ItemRequest, QuickBorrowRequest and Review models. It reports missing models
+before seed counters/records are written. It neither substitutes placeholder
+production models nor omits related records. Applying the normal fixture pack
+against all real feature schemas remains a team integration step before #199
+is fully complete.
 
 ## Fixture ownership
 
@@ -129,6 +130,14 @@ registered-user identity refusal, rollback on a real different-identity unique
 index conflict, and refusal to create a booking against a stored declined or
 differently linked offer. They use test-only schemas so the framework can be checked before
 the other feature models land. They do not prove feature/JWT migration completion.
+
+Two additional account checks use the production User, Listing, RecoveryState and
+RecoveryLimit schemas in random `test199_accounts_` collections. They verify that
+demo users meet the account contract, that reruns preserve account versions and
+listing edits, and that registered accounts and private recovery activity remain
+unchanged. A registered/demo ID collision refuses feature inserts. Other feature
+models in these checks remain test adapters. Offline account checks also reject
+credentials, recovery fields and private recovery collections in normal fixtures.
 
 Before closing #199, feature owners must register their actual schemas and verify
 their fixture rows, run the normal seed command twice on the intended Atlas dev

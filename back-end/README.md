@@ -82,8 +82,9 @@ const messageId = await allocateId("message", { session });
 Add each feature schema to `models/index.js` with an explicit collection name.
 `createModels(connection)` reuses already registered models on that connection;
 never use the global `mongoose.model()` or open a feature-specific connection.
-Startup awaits model initialization before requests can arrive. Only Counter is
-registered initially; feature owners provide their own real models.
+Startup awaits model initialization before requests can arrive. The shared
+registry includes counters, accounts, listings and private recovery models.
+Feature owners provide the remaining real models.
 
 Counter names are `listing`, `booking`, `conversation`, `message`, `review`,
 `itemRequest`, `quickBorrowRequest` and `report`. IDs are positive safe integers;
@@ -120,10 +121,10 @@ cannot detect all teammates' running processes. Coordinate the run with the team
 No flags, unknown flags or `--apply` alone refuse to write. There is no reset,
 delete, force or credential-import option. Normal startup never imports this code.
 
-**Current dependency:** only Counter is registered in the foundation branch.
-Applying the default fixtures therefore reports the missing User, Listing,
-Booking, Conversation, Message, ItemRequest, QuickBorrowRequest and Review models
-until their feature PRs land. It fails before seed counters/records are written;
+**Current dependency:** the full fixture graph still requires Booking,
+Conversation, Message, ItemRequest, QuickBorrowRequest and Review models from
+their feature owners. User and Listing are already registered. The command
+reports any missing model and fails before seed counters/records are written;
 it does not invent placeholder schemas or silently skip missing data.
 
 See the [seed integration guide](../docs/design/199-repeatable-seeds.md) for
@@ -151,8 +152,12 @@ The six #199 checks use test-only Mongoose schemas in isolated collections to
 verify real seed inserts, safe reruns, reconnect/counter persistence, identity
 protection, transactional rollback and stored offer/booking consistency. They do not imply that the team's real
 feature models have been implemented or validated against the fixture pack.
-These checks verify the foundation; account/rental restart persistence
-is tested in their feature PRs and the final #220 demo.
+Two additional #199 account checks use the real User, Listing, RecoveryState and
+RecoveryLimit schemas. They prove that demo seeding and reruns preserve private
+registered accounts, recovery activity, account versions and listing edits, and
+that registered/demo identity collisions are rejected. Other feature schemas in
+those cases remain explicit test adapters. The full normal fixture pack still
+needs each owner's real-model integration before #199 is complete.
 
 ## Shared request validation and errors (#200)
 
