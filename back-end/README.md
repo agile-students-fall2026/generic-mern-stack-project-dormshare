@@ -82,8 +82,9 @@ const messageId = await allocateId("message", { session });
 Add each feature schema to `models/index.js` with an explicit collection name.
 `createModels(connection)` reuses already registered models on that connection;
 never use the global `mongoose.model()` or open a feature-specific connection.
-Startup awaits model initialization before requests can arrive. Only Counter is
-registered initially; feature owners provide their own real models.
+Startup awaits model initialization before requests can arrive. The shared
+registry includes counters, accounts, listings and private recovery models.
+Feature owners provide the remaining real models.
 
 Counter names are `listing`, `booking`, `conversation`, `message`, `review`,
 `itemRequest`, `quickBorrowRequest` and `report`. IDs are positive safe integers;
@@ -95,6 +96,40 @@ counts or per-request `max + 1`, and no seeding on ordinary startup.
 
 Fixture-based tests continue to call `createApp({ store })` without opening a
 database. This is dependency injection for tests, not a production fallback.
+
+## Explicit demo seeding (#199)
+
+Preview the committed synthetic fixtures without contacting Atlas:
+
+```sh
+npm run db:seed -- --dry-run
+```
+
+The preview checks field types, IDs, dates, uniqueness and relationships, then
+prints collection counts and the model names required for this fixture pack.
+It is not a database write or proof that feature schemas are registered.
+
+After feature owners have registered their real models, stop backend traffic,
+check that `MONGODB_URI` targets the intended shared development database, and run:
+
+```sh
+npm run db:seed -- --apply --backend-stopped
+```
+
+`--backend-stopped` acknowledges that you have stopped the backend; the script
+cannot detect all teammates' running processes. Coordinate the run with the team.
+No flags, unknown flags or `--apply` alone refuse to write. There is no reset,
+delete, force or credential-import option. Normal startup never imports this code.
+
+**Current dependency:** the full fixture graph still requires Booking,
+Conversation, Message, ItemRequest, QuickBorrowRequest and Review models from
+their feature owners. User and Listing are already registered. The command
+reports any missing model and fails before seed counters/records are written;
+it does not invent placeholder schemas or silently skip missing data.
+
+See the [seed integration guide](../docs/design/199-repeatable-seeds.md) for
+fixture ownership, validation and rerun behavior. The normal fixture pack leaves
+personal saved items/read markers empty and contains no registered credentials.
 
 ### Explicit Atlas verification
 
@@ -112,9 +147,17 @@ and record persistence after reconnect, transaction rollback and repeatable
 initialization, and removes only collections created by that run. It never
 drops a database. #200 also checks HTTP validation before Atlas writes, an actual
 concurrent duplicate-key conflict, and missing-record responses. An interrupted
-run can leave `test198_` or `test200_` collections for manual cleanup.
-These checks verify the foundation; account/rental restart persistence
-is tested in their feature PRs and the final #220 demo.
+run can leave `test198_`, `test200_` or `test199_` collections for manual cleanup.
+The six #199 checks use test-only Mongoose schemas in isolated collections to
+verify real seed inserts, safe reruns, reconnect/counter persistence, identity
+protection, transactional rollback and stored offer/booking consistency. They do not imply that the team's real
+feature models have been implemented or validated against the fixture pack.
+Two additional #199 account checks use the real User, Listing, RecoveryState and
+RecoveryLimit schemas. They prove that demo seeding and reruns preserve private
+registered accounts, recovery activity, account versions and listing edits, and
+that registered/demo identity collisions are rejected. Other feature schemas in
+those cases remain explicit test adapters. The full normal fixture pack still
+needs each owner's real-model integration before #199 is complete.
 
 ## Shared request validation and errors (#200)
 
@@ -832,5 +875,5 @@ available port. It returns `baseUrl` and an async `close()` function. Call
 `close()` from the suite's cleanup hook.
 
 The coverage script includes `app.js`, `startServer.js`, shared errors, middleware,
-routes, database helpers and models. Atlas integration tests remain a separate
+routes, database helpers, models and seed modules. Atlas integration tests remain a separate
 explicit command.
