@@ -13,10 +13,33 @@ ownerDashboardRouter.get("/dashboard", async (request, response) => {
   }
 
   const searchText = search.trim().toLowerCase();
-  const data = await request.app.locals.mockDataStore.load();
-  const ownedRentals = data.rentals.filter((rental) => rental.ownerId === request.currentUserId);
-  const listings = new Map(data.listings.map((listing) => [listing.id, listing]));
-  const users = new Map(data.users.map((user) => [user.id, user]));
+  const database = request.app.locals.database;
+  let ownedRentals, listingRows, userRows;
+
+  if (database) {
+    const { Booking, Listing, User } = database.models;
+    const bookings = await Booking.find({ ownerId: request.currentUserId }).sort({ id: 1 });
+    ownedRentals = bookings.map((booking) => booking.toJSON());
+
+    [listingRows, userRows] = await Promise.all([
+      Listing.find({ id: { $in: ownedRentals.map((rental) => rental.listingId) } })
+        .select("id title -_id").lean(),
+      User.find({ id: { $in: ownedRentals.map((rental) => rental.borrowerId) } })
+        .select("id kind name -_id").lean(),
+    ]);
+    userRows = userRows.map((user) => ({
+      id: user.id,
+      name: user.kind === "registered" ? "DormShare student" : user.name,
+    }));
+  } else {
+    const data = await request.app.locals.mockDataStore.load();
+    ownedRentals = data.rentals.filter((rental) => rental.ownerId === request.currentUserId);
+    listingRows = data.listings;
+    userRows = data.users;
+  }
+
+  const listings = new Map(listingRows.map((listing) => [listing.id, listing]));
+  const users = new Map(userRows.map((user) => [user.id, user]));
   let income = 0;
   let correction = 0;
   // Preserve low-order digits when adding many completed rental prices.
