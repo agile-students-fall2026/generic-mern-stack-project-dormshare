@@ -645,21 +645,41 @@ These private routes require JWT authentication and have no default identity.
 
 Frontend integration belongs to Issue #98.
 
-## Account and sign-in routes (#92, #201)
+## Account and sign-in routes (#92, #201, #239)
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
 | POST | `/api/auth/signup` | Create an NYU account |
-| POST | `/api/auth/verify` | Verify a six-digit demo code |
+| POST | `/api/auth/verify` | Verify a six-digit emailed code |
+| POST | `/api/auth/resend-verification` | Request another verification email |
 | POST | `/api/auth/login` | Sign in with email and password |
 | GET | `/api/users/me` | Get the signed-in profile |
 | PUT | `/api/users/me` | Update display name and campus area |
 
 
-Signup accepts `{ fullName, email, password }` and returns `{ user, demoCode }`
-with status 201. Duplicate emails return 409.
+Signup accepts `{ fullName, email, password }` and returns
+`{ user, verification: { delivery, retryAfterSeconds } }` with status 201.
+`delivery` is `sent` or `failed`. No code or session token is returned. If mail
+fails after creation, the account remains available for verification and resend.
+Duplicate emails return 409 and never replace credentials.
 
 Verification accepts `{ email, code }` and returns `{ user }`.
+Codes expire after 15 minutes. Five wrong attempts exhaust the active code.
+Successful verification is single-use. Invalid, expired, exhausted and reused
+codes return the same safe 400 error.
+
+Resend accepts `{ email }` and returns a generic 202 confirmation for unverified,
+verified and unknown addresses, including provider delivery failure. It does not
+recreate accounts or wait for provider delivery based on account status. Work is
+accepted before the response and runs with bounded private delivery leases.
+Every accepted request holds one public capacity reservation for 25 seconds,
+including unknown and already verified addresses. Those reservations remain
+occupied after delivery succeeds, fails or requires no email. The public pool
+allows twenty reservations. Private email leases are separately limited to
+twenty and cannot change the generic resend response when they fill up.
+Allow 60 seconds between sends and at most five sends per
+hour per address. Shared IP limits allow 20 send attempts per hour and ten
+verification attempts per 15 minutes. A 429 includes `Retry-After`.
 Login accepts `{ email, password }` and returns `{ user, token }`.
 Unverified accounts cannot log in (403); invalid credentials return 401.
 
@@ -670,14 +690,19 @@ Profile updates accept `{ "displayName": "Student", "campusArea": "Washington Sq
 Registration, signup verification, profile updates and passwords now use the
 private User model on the shared Atlas connection. Emails are normalized and
 protected by a partial unique index. Passwords use salted scrypt hashes. Only
-the signup verification digest is stored; the existing six-digit `demoCode`
-response remains for the current demo. Public responses omit credential fields.
+HMAC code digests and private verification deadlines, attempts and request
+revisions are stored. Public responses omit all credential and verification
+metadata. Shared VerificationLimit records keep send limits and bounded delivery
+leases across processes. User records never have a code-expiry TTL index.
 
 Accounts survive backend restarts. JWTs remain valid until expiry across restarts
 when the signing secret and account version stay the same. Password resets change
 the account version and revoke earlier JWTs. All private feature routes require
-an authenticated identity. The six-digit signup verification is still a demo
-flow; production email verification remains outside this migration.
+an authenticated identity. Signup sends its six-digit code through the same
+Brevo adapter and sender settings used for password recovery. A failed resend
+preserves the current code and attempt count. Delayed delivery cannot replace a
+newer code or restore verification state after success. Password reset preserves
+a valid signup code and does not verify an account.
 
 Sample identities must already exist as `kind: demo` User records. The local
 sample-login endpoints never import users from Mockaroo or authorize a missing
@@ -698,6 +723,18 @@ fails rather than silently falling back to in-memory account storage.
 `test201_` collections, including a fresh backend process for login/profile
 persistence. Use only the dedicated test database documented above. All recovery
 tests capture email through synthetic adapters. They send no live email.
+
+The twelve #239 Atlas checks use random `test239_` collections. They verify code
+expiry, attempt limits, resend cooldown, single use across connections, failed
+and overlapping deliveries, fresh-process verification, password-change
+preservation, equal admission capacity across account classes and compatibility
+with older control records. See the
+[signup interface](../docs/design/239-signup-email-interface.md) for the contract.
+
+Deploy the updated frontend and backend together because signup no longer returns
+`demoCode`. Existing verified accounts and passwords remain unchanged. Previously
+unverified accounts can request a new emailed code from the verification page.
+Their old on-screen codes are not accepted by the new public verification route.
 
 
 ## Password recovery (#139, #204)
@@ -722,9 +759,11 @@ Use a Brevo API key and a sender mailbox verified in that account. Never put
 the key in a `VITE_` setting or commit private environment files. Generate a
 separate random RECOVERY_SECRET containing at least 32 UTF-8 bytes and configure
 the same value on every backend using this database. Keep it stable across
-restarts. Rotating it invalidates outstanding recovery permissions. Missing or
-invalid recovery configuration returns a safe 503 without disabling signup
-or login. Brevo requests use HTTPS, a ten-second timeout, and no automatic retry.
+restarts. Signup uses separate HMAC domains with the same stable private key.
+Rotating it invalidates outstanding recovery and signup codes. Missing or invalid
+mail configuration returns a safe 503 for recovery, signup and verification.
+Existing verified accounts can still log in. Brevo requests use HTTPS, a
+ten-second timeout, and no automatic retry.
 
 | Method | Endpoint | Body |
 | --- | --- | --- |

@@ -159,7 +159,7 @@ function ResetPassword() {
   )
 
   if (outcome) {
-    const canContinueVerification = pendingSignup?.demoCode && pendingSignup.email === email
+    const canContinueVerification = pendingSignup?.email === email && !pendingSignup.verified
 
     return (
       <main className="ds-page ds-account ds-account--form">
