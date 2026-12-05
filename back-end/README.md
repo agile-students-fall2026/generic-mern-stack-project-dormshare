@@ -496,10 +496,22 @@ own responses, so they can't tell who else replied. Text is limited after
 trimming: `itemName` and `approximateArea` to 100 characters, `details` and a
 response `message` to 1000. Longer text returns 400.
 
-## Quick Borrow and requests board routes (#114)
+## Quick Borrow and requests board routes (#114, #213)
 
-`routes/quickBorrow.js` and `routes/requestsBoard.js` read and add requests in the
-shared store. Nothing is saved to a database yet.
+`routes/quickBorrow.js` and `routes/requestsBoard.js` use `services/quickBorrow.js`.
+With the shared database (#213), Quick Borrow requests are stored in the
+`quickBorrowRequests` collection through the `QuickBorrowRequest` model
+(`models/quickBorrowRequest.js`) and get their IDs from the `quickBorrowRequest`
+counter. Fixture tests without that model keep using the shared mock store.
+The model keeps the response shape below (`id`, ISO `createdAt`, YYYY-MM-DD
+`neededBy`) and never returns `_id` or `__v`. Requests are validated before any
+write, and the requester always comes from the signed-in user.
+
+The requests board reads Quick Borrow requests from that store. Item requests
+still come from the shared mock store until #212, and the demo bootstrap
+(`GET /api/mock-data`) still returns fixture quick requests until #219 removes it.
+Run `npm run test:atlas` with `TEST_MONGODB_URI` set to check persistence in a
+dedicated test database (`test-atlas/quickBorrow.test.js`).
 
 | Method | Path | Response |
 | --- | --- | --- |
