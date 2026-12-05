@@ -8,6 +8,7 @@ import { atlasDatabaseName, connectDatabase } from "../database/connection.js";
 import { userSchema } from "../models/user.js";
 import { listingSchema } from "../models/listing.js";
 import { counterSchema } from "../models/counter.js";
+import { recoveryStateSchema, recoveryLimitSchema } from "../models/recovery.js";
 import { createIdAllocator, reserveIds } from "../database/allocateId.js";
 import { createTokenService } from "../services/tokens.js";
 import { mockData } from "../test/fixtures.js";
@@ -17,8 +18,9 @@ describe("Atlas JWT authorization (#202, explicit opt-in)", function () {
   this.timeout(60000);
   const collection = `test202_${randomUUID().replaceAll("-", "")}_users`;
   const secret = randomBytes(32).toString("hex");
+  const recoverySecret = randomBytes(32).toString("hex");
   const password = "Synthetic JWT account password 202";
-  const initialTime = Date.UTC(2026, 11, 1, 12);
+  const initialTime = Math.floor(Date.now() / 1000) * 1000;
   const data = mockData();
   const messages = [];
   const apps = [];
@@ -30,6 +32,8 @@ describe("Atlas JWT authorization (#202, explicit opt-in)", function () {
   let uri;
   const listingCollection = collection.replace(/_users$/, "_listings");
   const counterCollection = collection.replace(/_users$/, "_counters");
+  const recoveryStateCollection = collection.replace(/_users$/, "_recovery_states");
+  const recoveryLimitCollection = collection.replace(/_users$/, "_recovery_limits");
   const created = [];
 
   before(async () => {
@@ -38,21 +42,23 @@ describe("Atlas JWT authorization (#202, explicit opt-in)", function () {
       throw new Error("Set TEST_MONGODB_URI to a dedicated Atlas database named dormshare_test or dormshare_test_<suffix>.");
     }
     connection = await connectDatabase({ uri });
-    for (const name of [collection, listingCollection, counterCollection]) {
+    for (const name of [collection, listingCollection, counterCollection, recoveryStateCollection, recoveryLimitCollection]) {
       await connection.createCollection(name);
       created.push(name);
     }
     User = connection.model("Jwt202", userSchema, collection);
     const Listing = connection.model("TestListing", listingSchema, listingCollection);
     const Counter = connection.model("TestCounter", counterSchema, counterCollection);
-    await Promise.all([User.init(), Listing.init(), Counter.init()]);
+    const RecoveryState = connection.model("JwtRecoveryState202", recoveryStateSchema, recoveryStateCollection);
+    const RecoveryLimit = connection.model("JwtRecoveryLimit202", recoveryLimitSchema, recoveryLimitCollection);
+    await Promise.all([User.init(), Listing.init(), Counter.init(), RecoveryState.init(), RecoveryLimit.init()]);
     await reserveIds(Counter, "listing", 0);
     for (let index = 0; index < 2; index += 1) {
       const app = createApp({
-        database: { connection, models: { User, Listing }, allocateId: createIdAllocator(Counter) },
+        database: { connection, models: { User, Listing, RecoveryState, RecoveryLimit }, allocateId: createIdAllocator(Counter) },
         tokens: createTokenService({ secret, now: () => now }),
         store: { load: async () => { featureReads += 1; return data; } },
-        recovery: { now: () => now, deliver: async (message) => { messages.push(message); } },
+        recovery: { secret: recoverySecret, now: () => now, deliver: async (message) => { messages.push(message); } },
       });
       apps.push(app);
       servers.push(await startTestServer(app));
@@ -185,6 +191,63 @@ describe("Atlas JWT authorization (#202, explicit opt-in)", function () {
     assert.equal((await request("PUT", "/users/me", { displayName: "My own profile", campusArea: "Library", id: owner.user.id }, other.token)).status, 200);
     assert.equal((await User.findOne({ id: owner.user.id }).lean()).displayName, "Synthetic JWT student");
     assert.equal((await User.findOne({ id: other.user.id }).lean()).displayName, "My own profile");
+  });
+
+
+  it("queries persisted public listings and filters discovery results (#206)", async () => {
+    const owner = await account("discovery206@nyu.edu");
+    const reads = featureReads;
+    const details = {
+      title: "Discovery [206]", category: "Study supplies",
+      description: "Marker for search.", price: 5,
+      rentalTerms: "Return clean.",
+    };
+
+    const first = await request("POST", "/listings", details, owner.token);
+    const second = await request("POST", "/listings", {
+      ...details, title: "Discovery X206Y", category: "Appliances",
+    }, owner.token);
+    const draft = await request("POST", "/listings", details, owner.token);
+
+    assert.ok([first, second, draft].every((result) => result.status === 201));
+
+    for (const result of [first, second]) {
+      assert.equal((await request("PATCH", `/listings/${result.body.id}/status`,
+        { status: "published" }, owner.token)).status, 200);
+    }
+
+    const search = await request("GET", "/listings?search=discovery");
+    assert.equal(search.status, 200);
+    assert.deepEqual(search.body.map((item) => item.id), [second.body.id, first.body.id]);
+
+    const literal = await request("GET", "/listings?search=%20%5B206%5D%20MARKER%20");
+    assert.deepEqual(literal.body.map((item) => item.id), [first.body.id]);
+
+    const filtered = await request("GET", "/listings?search=discovery&category=Appliances");
+    assert.deepEqual(filtered.body.map((item) => item.id), [second.body.id]);
+
+    assert.deepEqual((await request("GET", "/listings?search=no-match-206")).body, []);
+    assert.equal((await request("GET", "/listings?category=Other")).status, 400);
+    assert.equal((await request("GET", "/listings?search=a&search=b")).status, 400);
+
+    const item = await request("GET", `/listings/${first.body.id}`);
+    assert.equal(item.status, 200);
+    assert.equal(item.body.status, "published");
+    assert.equal(item.body._id, undefined);
+    assert.equal(item.body.createdAt, undefined);
+
+    for (const id of [draft.body.id, "999999", "01", "invalid"]) {
+      assert.equal((await request("GET", `/listings/${id}`)).status, 404);
+    }
+
+    assert.equal((await request("PATCH", `/listings/${first.body.id}/status`,
+      { status: "paused" }, owner.token)).status, 200);
+
+    assert.equal((await request("GET", `/listings/${first.body.id}`)).status, 404);
+    assert.deepEqual((await request("GET", "/listings?search=discovery")).body
+      .map((item) => item.id), [second.body.id]);
+
+    assert.equal(featureReads, reads);
   });
 
   it("rejects exact expiry, a different signing key and a missing persisted identity", async () => {

@@ -1,7 +1,7 @@
 import { Schema } from "mongoose";
 
 const registered = function () { return this.kind === "registered"; };
-const privateFields = ["salt", "passwordHash", "verificationDigest"];
+const privateFields = ["salt", "passwordHash", "verificationDigest", "recoveryFence"];
 const hashLength = (value) => typeof value.length === "function" ? value.length() : value.length;
 
 export const userSchema = new Schema({
@@ -16,6 +16,7 @@ export const userSchema = new Schema({
   salt: { type: String, required: registered, select: false, match: /^[a-f0-9]{32}$/ },
   passwordHash: { type: Buffer, required: registered, select: false, validate: (value) => !value || hashLength(value) === 32 },
   verificationDigest: { type: String, select: false, match: /^[a-f0-9]{64}$/ },
+  recoveryFence: { type: String, select: false, match: /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i },
 }, {
   id: false, timestamps: true, bufferCommands: false,
   toJSON: { transform(_document, value) {

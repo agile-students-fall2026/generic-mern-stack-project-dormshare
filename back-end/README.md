@@ -700,12 +700,14 @@ persistence. Use only the dedicated test database documented above. All recovery
 tests capture email through synthetic adapters. They send no live email.
 
 
-## Password recovery (#139)
+## Password recovery (#139, #204)
 
 Password writes now use the account repository and atomically increment
 `authVersion`. Signup verification state is preserved and existing sessions are
-revoked. Codes, reset permissions and attempt limits still live in this backend
-process until #204, so restart invalidates outstanding recovery attempts.
+revoked. Private RecoveryState and RecoveryLimit records preserve codes, reset
+permissions, attempts and admission bounds across backend restarts and instances.
+Proof consumption, the password write and authVersion increment share one Atlas
+transaction. Failed transactions leave the proof usable.
 
 Keep these settings in the backend environment only:
 
@@ -713,10 +715,14 @@ Keep these settings in the backend environment only:
 BREVO_API_KEY=
 RECOVERY_FROM=
 RECOVERY_FROM_NAME=DormShare
+RECOVERY_SECRET=
 ```
 
 Use a Brevo API key and a sender mailbox verified in that account. Never put
-the key in a `VITE_` setting or commit private environment files. Missing or
+the key in a `VITE_` setting or commit private environment files. Generate a
+separate random RECOVERY_SECRET containing at least 32 UTF-8 bytes and configure
+the same value on every backend using this database. Keep it stable across
+restarts. Rotating it invalidates outstanding recovery permissions. Missing or
 invalid recovery configuration returns a safe 503 without disabling signup
 or login. Brevo requests use HTTPS, a ten-second timeout, and no automatic retry.
 
@@ -734,9 +740,10 @@ five minutes. It cannot authenticate other account requests.
 
 The password must follow the existing 8-128 character rule. A successful reset
 keeps the user and verification state, revokes that user's sessions, and sends
-a separate password-change notice. It does not sign the user in. Codes,
-permissions, and registered credentials remain in memory and are lost when the
-backend restarts.
+a separate password-change notice. It does not sign the user in. Atlas stores
+only private digests, captured credential versions and bounded limit metadata.
+Usable codes and reset permissions appear only in delivery and the immediate
+proof response. Recovery never reads or writes a public outbox.
 
 Email requests are limited per address and direct socket IP. Verification and
 reset share an IP attempt limit. Delivery work and metadata are bounded. See
@@ -744,6 +751,24 @@ the [recovery design](../docs/superpowers/specs/2026-11-21-account-recovery-desi
 for exact limits and delivery ordering rules. A recipient-specific delivery
 failure does not change the public confirmation. Notice failure cannot undo a
 password change.
+
+Recovery uses the shared connection and initializes only its private models and
+indexes. It never seeds accounts. Expiry is checked during each transition;
+asynchronous TTL cleanup cannot extend a code or proof. A separate permanent
+control record serializes short recovery transactions for exact shared capacity
+bounds. Account lookup, password hashing and mail stay outside those transactions.
+Public admission reservations last twenty-five seconds even after jobs finish;
+private job leases are separately bounded. A fifteen-second job deadline cancels
+native account reads and provider requests before their forty-five-second lease
+expires. Resource leases use wall time independently of the permission clock.
+Code history and address/IP windows
+survive active permission expiry. Database-backed apps never fall back to the
+fixture recovery Maps when configuration or models are missing.
+
+`npm run test:atlas` adds seventeen #204 cases using random `test204_` collections,
+synthetic mail and a fresh-process helper. They cover restart and cross-instance
+proofs, limits, expiry, concurrent consumption, rollback, stale delivery, private
+storage and JWT revocation. See the [persistence plan](../docs/design/204-recovery-persistence.md).
 
 Local use needs no public app URL: read the code from the email and enter it
 in the running app. Public deployment still needs HTTPS. Normal automated
