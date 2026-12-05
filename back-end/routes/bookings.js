@@ -43,9 +43,16 @@ const fail = (response, status, error) => response.status(status).json({ error }
 // ---- Storage ----
 // Both stores expose the same small interface so the routes don't care where
 // bookings live. transition() is a conditional update: it only applies if the
-// booking still has the expected status, so two competing decisions can't both win.
+// booking still has the expected status (and any `expected` fields, such as the
+// extension cycle), so two competing or stale decisions can't both win.
+// `expected` keys may be dotted paths; null also matches a missing field.
 
-function mockBookings(data) {
+const valueAt = (object, path) => path.split(".").reduce((value, key) => value?.[key], object) ?? null;
+// The extension cycle a request or decision was made in. Older bookings may not
+// have the field yet; null matches that in both stores.
+const extensionCycle = (rental) => rental.extensionSequence ?? null;
+
+export function mockBookings(data) {
   return {
     persistent: false,
     findListing: async (id) => data.listings.find((listing) => listing.id === id) ?? null,
@@ -60,14 +67,16 @@ function mockBookings(data) {
       data.rentals.push(rental);
       return rental;
     },
-    async transition(rental, from, changes) {
-      if (rental.status !== from) return null;
-      return Object.assign(rental, changes);
+    async transition(rental, from, changes, expected = {}) {
+      const current = data.rentals.find((item) => sameId(item.id, rental.id));
+      if (!current || current.status !== from) return null;
+      if (!Object.entries(expected).every(([path, value]) => valueAt(current, path) === (value ?? null))) return null;
+      return Object.assign(current, changes);
     },
   };
 }
 
-function databaseBookings({ models, allocateId }, store) {
+export function databaseBookings({ models, allocateId }, store) {
   const { Booking, Listing } = models;
   return {
     persistent: true,
@@ -91,8 +100,8 @@ function databaseBookings({ models, allocateId }, store) {
     async create(fields) {
       return Booking.create({ id: await allocateId("booking"), ...fields });
     },
-    transition: (rental, from, changes) => Booking.findOneAndUpdate(
-      { id: rental.id, ownerId: rental.ownerId, status: from },
+    transition: (rental, from, changes, expected = {}) => Booking.findOneAndUpdate(
+      { ...expected, id: rental.id, ownerId: rental.ownerId, status: from },
       { $set: changes },
       { returnDocument: "after", runValidators: true },
     ),
@@ -233,11 +242,13 @@ bookingsRouter.post("/:id/extensions", async (request, response) => {
   const extraDays = { listingId: rental.listingId, startDate: rental.endDate, endDate: newEndDate, excludeId: rental.id };
   if (await bookings.hasOverlap(extraDays)) return fail(response, 409, EXTRA_DAYS_TAKEN);
 
+  // Fenced on the cycle and return date that were checked above, so a request
+  // built from a stale copy can't replace a newer one.
   const updated = await bookings.transition(rental, "active", {
     status: "extension_requested",
     extensionSequence: (rental.extensionSequence ?? 0) + 1,
     extensionRequest: { newEndDate, status: "pending" },
-  });
+  }, { extensionSequence: extensionCycle(rental), endDate: rental.endDate });
   if (!updated) return fail(response, 409, "Only active bookings can be extended.");
   response.status(201).json(updated);
 });
@@ -252,12 +263,19 @@ bookingsRouter.patch("/:id/extensions", async (request, response) => {
   if (!sameId(rental.ownerId, request.currentUserId)) {
     return fail(response, 403, "Only the owner can respond to an extension.");
   }
-  if (rental.status !== "extension_requested" || !rental.extensionRequest?.newEndDate) {
+  if (rental.status !== "extension_requested" || !rental.extensionRequest?.newEndDate ||
+      rental.extensionRequest.status !== "pending") {
     return fail(response, 409, "There is no pending extension request.");
   }
 
   const { newEndDate } = rental.extensionRequest;
   const before = { endDate: rental.endDate, totalPrice: rental.totalPrice };
+  // The decision only applies to the extension it was made for. A delayed answer
+  // to an earlier request (same status, newer cycle) gets 409 and changes nothing.
+  const sameRequest = {
+    extensionSequence: extensionCycle(rental), endDate: rental.endDate, totalPrice: rental.totalPrice,
+    "extensionRequest.newEndDate": newEndDate, "extensionRequest.status": "pending",
+  };
   const changes = { status: "active", extensionRequest: { newEndDate, status: approve ? "approved" : "declined" } };
   const extraDays = { listingId: rental.listingId, startDate: rental.endDate, endDate: newEndDate, excludeId: rental.id };
   if (approve) {
@@ -270,13 +288,18 @@ bookingsRouter.patch("/:id/extensions", async (request, response) => {
     Object.assign(changes, { endDate: newEndDate, totalPrice });
   }
 
-  const updated = await bookings.transition(rental, "extension_requested", changes);
+  const updated = await bookings.transition(rental, "extension_requested", changes, sameRequest);
   if (!updated) return fail(response, 409, "There is no pending extension request.");
   // Same race guard as confirming a request: if an overlapping booking was
   // confirmed at the same moment, put the extension back to pending.
   if (approve && await bookings.hasOverlap(extraDays)) {
+    // Only undo our own approval: if the borrower has already started another
+    // cycle or anything else moved on, leave the newer state alone.
     await bookings.transition(updated, "active", {
       ...before, status: "extension_requested", extensionRequest: { newEndDate, status: "pending" },
+    }, {
+      extensionSequence: extensionCycle(rental), endDate: newEndDate, totalPrice: changes.totalPrice,
+      "extensionRequest.newEndDate": newEndDate, "extensionRequest.status": "approved",
     });
     return fail(response, 409, EXTRA_DAYS_TAKEN);
   }

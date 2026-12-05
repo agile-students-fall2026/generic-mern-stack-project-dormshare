@@ -172,6 +172,7 @@ describe("Extension (#95) and cancellation (#99) routes", () => {
         Object.assign(rental(303), {
           terms: { ...rental(303).terms, pricePerDay: badRate },
           status: "extension_requested", endDate: "2030-01-05", totalPrice: 20,
+          extensionRequest: { newEndDate: "2030-01-08", status: "pending" },
         });
         const { body } = await api("PATCH", "/303/extensions", { approve: true });
         expect(body.totalPrice, String(badRate)).to.equal(32);

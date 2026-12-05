@@ -410,6 +410,11 @@ listing returns 409 without changing anything. Like confirming a request,
 approval re-checks after writing and puts the extension back to pending if an
 overlapping booking was confirmed at the same moment.
 
+Each extension request starts a new cycle (`extensionSequence`). Requests,
+decisions and that rollback are conditional on the cycle, return date and
+pending request they were made for, so a delayed answer to an earlier cycle gets
+409 and leaves a newer request, its dates and its price unchanged.
+
 POST `/:id/cancel` takes no body. Before pickup, the borrower can withdraw a
 `requested` booking, and either person can cancel a `confirmed` one. Owners
 decline requests with PATCH `/:id/status` instead, so the owner cancelling a
