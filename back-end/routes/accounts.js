@@ -1,4 +1,5 @@
-import { randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
+import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { HttpError } from "../errors.js";
 import { Router } from "express";
 import { body } from "express-validator";
 import { validateRequest } from "../middleware/validateRequest.js";
@@ -51,22 +52,31 @@ accountRouter.post("/auth/demo-login", async (request, response) => {
 accountRouter.post("/auth/signup", validateRequest([textRule("fullName"), emailRule(), passwordRule()], {
   message: "Enter a valid name, NYU email, and password (8-128 characters).",
 }), async (request, response) => {
+  const verification = request.app.locals.verification;
+  if (!verification.available()) throw new HttpError(503, "Email verification is temporarily unavailable. Try again later.");
   const { fullName: name, email, password } = request.validated.body;
   const user = { id: `account-${randomBytes(8).toString("hex")}`, kind: "registered", authVersion: 0,
     name, displayName: name, email, campusArea: "", emailVerified: false };
   const salt = randomBytes(16).toString("hex");
-  const demoCode = String(randomInt(100000, 1000000));
-  const snapshot = await request.app.locals.accounts.create(user, { salt, hash: scryptSync(password, salt, 32), code: demoCode });
-  response.status(201).json({ user: profile(snapshot.user), demoCode });
+  const snapshot = await request.app.locals.accounts.create(user, { salt, hash: scryptSync(password, salt, 32) });
+  let result;
+  try { result = await verification.request({ email, ip: request.socket.remoteAddress }); }
+  catch (error) { result = { delivery: "failed", retryAfterSeconds: error.retryAfter ?? 60 }; }
+  response.status(201).json({ user: profile(snapshot.user), verification: {
+    delivery: result.delivery === "sent" ? "sent" : "failed", retryAfterSeconds: result.retryAfterSeconds,
+  } });
 });
 
-accountRouter.post("/auth/verify", validateRequest([emailRule(), body("code").isString().bail().matches(/^\d{6}$/)], {
-  message: "Invalid verification code.",
+accountRouter.post("/auth/verify", async (request, response) => {
+  const { email, code } = request.body ?? {};
+  response.json(await request.app.locals.verification.verify({ email, code, ip: request.socket.remoteAddress }));
+});
+
+accountRouter.post("/auth/resend-verification", validateRequest([emailRule()], {
+  message: "Enter a valid NYU email.",
 }), async (request, response) => {
-  const { email, code } = request.validated.body;
-  const snapshot = await request.app.locals.accounts.verify(email, code);
-  if (!snapshot) return fail(response, 400, "Invalid verification code.");
-  response.json({ user: profile(snapshot.user) });
+  await request.app.locals.verification.request({ email: request.validated.body.email, ip: request.socket.remoteAddress });
+  response.status(202).json({ message: "If this email needs verification, a code will be sent.", retryAfterSeconds: 60 });
 });
 
 accountRouter.post("/auth/login", async (request, response) => {

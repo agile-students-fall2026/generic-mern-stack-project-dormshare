@@ -49,7 +49,7 @@ async function withConfiguredApp(env, test, deliveryFetch) {
     }
 
     try {
-      await test(post, app.locals.recovery.idle);
+      await test(post, app.locals.recovery.idle, app);
     } finally {
       await server.close();
     }
@@ -150,10 +150,10 @@ describe("Backend environment configuration", () => {
 
   it("keeps signup and login available when recovery settings are absent", () => withConfiguredApp(
     {},
-    async (post) => {
+    async (post, _idle, app) => {
       const signup = await post("signup", account);
       assert.equal(signup.status, 201);
-      assert.equal((await post("verify", { email: account.email, code: signup.body.demoCode })).status, 200);
+      assert.equal((await post("verify", { email: account.email, code: app.locals.verificationMessages.at(-1).code })).status, 200);
       assert.deepEqual(await post("forgot-password", { email: account.email }), {
         status: 503,
         body: { error: "Password recovery is temporarily unavailable. Try again later." },

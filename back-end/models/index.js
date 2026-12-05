@@ -3,6 +3,7 @@ import { counterSchema } from "./counter.js";
 import { userSchema } from "./user.js";
 import { listingSchema } from "./listing.js";
 import { recoveryStateSchema, recoveryLimitSchema } from "./recovery.js";
+import { verificationLimitSchema } from "./verificationLimit.js";
 
 // Feature owners add their schemas here. Never register on the global/default
 // connection or create placeholder feature models.
@@ -13,6 +14,7 @@ const definitions = {
   Booking: { schema: bookingSchema, collection: "bookings" },
   RecoveryState: { schema: recoveryStateSchema, collection: "recoveryStates" },
   RecoveryLimit: { schema: recoveryLimitSchema, collection: "recoveryLimits" },
+  VerificationLimit: { schema: verificationLimitSchema, collection: "verificationLimits" },
 };
 
 export function createModels(connection) {

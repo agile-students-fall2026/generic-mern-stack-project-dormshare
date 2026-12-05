@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import { describe, it } from "mocha";
+import { createTestApp } from "./helpers/app.js";
+import { memoryVerificationRepository } from "./helpers/verificationRepository.js";
+import { createVerification } from "../services/verification.js";
+import { startTestServer } from "./helpers/server.js";
+
+async function withRoutes(test, { failDelivery = false, configured = true } = {}) {
+  const repository = memoryVerificationRepository();
+  const messages = [];
+  let time = 1000000;
+  let sequence = 0;
+  let creates = 0;
+  const accounts = { persistent: true, async create(user) {
+    creates += 1;
+    if (repository.accounts.has(user.email)) throw new Error("This test creates each identity once");
+    repository.accounts.set(user.email, structuredClone(user));
+    return { user };
+  } };
+  const verification = createVerification({ repository, secret: configured ? "Synthetic stable verification route secret" : undefined,
+    now: () => time, generateCode: () => String(++sequence).padStart(6, "0"), deliver: async (message) => {
+      if (failDelivery) throw new Error("private provider response");
+      messages.push(message);
+    } });
+  const app = createTestApp({ accounts, verification });
+  const server = await startTestServer(app);
+  const post = async (path, body) => {
+    const response = await fetch(`${server.baseUrl}/api/auth/${path}`, { method: "POST",
+      headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    return { status: response.status, body: await response.json(), retry: response.headers.get("retry-after") };
+  };
+  try { await test({ post, messages, repository, advance: (duration) => { time += duration; }, creates: () => creates }); }
+  finally { await verification.idle(); await server.close(); }
+}
+const details = { fullName: "Synthetic student", email: "student@nyu.edu", password: "Synthetic secure password" };
+
+describe("Signup email and resend API (#239)", () => {
+  it("returns only a profile and delivery status, sends again through resend, and verifies without a session", () => withRoutes(async ({ post, messages, advance }) => {
+    const signup = await post("signup", details);
+    assert.equal(signup.status, 201);
+    assert.deepEqual(signup.body.verification, { delivery: "sent", retryAfterSeconds: 60 });
+    assert.equal(Object.hasOwn(signup.body, "demoCode"), false);
+    assert.equal(Object.hasOwn(signup.body, "token"), false);
+    assert.equal(JSON.stringify(signup.body).includes(messages[0].code), false);
+    const cooldown = await post("resend-verification", { email: details.email });
+    assert.equal(cooldown.status, 429);
+    assert.equal(cooldown.retry, "60");
+    advance(60000);
+    const resent = await post("resend-verification", { email: details.email });
+    assert.equal(resent.status, 202);
+    assert.equal(messages.length, 2);
+    assert.equal((await post("verify", { email: details.email, code: messages[0].code })).status, 400);
+    const verified = await post("verify", { email: details.email, code: messages[1].code });
+    assert.equal(verified.status, 200);
+    assert.deepEqual(Object.keys(verified.body), ["user"]);
+    assert.equal(verified.body.user.emailVerified, true);
+    assert.equal((await post("verify", { email: details.email, code: messages[1].code })).status, 400);
+  }));
+
+  it("keeps navigation available after account creation when delivery fails and hides resend outcomes", () => withRoutes(async ({ post, advance, creates }) => {
+    const signup = await post("signup", details);
+    assert.equal(signup.status, 201);
+    assert.deepEqual(signup.body.verification, { delivery: "failed", retryAfterSeconds: 60 });
+    assert.equal(creates(), 1);
+    advance(60000);
+    const eligible = await post("resend-verification", { email: details.email });
+    const missing = await post("resend-verification", { email: "missing@nyu.edu" });
+    assert.equal(eligible.status, 202);
+    assert.deepEqual(eligible, missing);
+    assert.equal(JSON.stringify(eligible).includes("private provider response"), false);
+  }, { failDelivery: true }));
+
+  it("refuses signup before creating an account when delivery configuration is unavailable", () => withRoutes(async ({ post, creates }) => {
+    const response = await post("signup", details);
+    assert.equal(response.status, 503);
+    assert.equal(creates(), 0);
+  }, { configured: false }));
+});

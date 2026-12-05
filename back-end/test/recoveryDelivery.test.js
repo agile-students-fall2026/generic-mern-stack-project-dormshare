@@ -35,6 +35,15 @@ function assertSafeRejection(result, message) {
 }
 
 describe("Brevo recovery delivery", () => {
+  it("sends a signup verification code with its expiry through the same sender", async () => {
+    const { deliver, requests } = captureDelivery();
+    await deliver({ ...reset, kind: "email-verification", code: "012345" });
+    assert.equal(requests.length, 1);
+    assert.match(requests[0].body.subject, /verify.*DormShare|DormShare.*verification/i);
+    assert.match(requests[0].body.textContent, /012345/);
+    assert.ok(requests[0].body.textContent.includes(new Date(reset.expiresAt).toUTCString()));
+    assert.deepEqual(requests[0].body.sender, { email: sender.from, name: sender.fromName });
+  });
   it("passes private work cancellation through to the provider request", async () => {
     const { deliver, requests } = captureDelivery();
     const controller = new AbortController();

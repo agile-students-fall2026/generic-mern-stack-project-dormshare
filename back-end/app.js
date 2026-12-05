@@ -19,6 +19,7 @@ import { createRenterDashboardRouter } from "./routes/renterDashboard.js";
 import { createMockDataStore } from "./services/mockData.js";
 import { createRecovery } from "./services/recovery.js";
 import { createPersistedRecovery } from "./services/persistedRecovery.js";
+import { createVerification } from "./services/verification.js";
 import { accountRouter } from "./routes/accounts.js";
 import { reviewsRouter } from "./routes/reviews.js";
 import { createNotificationsRouter } from "./routes/notifications.js";
@@ -30,7 +31,7 @@ const listingImages = fileURLToPath(
   new URL("../front-end/public/listing-images/", import.meta.url),
 );
 
-export function createApp({ store = createMockDataStore(), recovery, demoLogin = false, database, accounts, tokens } = {}) {
+export function createApp({ store = createMockDataStore(), recovery, verification, demoLogin = false, database, accounts, tokens } = {}) {
   if (typeof tokens?.issue !== "function" || typeof tokens?.verify !== "function") throw new Error("Configure the JWT token service before creating the app.");
   const app = express();
   app.locals.tokens = tokens;
@@ -42,6 +43,7 @@ export function createApp({ store = createMockDataStore(), recovery, demoLogin =
   app.locals.demoLoginEnabled = demoLogin === true && process.env.NODE_ENV !== "production";
   const recoveryFactory = database || app.locals.accounts.persistent ? createPersistedRecovery : createRecovery;
   app.locals.recovery = recoveryFactory({ ...recovery, database, accounts: app.locals.accounts });
+  app.locals.verification = verification ?? createVerification({ ...recovery, database });
   app.use("/api", (_request, response, next) => {
     if (database && database.connection.readyState !== 1) {
       return response.status(503).json({ error: "Database is temporarily unavailable." });

@@ -96,6 +96,7 @@ Keep enum values in [shared/options.mjs](../../shared/options.mjs).
 | Report / `reports` | `id`, `reporterId` → User, optional linked booking/conversation/listing IDs, `reason`, `description`, `imageName`, `status`, `createdAt` | `{ reporterId: 1, createdAt: -1 }` |
 | RecoveryState / `recoveryStates` | Private `userId`, active code or proof digest, `kind`, `expiresAt`, attempts, request revision, captured `authVersion`, recent code digests with timestamps | Unique `userId`; TTL `expiresAt` with `expireAfterSeconds: 0` |
 | RecoveryLimit / `recoveryLimits` | Private digest of address/IP key, limiter `scope`, bounded attempt timestamps/admission expiry and `expiresAt` | Unique `{ scope: 1, keyDigest: 1 }`; TTL `expiresAt` |
+| VerificationLimit / `verificationLimits` | Private signup limiter scope, HMAC address/IP key, bounded attempt timestamps and delivery leases | Unique `{ scope: 1, keyDigest: 1 }`; TTL `expiresAt` on transient rows; permanent control row has no expiry |
 | Counter / `counters` | `_id` is sequence name; `value` is last reserved safe integer | Built-in unique `_id` |
 
 Schema owners may add query indexes after inspecting their queries. A search
@@ -110,9 +111,11 @@ owns its schema and public projections; other features never serialize it raw.
 Registered documents require a normalized NYU `email`, compatible scrypt `salt`
 and binary `passwordHash`, verification state/digest, and nonnegative integer
 `authVersion` (initially 0). Verification/reset metadata is never public.
-Do not store plaintext verification codes or passwords. The current signup
-`demoCode` response remains an explicit existing demo exception, separate from
-the emailed eight-digit recovery code.
+Do not store plaintext verification codes or passwords. #239 removes the signup
+`demoCode` exception. Signup now uses a six-digit emailed code with a private
+nested User verification digest, deadline, attempts, request revision and bounded
+digest history. It remains separate from the eight-digit recovery code. Neither
+flow returns codes through its API or stores them in browser storage.
 
 Demo documents have `kind: demo`, preserve seeded public IDs and names, and omit
 email, password and verification secrets entirely. A plain unique email index

@@ -7,6 +7,7 @@ import { createApp } from "../app.js";
 import { atlasDatabaseName, connectDatabase } from "../database/connection.js";
 import { userSchema } from "../models/user.js";
 import { recoveryStateSchema, recoveryLimitSchema } from "../models/recovery.js";
+import { verificationLimitSchema } from "../models/verificationLimit.js";
 import { createTokenService } from "../services/tokens.js";
 import { mockData } from "../test/fixtures.js";
 import { startTestServer } from "../test/helpers/server.js";
@@ -25,7 +26,7 @@ function latch() {
 describe("Atlas recovery persistence (#204, explicit opt-in)", function () {
   this.timeout(60000);
   const prefix = `test204_${randomUUID().replaceAll("-", "")}`;
-  const collections = { users: `${prefix}_users`, states: `${prefix}_states`, limits: `${prefix}_limits` };
+  const collections = { users: `${prefix}_users`, states: `${prefix}_states`, limits: `${prefix}_limits`, verificationLimits: `${prefix}_verification_limits` };
   const secret = randomBytes(32).toString("hex");
   const jwtSecret = randomBytes(32).toString("hex");
   const password = "Synthetic recovery password 204";
@@ -40,15 +41,17 @@ describe("Atlas recovery persistence (#204, explicit opt-in)", function () {
   let User;
   let RecoveryState;
   let RecoveryLimit;
+  let VerificationLimit;
 
   function bind() {
     User = connection.model("RecoveryUser204", userSchema, collections.users);
     RecoveryState = connection.model("RecoveryState204", recoveryStateSchema, collections.states);
     RecoveryLimit = connection.model("RecoveryLimit204", recoveryLimitSchema, collections.limits);
+    VerificationLimit = connection.model("VerificationLimit204", verificationLimitSchema, collections.verificationLimits);
   }
 
   async function instance({ deliver = async (message) => { messages.push(message); }, policy } = {}) {
-    const app = createApp({ database: { connection, models: { User, RecoveryState, RecoveryLimit } },
+    const app = createApp({ database: { connection, models: { User, RecoveryState, RecoveryLimit, VerificationLimit } },
       tokens: createTokenService({ secret: jwtSecret, now: () => now }),
       store: { load: async () => mockData() },
       recovery: { secret, now: () => now, deliver, policy } });
@@ -79,12 +82,12 @@ describe("Atlas recovery persistence (#204, explicit opt-in)", function () {
       created.push(name);
     }
     bind();
-    await Promise.all([User.init(), RecoveryState.init(), RecoveryLimit.init()]);
+    await Promise.all([User.init(), RecoveryState.init(), RecoveryLimit.init(), VerificationLimit.init()]);
   });
 
   beforeEach(async () => {
     await closeInstances();
-    await Promise.all([User.deleteMany({}), RecoveryState.deleteMany({}), RecoveryLimit.deleteMany({})]);
+    await Promise.all([User.deleteMany({}), RecoveryState.deleteMany({}), RecoveryLimit.deleteMany({}), VerificationLimit.deleteMany({})]);
     now = initialTime;
     messages.length = 0;
     await instance();
@@ -113,7 +116,7 @@ describe("Atlas recovery persistence (#204, explicit opt-in)", function () {
   async function account(email, verified = true) {
     const signup = await request("/auth/signup", { fullName: "Synthetic recovery student", email, password });
     assert.equal(signup.status, 201);
-    if (verified) assert.equal((await request("/auth/verify", { email, code: signup.body.demoCode })).status, 200);
+    if (verified) assert.equal((await request("/auth/verify", { email, code: messages.filter((message) => message.kind === "email-verification" && message.to === email).at(-1).code })).status, 200);
     return signup.body;
   }
 
@@ -405,7 +408,7 @@ describe("Atlas recovery persistence (#204, explicit opt-in)", function () {
   it("stores only private digests and preserves address code history after active state removal", async () => {
     const email = "privatehistory204@nyu.edu";
     await account(email, false);
-    const before = await User.findOne({ email }).select("+verificationDigest").lean();
+    const before = await User.findOne({ email }).select("+verification").lean();
     const code = await issue(email);
     const previous = await RecoveryState.findOne({}).select(stateFields).lean();
     now += 15 * minute;
@@ -428,9 +431,9 @@ describe("Atlas recovery persistence (#204, explicit opt-in)", function () {
     const projected = await RecoveryState.findOne({}).lean();
     for (const field of ["active", "recentCodes", "addressDigest", "requestRevision"]) assert.equal(projected[field], undefined);
     await reset(proof.resetToken);
-    const after = await User.findOne({ email }).select("+verificationDigest").lean();
+    const after = await User.findOne({ email }).select("+verification").lean();
     assert.equal(after.emailVerified, false);
-    assert.equal(after.verificationDigest, before.verificationDigest);
+    assert.deepEqual(after.verification, before.verification);
     assert.equal(after.authVersion, 1);
   });
 });
