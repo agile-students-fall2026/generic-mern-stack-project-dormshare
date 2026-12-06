@@ -135,7 +135,9 @@ export async function sendItemRequestResponse(requestId, { listingId, message = 
     body: { listingId: Number(listingId), message, totalPrice },
   })
   cacheConversation(conversation)
-  updateItemRequest(request.id, { responses: request.responses })
+  // The bootstrap only holds your own requests and ones you answered before (#219),
+  // so add this request to the cache if it isn't there yet.
+  cacheItemRequest(request)
   return conversation.id
 }
 

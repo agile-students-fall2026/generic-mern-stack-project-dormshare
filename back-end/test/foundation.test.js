@@ -68,6 +68,25 @@ describe("Backend foundation", () => {
     expect(JSON.stringify(data.itemRequests)).to.equal(stored, "the stored requests are not changed");
   });
 
+  it("sends only your own item requests and the ones you responded to (#219)", async () => {
+    const data = await app.locals.mockDataStore.load();
+    const [answered] = data.itemRequests;
+    data.users.push({ id: "student-3", name: "Another student" });
+    data.itemRequests.push(
+      { ...answered, id: 2, requesterId: "owner-1", responses: [] },
+      { ...answered, id: 3, requesterId: "student-3", responses: [] },
+    );
+    const body = await (await fetch(`${server.baseUrl}/api/mock-data`, { headers: { authorization: `Bearer ${ownerToken}` } })).json();
+    expect(body.itemRequests.map((item) => item.id)).to.deep.equal([1, 2]);
+  });
+
+  it("leaves out reviews that don't match a completed booking sent with them (#219)", async () => {
+    const data = await app.locals.mockDataStore.load();
+    data.reviews.push({ ...data.reviews[0], id: 2, reviewerId: "student-9" });
+    const body = await (await fetch(`${server.baseUrl}/api/mock-data`, { headers: { authorization: `Bearer ${ownerToken}` } })).json();
+    expect(body.reviews.map((review) => review.id)).to.deep.equal([1]);
+  });
+
   for (const [status, message] of [
     [502, "Could not load mock data."],
     [503, "Mock data is not configured."],

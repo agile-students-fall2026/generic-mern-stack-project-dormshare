@@ -25,6 +25,10 @@ function mockItemRequests(store) {
     persistent: false,
     open: async () => getOpenItemRequests(await load()),
     all: async () => (await load()).itemRequests,
+    // The user's own requests and the ones they responded to (the bootstrap, #219).
+    visibleTo: async (userId) => (await load()).itemRequests.filter((item) =>
+      String(item.requesterId) === String(userId) ||
+      item.responses.some((reply) => String(reply.responderId) === String(userId))),
     async find(id) {
       return (await load()).itemRequests.find((item) => String(item.id) === String(id)) ?? null;
     },
@@ -68,6 +72,10 @@ function databaseItemRequests({ connection, models, allocateId }) {
     },
     async all() {
       return (await ItemRequest.find({}).sort({ id: 1 }).lean()).map(publicRequest);
+    },
+    async visibleTo(userId) {
+      const filter = { $or: [{ requesterId: userId }, { "responses.responderId": userId }] };
+      return (await ItemRequest.find(filter).sort({ id: 1 }).lean()).map(publicRequest);
     },
     async find(id) {
       const itemRequest = await ItemRequest.findOne({ id }).lean();
