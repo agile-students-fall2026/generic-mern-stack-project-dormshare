@@ -15,17 +15,29 @@ export function createRenterDashboardRouter() {
     message: "A positive integer listingId is required.",
   });
 
+  // The renter's bookings. With the Booking model (#207) they are read from
+  // MongoDB; the mock store is only the fixture-test fallback (#215).
   router.get("/rentals/mine", requireUser, async (request, response) => {
-    const { listings, rentals } = await request.app.locals.mockDataStore.load();
+    const { Booking, Listing } = request.app.locals.database?.models ?? {};
+    const userId = request.currentUserId;
+    let rentals;
+    let listings;
+    if (Booking) {
+      rentals = (await Booking.find({ borrowerId: userId }).sort({ id: 1 })).map((booking) => booking.toJSON());
+      const ids = [...new Set(rentals.map((rental) => rental.listingId))];
+      listings = !ids.length ? [] : Listing
+        ? await Listing.find({ id: { $in: ids } }).select("id title").lean()
+        : (await request.app.locals.mockDataStore.load()).listings;
+    } else {
+      ({ listings, rentals } = await request.app.locals.mockDataStore.load());
+      rentals = rentals.filter((rental) => rental.borrowerId === userId);
+    }
     const listingTitles = new Map(listings.map(({ id, title }) => [id, title]));
-    const borrowedRentals = rentals
-      .filter((rental) => rental.borrowerId === request.currentUserId)
-      .map((rental) => ({
-        ...rental,
-        listingTitle: listingTitles.get(rental.listingId) ?? "Listing unavailable",
-      }));
 
-    response.json(borrowedRentals);
+    response.json(rentals.map((rental) => ({
+      ...rental,
+      listingTitle: listingTitles.get(rental.listingId) ?? "Listing unavailable",
+    })));
   });
 
   router.get("/saved-items", requireUser, async (request, response) => {
