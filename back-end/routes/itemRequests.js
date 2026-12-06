@@ -124,6 +124,12 @@ itemRequestsRouter.post("/:id/responses", canRespond, validateResponse, async (r
     return fail(response, 409, "This request's dates have already passed.");
   }
 
+  // The requester must still have an account. Check it before writing anything,
+  // like starting a chat directly (#210).
+  if (!(await app.locals.accounts.findById(itemRequest.requesterId))) {
+    return fail(response, 404, "Student not found.");
+  }
+
   // Reusing or opening the chat is safe to do first: it is the same chat either way.
   const chats = chatStore(app);
   const pair = [currentUserId, itemRequest.requesterId];

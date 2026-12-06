@@ -154,6 +154,19 @@ async function alreadyAnswered(request, response, offer) {
   return response.status(409).json({ error: `Offer is already ${status}.` });
 }
 
+// Booking IDs are reserved before the offer is answered, so two different offers
+// accepted at the same moment can't get the same ID. With the database this is the
+// shared booking counter, which the Booking collection also uses. Without it, the ID
+// is claimed in the same step it is chosen. An acceptance that loses leaves a gap,
+// never a booking.
+async function reserveBookingId(app, rentals) {
+  const { database } = app.locals;
+  if (database?.allocateId) return database.allocateId("booking");
+  const id = Math.max(0, app.locals.lastChatBookingId ?? 0, ...rentals.map((item) => item.id)) + 1;
+  app.locals.lastChatBookingId = id;
+  return id;
+}
+
 // Both students agreed in chat, so the offer becomes a confirmed booking. It uses
 // the same fields as POST /api/bookings, with the total from the offer. The booking
 // itself still goes to the shared store until bookings move to MongoDB (#211).
@@ -172,7 +185,7 @@ conversationsRouter.post("/:id/offers/:messageId/accept", async (request, respon
 
   const data = await app.locals.mockDataStore.load();
   const booking = {
-    id: Math.max(0, ...data.rentals.map((item) => item.id)) + 1,
+    id: await reserveBookingId(app, data.rentals),
     listingId: listing.id,
     ownerId: listing.ownerId,
     borrowerId: conversation.participantIds.find((id) => id !== listing.ownerId),

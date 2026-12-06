@@ -60,7 +60,7 @@ describe("Atlas conversation persistence (#210, explicit opt-in)", function () {
       created.push(`${prefix}_${name}`);
     }
     const Counter = await start();
-    for (const sequence of ["conversation", "message"]) await reserveIds(Counter, sequence, 0);
+    for (const sequence of ["conversation", "message", "booking"]) await reserveIds(Counter, sequence, 0);
     await models.User.insertMany(["owner-1", "student-2", "student-3"].map((id) => ({
       id, kind: "demo", name: id, displayName: id, campusArea: "", emailVerified: false,
     })));
@@ -204,5 +204,41 @@ describe("Atlas conversation persistence (#210, explicit opt-in)", function () {
     assert.deepEqual(body.request.responses.at(-1).messageIds, stored.slice(-2).map((message) => message.id));
     const inbox = await as("student-2", "GET", "/conversations");
     assert.ok(inbox.body.some((conversation) => conversation.id === body.conversation.id));
+  });
+
+  it("gives two different offers accepted at the same moment different booking IDs", async () => {
+    // student-2 and student-3 each offer owner-1 non-overlapping dates in their own chat.
+    const chats = [];
+    for (const [student, startDate, endDate] of [["student-2", "2099-05-01", "2099-05-03"], ["student-3", "2099-06-01", "2099-06-03"]]) {
+      const { body: conversation } = await as(student, "POST", "/conversations", { listingId: 1, participantId: "owner-1" });
+      const { status, body: offer } = await as(student, "POST", `/conversations/${conversation.id}/offers`, { totalPrice: 7, startDate, endDate });
+      assert.equal(status, 201);
+      chats.push([conversation.id, offer.id]);
+    }
+    const rentals = data.rentals.length;
+    const results = await Promise.all(chats.map(([chatId, offerId]) =>
+      as("owner-1", "POST", `/conversations/${chatId}/offers/${offerId}/accept`)));
+    assert.deepEqual(results.map((result) => result.status), [201, 201]);
+    const ids = results.map((result) => result.body.booking.id);
+    assert.equal(new Set(ids).size, 2);
+    const stored = await models.Message.find({ id: { $in: chats.map(([, offerId]) => offerId) } }).sort({ id: 1 }).lean();
+    assert.deepEqual(stored.map((message) => message.bookingId).sort(), [...ids].sort());
+    assert.equal(data.rentals.length, rentals + 2);
+    assert.equal(new Set(data.rentals.map((rental) => rental.id)).size, data.rentals.length);
+  });
+
+  it("refuses a response to an item request whose requester has no account, writing nothing", async () => {
+    data.itemRequests.push({
+      ...data.itemRequests[0], id: 99, requesterId: "missing-student", responses: [],
+      neededBy: "2099-07-01", neededUntil: "2099-07-03", status: "open",
+    });
+    const [conversations, messages] = await Promise.all([models.Conversation.countDocuments(), models.Message.countDocuments()]);
+    const { status, body } = await as("owner-1", "POST", "/item-requests/99/responses", { listingId: 1, message: "Hi", totalPrice: 5 });
+    assert.equal(status, 404);
+    assert.deepEqual(body, { error: "Student not found." });
+    assert.equal(await models.Conversation.countDocuments(), conversations);
+    assert.equal(await models.Message.countDocuments(), messages);
+    assert.equal(await models.Conversation.countDocuments({ participantIds: "missing-student" }), 0);
+    assert.deepEqual(data.itemRequests.at(-1).responses, []);
   });
 });
