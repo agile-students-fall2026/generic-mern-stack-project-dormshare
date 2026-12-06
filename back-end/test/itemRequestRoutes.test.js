@@ -5,6 +5,8 @@ import { createTestApp as createApp, fixtureToken } from "./helpers/app.js";
 import { mockData } from "./fixtures.js";
 import { startTestServer } from "./helpers/server.js";
 
+const invalidResponse = (errors) => ({ error: "Invalid response.", errors });
+
 describe("Item request routes (#105)", () => {
   let data;
   let server;
@@ -234,23 +236,25 @@ describe("Item request routes (#105)", () => {
     });
 
     for (const [name, body, error] of [
-      ["neither a message nor an offer", { listingId: 4, message: "   " }, "Send a message, an offer, or both."],
-      ["a missing body", undefined, "Send a message, an offer, or both."],
-      ["a non-string message", { listingId: 4, message: 5 }, "message must be text."],
-      ["a message over 1000 characters", { listingId: 4, message: "x".repeat(1001) }, "message must be 1000 characters or fewer."],
-      ["a negative offer", { listingId: 4, totalPrice: -1 }, "totalPrice must be a number of 0 or more."],
-      ["a string offer", { listingId: 4, totalPrice: "9" }, "totalPrice must be a number of 0 or more."],
-      ["an offer that rounds to Infinity", { listingId: 4, totalPrice: 1e307 }, "Offer total is too large."],
-      ["a missing listing", { message: "Hi" }, "A positive integer listingId is required."],
-      ["a string listing ID", { listingId: "4", message: "Hi" }, "A positive integer listingId is required."],
-      ["another student's listing", { listingId: 3, message: "Hi" }, "Choose one of your published listings."],
-      ["a paused listing", { listingId: 2, message: "Hi" }, "Choose one of your published listings."],
-      ["an unknown listing", { listingId: 999, message: "Hi" }, "Choose one of your published listings."],
+      // Shape errors come from the shared #200 validation: a summary plus one message per field.
+      ["neither a message nor an offer", { listingId: 4, message: "   " }, { error: "Send a message, an offer, or both." }],
+      ["a missing body", undefined, invalidResponse({ listingId: "A positive integer listingId is required." })],
+      ["a non-string message", { listingId: 4, message: 5 }, invalidResponse({ message: "message must be text." })],
+      ["a message over 1000 characters", { listingId: 4, message: "x".repeat(1001) },
+        invalidResponse({ message: "message must be 1000 characters or fewer." })],
+      ["a negative offer", { listingId: 4, totalPrice: -1 }, invalidResponse({ totalPrice: "totalPrice must be a number of 0 or more." })],
+      ["a string offer", { listingId: 4, totalPrice: "9" }, invalidResponse({ totalPrice: "totalPrice must be a number of 0 or more." })],
+      ["an offer that rounds to Infinity", { listingId: 4, totalPrice: 1e307 }, { error: "Offer total is too large." }],
+      ["a missing listing", { message: "Hi" }, invalidResponse({ listingId: "A positive integer listingId is required." })],
+      ["a string listing ID", { listingId: "4", message: "Hi" }, invalidResponse({ listingId: "A positive integer listingId is required." })],
+      ["another student's listing", { listingId: 3, message: "Hi" }, { error: "Choose one of your published listings." }],
+      ["a paused listing", { listingId: 2, message: "Hi" }, { error: "Choose one of your published listings." }],
+      ["an unknown listing", { listingId: 999, message: "Hi" }, { error: "Choose one of your published listings." }],
     ]) {
       it(`rejects ${name} without changing anything`, async () => {
         const { status, body: response } = await request("POST", "/1/responses", body);
         expect(status).to.equal(400);
-        expect(response).to.deep.equal({ error });
+        expect(response).to.deep.equal(error);
         expect(data.conversations).to.have.length(1);
         expect(data.itemRequests[0].responses).to.have.length(1);
       });
