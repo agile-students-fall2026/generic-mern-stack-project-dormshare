@@ -9,6 +9,7 @@ import { userSchema } from "../models/user.js";
 import { listingSchema } from "../models/listing.js";
 import { counterSchema } from "../models/counter.js";
 import { recoveryStateSchema, recoveryLimitSchema } from "../models/recovery.js";
+import { verificationLimitSchema } from "../models/verificationLimit.js";
 import { createIdAllocator, reserveIds } from "../database/allocateId.js";
 import { createTestApp as createApp } from "../test/helpers/app.js";
 import { mockData } from "../test/fixtures.js";
@@ -28,18 +29,21 @@ describe("Atlas account persistence (#201, explicit opt-in)", function () {
   let User;
   let RecoveryState;
   let RecoveryLimit;
+  let VerificationLimit;
   let app;
   let server;
   const listingCollection = collection.replace(/_users$/, "_listings");
   const counterCollection = collection.replace(/_users$/, "_counters");
   const recoveryStateCollection = collection.replace(/_users$/, "_recovery_states");
   const recoveryLimitCollection = collection.replace(/_users$/, "_recovery_limits");
+  const verificationLimitCollection = collection.replace(/_users$/, "_verification_limits");
   const created = [];
 
   const bind = () => {
     User = connection.model("Account201", userSchema, collection);
     RecoveryState = connection.model("AccountRecoveryState201", recoveryStateSchema, recoveryStateCollection);
     RecoveryLimit = connection.model("AccountRecoveryLimit201", recoveryLimitSchema, recoveryLimitCollection);
+    VerificationLimit = connection.model("AccountVerificationLimit201", verificationLimitSchema, verificationLimitCollection);
   };
 
   before(async () => {
@@ -48,16 +52,16 @@ describe("Atlas account persistence (#201, explicit opt-in)", function () {
       throw new Error("Set TEST_MONGODB_URI to a dedicated Atlas database named dormshare_test or dormshare_test_<suffix>.");
     }
     connection = await connectDatabase({ uri });
-    for (const name of [collection, listingCollection, counterCollection, recoveryStateCollection, recoveryLimitCollection]) {
+    for (const name of [collection, listingCollection, counterCollection, recoveryStateCollection, recoveryLimitCollection, verificationLimitCollection]) {
       await connection.createCollection(name);
       created.push(name);
     }
     bind();
     const Listing = connection.model("TestListing", listingSchema, listingCollection);
     const Counter = connection.model("TestCounter", counterSchema, counterCollection);
-    await Promise.all([User.init(), Listing.init(), Counter.init(), RecoveryState.init(), RecoveryLimit.init()]);
+    await Promise.all([User.init(), Listing.init(), Counter.init(), RecoveryState.init(), RecoveryLimit.init(), VerificationLimit.init()]);
     await reserveIds(Counter, "listing", 0);
-    app = createApp({ database: { connection, models: { User, Listing, RecoveryState, RecoveryLimit }, allocateId: createIdAllocator(Counter) }, demoLogin: true,
+    app = createApp({ database: { connection, models: { User, Listing, RecoveryState, RecoveryLimit, VerificationLimit }, allocateId: createIdAllocator(Counter) }, demoLogin: true,
       store: { load: async () => data }, recovery: { secret: recoverySecret, deliver: async (message) => { messages.push(message); } } });
     server = await startTestServer(app);
   });
@@ -86,7 +90,7 @@ describe("Atlas account persistence (#201, explicit opt-in)", function () {
   async function signup(email, verify = true, suppliedPassword = password) {
     const created = await request("POST", "/auth/signup", { fullName: "Synthetic student", email, password: suppliedPassword });
     assert.equal(created.status, 201);
-    if (verify) assert.equal((await request("POST", "/auth/verify", { email, code: created.body.demoCode })).status, 200);
+    if (verify) assert.equal((await request("POST", "/auth/verify", { email, code: app.locals.verificationMessages.filter((message) => message.to === email).at(-1).code })).status, 200);
     return created.body;
   }
 
@@ -119,7 +123,7 @@ describe("Atlas account persistence (#201, explicit opt-in)", function () {
     const account = await signup(email, false);
     assert.equal((await login(email)).status, 403);
     const results = await Promise.all(Array.from({ length: 2 }, () => request("POST", "/auth/verify", {
-      email, code: account.demoCode,
+      email, code: app.locals.verificationMessages.filter((message) => message.to === email).at(-1).code,
     })));
     assert.deepEqual(results.map((result) => result.status).sort(), [200, 400]);
     const signedIn = await login(email);
@@ -184,12 +188,13 @@ describe("Atlas account persistence (#201, explicit opt-in)", function () {
 
     const unverified = "unverified201@nyu.edu";
     const pending = await signup(unverified, false);
-    const before = await User.findOne({ email: unverified }).select("+verificationDigest").lean();
+    const before = await User.findOne({ email: unverified }).select("+verification").lean();
     const unverifiedPassword = await reset(unverified);
-    const after = await User.findOne({ email: unverified }).select("+verificationDigest").lean();
-    assert.ok(after.emailVerified === false && after.verificationDigest === before.verificationDigest && after.authVersion === 1);
+    const after = await User.findOne({ email: unverified }).select("+verification").lean();
+    assert.ok(after.emailVerified === false && after.authVersion === 1);
+    assert.deepEqual(after.verification, before.verification);
     assert.equal((await login(unverified, unverifiedPassword)).status, 403);
-    assert.equal((await request("POST", "/auth/verify", { email: unverified, code: pending.demoCode })).status, 200);
+    assert.equal((await request("POST", "/auth/verify", { email: unverified, code: app.locals.verificationMessages.filter((message) => message.to === unverified).at(-1).code })).status, 200);
     assert.equal((await login(unverified, unverifiedPassword)).status, 200);
   });
 
@@ -242,7 +247,7 @@ describe("Atlas account persistence (#201, explicit opt-in)", function () {
     } finally {
       connection = await connectDatabase({ uri });
       bind();
-      await Promise.all([User.init(), RecoveryState.init(), RecoveryLimit.init()]);
+      await Promise.all([User.init(), RecoveryState.init(), RecoveryLimit.init(), VerificationLimit.init()]);
     }
   });
 });
