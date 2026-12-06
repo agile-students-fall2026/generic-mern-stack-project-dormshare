@@ -218,6 +218,17 @@ describe("Item request routes (#105)", () => {
       expect(data.conversations).to.have.length(1);
     });
 
+    it("returns 404 without writing anything when the requester has no account", async () => {
+      data.itemRequests.push({ ...data.itemRequests[0], id: 4, requesterId: "nobody", responses: [] });
+      const messages = data.conversations.flatMap((conversation) => conversation.messages).length;
+      const { status, body } = await request("POST", "/4/responses", { listingId: 4, message: "Hi", totalPrice: 5 });
+      expect(status).to.equal(404);
+      expect(body).to.deep.equal({ error: "Student not found." });
+      expect(data.conversations).to.have.length(1);
+      expect(data.conversations.flatMap((conversation) => conversation.messages)).to.have.length(messages);
+      expect(data.itemRequests.at(-1).responses).to.deep.equal([]);
+    });
+
     it("returns 404 for an unknown request", async () => {
       expect((await request("POST", "/999/responses", { listingId: 4, message: "Hi" })).status).to.equal(404);
     });

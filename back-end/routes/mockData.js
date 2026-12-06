@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { chatStore } from "../services/conversations.js";
 import { itemRequestForViewer } from "../services/itemRequests.js";
 
 export const mockDataRouter = Router();
@@ -8,7 +9,7 @@ mockDataRouter.get("/mock-data", async (request, response) => {
   response.set("Cache-Control", "no-store");
   const userId = request.authenticatedUserId;
   const rentals = userId ? data.rentals.filter((item) => [item.ownerId, item.borrowerId].includes(userId)) : [];
-  const conversations = userId ? data.conversations.filter((item) => item.participantIds.includes(userId)) : [];
+  const conversations = userId ? await chatStore(request.app).forUser(userId) : [];
   const referencedListings = new Set([...rentals, ...conversations].map((item) => item.listingId));
   const bookingIds = new Set(rentals.map((item) => item.id));
   const visibleChats = new Map(conversations.map((chat) => [chat.id, chat]));

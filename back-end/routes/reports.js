@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { reportReasons } from "../../shared/options.mjs";
+import { chatStore } from "../services/conversations.js";
 
 export const reportsRouter = Router();
 export const communityRulesRouter = Router();
@@ -56,10 +57,10 @@ reportsRouter.post("/", async (request, response) => {
     ? data.rentals.find((item) => sameId(item.id, rentalId) &&
         (sameId(item.ownerId, currentUserId) || sameId(item.borrowerId, currentUserId)))
     : undefined;
-  const conversation = hasId(conversationId)
-    ? data.conversations.find((item) => sameId(item.id, conversationId) &&
-        item.participantIds.some((id) => sameId(id, currentUserId)))
-    : undefined;
+  // Only the reporter's own conversations count; other IDs look the same as unknown ones.
+  const chatId = /^[1-9]\d*$/.test(String(conversationId)) ? Number(conversationId) : NaN;
+  const found = hasId(conversationId) && Number.isSafeInteger(chatId) ? await chatStore(request.app).find(chatId) : null;
+  const conversation = found?.participantIds.some((id) => sameId(id, currentUserId)) ? found : undefined;
   if ((hasId(rentalId) && !rental) || (hasId(conversationId) && !conversation)) {
     return response.status(400).json({ error: "Invalid report details." });
   }
