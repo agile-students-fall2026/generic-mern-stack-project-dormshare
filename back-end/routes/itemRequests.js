@@ -125,6 +125,12 @@ itemRequestsRouter.post("/:id/responses", async (request, response) => {
     return fail(response, 409, "This request's dates have already passed.");
   }
 
+  // Requests still come from the shared store, so the requester may have no account.
+  // Check it before writing anything, like starting a chat directly (#210).
+  if (!(await request.app.locals.accounts.findById(itemRequest.requesterId))) {
+    return fail(response, 404, "Student not found.");
+  }
+
   // The chat is stored with the other chats (MongoDB once connected, #210).
   const chats = chatStore(request.app);
   const pair = [currentUserId, itemRequest.requesterId];
