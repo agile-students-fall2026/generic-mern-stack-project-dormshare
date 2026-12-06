@@ -19,13 +19,6 @@ async function listingsByIds(app, ids) {
   return listings.filter((listing) => ids.includes(listing.id) && published(listing));
 }
 
-export async function findListing(app, id) {
-  const { Listing } = app.locals.database?.models ?? {};
-  if (Listing) return Listing.findOne({ id }).lean();
-  const { listings } = await app.locals.mockDataStore.load();
-  return listings.find((listing) => listing.id === id) ?? null;
-}
-
 // memory: Map of userId -> Set of listing IDs, used only without the database.
 export function savedItemsStore(app, memory = new Map()) {
   const { SavedItem } = app.locals.database?.models ?? {};

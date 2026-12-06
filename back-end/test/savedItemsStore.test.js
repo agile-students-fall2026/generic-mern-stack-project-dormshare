@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "mocha";
-import { findListing, savedItemsStore } from "../services/savedItems.js";
+import { savedItemsStore } from "../services/savedItems.js";
 
 const listings = [
   { id: 1, ownerId: "owner-1", title: "Lamp", status: "published" },
@@ -68,11 +68,4 @@ describe("Saved items store (#215)", () => {
     await assert.rejects(store.add("student-2", 1), { message: "down" });
   });
 
-  it("finds one listing in either store", async () => {
-    assert.equal((await findListing(fixtureApp(), 2)).title, "Kettle");
-    assert.equal(await findListing(fixtureApp(), 99), null);
-    const Listing = { findOne: (filter) => ({ lean: async () => listings.find((item) => item.id === filter.id) ?? null }) };
-    const app = { locals: { database: { models: { Listing } } } };
-    assert.equal((await findListing(app, 3)).title, "Fan");
-  });
 });

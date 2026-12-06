@@ -2,10 +2,15 @@ import { Router } from "express";
 import { HttpError, requireRecord } from "../errors.js";
 import { bodyId, validateRequest } from "../middleware/validateRequest.js";
 import { requireUser } from "../middleware/currentUser.js";
+import { findListing } from "../services/conversations.js";
+import { savedItemsStore } from "../services/savedItems.js";
 
 export function createRenterDashboardRouter() {
   const router = Router();
+  // Saves live in MongoDB with the SavedItem model (#215); this map is only the
+  // fixture-test fallback.
   const savedIdsByUser = new Map();
+  const savedItems = (request) => savedItemsStore(request.app, savedIdsByUser);
   const validateSavedItem = () => validateRequest([bodyId("listingId")], {
     message: "A positive integer listingId is required.",
   });
@@ -24,43 +29,29 @@ export function createRenterDashboardRouter() {
   });
 
   router.get("/saved-items", requireUser, async (request, response) => {
-    const { listings } = await request.app.locals.mockDataStore.load();
-    const savedIds = savedIdsByUser.get(request.currentUserId);
-    response.json(listings.filter((listing) =>
-      listing.status === "published" && savedIds?.has(listing.id),
-    ));
+    response.json(await savedItems(request).list(request.currentUserId));
   });
 
   router.post("/saved-items", requireUser, validateSavedItem(), async (request, response) => {
     const { listingId } = request.validated.body;
-
     const userId = request.currentUserId;
-    const { listings } = await request.app.locals.mockDataStore.load();
+
     const listing = requireRecord(
-      listings.find((item) => item.id === listingId && item.status === "published"),
+      await findListing(request.app, listingId),
       "Listing not found.",
     );
+    if (listing.status !== "published") throw new HttpError(404, "Listing not found.");
     if (listing.ownerId === userId) {
       throw new HttpError(403, "You cannot save your own listing.");
     }
 
-    let savedIds = savedIdsByUser.get(userId);
-    if (!savedIds) {
-      savedIds = new Set();
-      savedIdsByUser.set(userId, savedIds);
-    }
-    if (savedIds.has(listingId)) return response.json(listing);
-
-    savedIds.add(listingId);
-    response.status(201).json(listing);
+    const created = await savedItems(request).add(userId, listingId);
+    response.status(created ? 201 : 200).json(listing);
   });
 
-  router.delete("/saved-items", requireUser, validateSavedItem(), (request, response) => {
+  router.delete("/saved-items", requireUser, validateSavedItem(), async (request, response) => {
     const { listingId } = request.validated.body;
-
-    const userId = request.currentUserId;
-    const savedIds = savedIdsByUser.get(userId);
-    if (savedIds?.delete(listingId) && savedIds.size === 0) savedIdsByUser.delete(userId);
+    await savedItems(request).remove(request.currentUserId, listingId);
     response.status(204).end();
   });
 
