@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { chatStore } from "../services/conversations.js";
 import { requireUser } from "../middleware/currentUser.js";
+import { notificationReadStore } from "../services/notificationReads.js";
 
 const sameId = (a, b) => String(a) === String(b);
 const formatDate = (value) => {
@@ -123,15 +124,14 @@ function generate(data, userId) {
 
 export function createNotificationsRouter() {
   const router = Router();
+  // Read markers live in MongoDB with the NotificationRead model (#217); this map
+  // is only the fixture-test fallback.
   const readByUser = new Map();
-  const readIds = (id) => {
-    if (!readByUser.has(id)) readByUser.set(id, new Set());
-    return readByUser.get(id);
-  };
+  const reads = (request) => notificationReadStore(request.app, readByUser);
   const list = async (request) => {
     const data = await request.app.locals.mockDataStore.load();
     const conversations = await chatStore(request.app).forUser(request.currentUserId);
-    const read = readIds(request.currentUserId);
+    const read = await reads(request).readIds(request.currentUserId);
     return generate({ ...data, conversations }, request.currentUserId).map((item) => ({
       ...item, isRead: read.has(item.id),
     }));
@@ -145,18 +145,18 @@ export function createNotificationsRouter() {
     if (typeof request.body?.isRead !== "boolean") {
       return response.status(400).json({ error: "isRead must be a boolean." });
     }
+    // Only notifications the user can currently see can be marked.
     const item = (await list(request)).find((entry) => entry.id === request.params.id);
     if (!item) return response.status(404).json({ error: "Notification not found." });
-    const read = readIds(request.currentUserId);
-    if (request.body.isRead) read.add(item.id);
-    else read.delete(item.id);
+    const store = reads(request);
+    if (request.body.isRead) await store.markRead(request.currentUserId, [item.id]);
+    else await store.markUnread(request.currentUserId, item.id);
     response.json({ ...item, isRead: request.body.isRead });
   });
 
   router.post("/notifications/read-all", requireUser, async (request, response) => {
     const items = await list(request);
-    const read = readIds(request.currentUserId);
-    for (const item of items) read.add(item.id);
+    await reads(request).markRead(request.currentUserId, items.map((item) => item.id));
     response.json(items.map((item) => ({ ...item, isRead: true })));
   });
 
