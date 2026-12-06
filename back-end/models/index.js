@@ -1,3 +1,4 @@
+import { conversationSchema, messageSchema } from "./conversation.js";
 import { counterSchema } from "./counter.js";
 import { userSchema } from "./user.js";
 import { listingSchema } from "./listing.js";
@@ -9,6 +10,8 @@ const definitions = {
   Counter: { schema: counterSchema, collection: "counters" },
   User: { schema: userSchema, collection: "users" },
   Listing: { schema: listingSchema, collection: "listings" },
+  Conversation: { schema: conversationSchema, collection: "conversations" },
+  Message: { schema: messageSchema, collection: "messages" },
   RecoveryState: { schema: recoveryStateSchema, collection: "recoveryStates" },
   RecoveryLimit: { schema: recoveryLimitSchema, collection: "recoveryLimits" },
 };

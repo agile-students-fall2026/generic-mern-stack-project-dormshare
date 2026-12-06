@@ -3,7 +3,7 @@
 // helpers as the conversation routes.
 import { Router } from "express";
 import { earliestToday, isDate } from "./bookings.js";
-import { addOffer, addTextMessage, roundCents } from "../services/conversations.js";
+import { chatStore, findListing, roundCents } from "../services/conversations.js";
 import { getOpenItemRequests } from "../services/itemRequests.js";
 
 export const itemRequestsRouter = Router();
@@ -97,8 +97,8 @@ itemRequestsRouter.post("/", (request, response) => {
 // responder's published listings: a message, an offer for the requested dates, or both.
 // The response keeps the IDs of the messages it sent, so the requester's summary
 // ignores older messages in the same chat.
-itemRequestsRouter.post("/:id/responses", (request, response) => {
-  const { data, itemRequest, currentUserId } = request;
+itemRequestsRouter.post("/:id/responses", async (request, response) => {
+  const { itemRequest, currentUserId } = request;
   if (sameId(itemRequest.requesterId, currentUserId)) {
     return fail(response, 403, "You cannot respond to your own request.");
   }
@@ -119,32 +119,24 @@ itemRequestsRouter.post("/:id/responses", (request, response) => {
     return fail(response, 400, "A positive integer listingId is required.");
   }
 
-  const listing = data.listings.find((item) =>
-    item.id === listingId && sameId(item.ownerId, currentUserId) && item.status === "published");
-  if (!listing) return fail(response, 400, "Choose one of your published listings.");
+  const listing = await findListing(request.app, listingId);
+  if (!listing || !sameId(listing.ownerId, currentUserId) || listing.status !== "published") return fail(response, 400, "Choose one of your published listings.");
   if (total !== undefined && itemRequest.neededBy < earliestToday()) {
     return fail(response, 409, "This request's dates have already passed.");
   }
 
-  let conversation = data.conversations.find((item) =>
-    item.listingId === listing.id &&
-    item.participantIds.includes(currentUserId) && item.participantIds.includes(itemRequest.requesterId));
-  if (!conversation) {
-    conversation = {
-      id: Math.max(0, ...data.conversations.map((item) => item.id)) + 1,
-      listingId: listing.id,
-      participantIds: [currentUserId, itemRequest.requesterId],
-      messages: [],
-    };
-    data.conversations.push(conversation);
-  }
+  // The chat is stored with the other chats (MongoDB once connected, #210).
+  const chats = chatStore(request.app);
+  const pair = [currentUserId, itemRequest.requesterId];
+  const conversation = await chats.findBetween(listing.id, pair) ??
+    (await chats.create({ listingId: listing.id, participantIds: pair })).conversation;
 
   const messageIds = [];
-  if (message.trim()) messageIds.push(addTextMessage(data, conversation, currentUserId, message.trim()).id);
+  if (message.trim()) messageIds.push((await chats.addText(conversation, currentUserId, message.trim())).id);
   if (total !== undefined) {
-    messageIds.push(addOffer(data, conversation, currentUserId, {
+    messageIds.push((await chats.addOffer(conversation, currentUserId, {
       totalPrice: total, startDate: itemRequest.neededBy, endDate: itemRequest.neededUntil,
-    }).id);
+    })).id);
   }
 
   const previous = itemRequest.responses.find((item) => item.conversationId === conversation.id);

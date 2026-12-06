@@ -2,6 +2,7 @@ import { randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto
 import { Router } from "express";
 import { body } from "express-validator";
 import { validateRequest } from "../middleware/validateRequest.js";
+import { chatStore } from "../services/conversations.js";
 
 export const accountRouter = Router();
 const fail = (res, status, error) => res.status(status).json({ error });
@@ -32,11 +33,12 @@ accountRouter.get("/auth/demo-users", async (request, response) => {
   const users = await request.app.locals.accounts.demoUsers();
   if (!users.length) return response.json([]);
   const data = await request.app.locals.mockDataStore.load();
-  response.json(users.map((user) => ({
+  const chats = chatStore(request.app);
+  response.json(await Promise.all(users.map(async (user) => ({
     id: user.id, displayName: user.name,
     borrowedRentals: data.rentals.filter((rental) => rental.borrowerId === user.id).length,
-    conversations: data.conversations.filter((chat) => chat.participantIds.includes(user.id)).length,
-  })));
+    conversations: (await chats.forUser(user.id)).length,
+  }))));
 });
 
 accountRouter.post("/auth/demo-login", async (request, response) => {
