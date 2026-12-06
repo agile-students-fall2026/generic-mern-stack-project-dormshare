@@ -119,6 +119,9 @@ describe("Atlas conversation persistence (#210, explicit opt-in)", function () {
   it("keeps the start rules: no paused listings without a booking, no unknown students", async () => {
     assert.equal((await as("student-3", "POST", "/conversations", { listingId: 6, participantId: "student-2" })).status, 403);
     assert.equal((await as("owner-1", "POST", "/conversations", { listingId: 5, participantId: "nobody" })).status, 404);
+    // Only real accounts count: a sample user that exists only in the old mock data is not a student.
+    data.users.push({ id: "mock-only", name: "Mock only" });
+    assert.equal((await as("owner-1", "POST", "/conversations", { listingId: 1, participantId: "mock-only" })).status, 404);
     assert.equal((await as("owner-1", "POST", "/conversations", { listingId: 99, participantId: "student-2" })).status, 404);
     // student-2 has a booking of listing 1 in the shared store, so owner-1 can message them about it.
     assert.equal((await as("owner-1", "POST", "/conversations", { listingId: 1, participantId: "student-2" })).status, 201);
@@ -138,7 +141,19 @@ describe("Atlas conversation persistence (#210, explicit opt-in)", function () {
     assert.equal(body.messages.at(-1).status, "pending");
   });
 
+  it("keeps only one offer pending when two are sent at the same moment", async () => {
+    const offer = (price) => as("owner-1", "POST", `/conversations/${chat.id}/offers`,
+      { totalPrice: price, startDate: "2099-03-01", endDate: "2099-03-03" });
+    const results = await Promise.all([offer(11), offer(12), offer(13)]);
+    assert.deepEqual(results.map((result) => result.status), [201, 201, 201]);
+    assert.equal(await models.Message.countDocuments({ conversationId: chat.id, type: "offer", status: "pending" }), 1);
+  });
+
   it("lets only one of two simultaneous answers to an offer win", async () => {
+    const pending = await models.Message.findOne({ conversationId: chat.id, status: "pending" }).lean();
+    assert.equal((await as("student-2", "POST", `/conversations/${chat.id}/offers`,
+      { totalPrice: 9, startDate: "2099-03-01", endDate: "2099-03-03" })).status, 201);
+    assert.equal((await models.Message.findOne({ id: pending.id })).status, "countered");
     const offer = (await as("owner-1", "GET", `/conversations/${chat.id}`)).body.messages.at(-1);
     const results = await Promise.all([
       as("owner-1", "POST", `/conversations/${chat.id}/offers/${offer.id}/decline`),
@@ -151,6 +166,7 @@ describe("Atlas conversation persistence (#210, explicit opt-in)", function () {
   it("refuses invalid data before writing", async () => {
     const before = await models.Message.countDocuments();
     assert.equal((await as("owner-1", "POST", `/conversations/${chat.id}/messages`, { text: "  " })).status, 400);
+    assert.equal((await as("owner-1", "POST", `/conversations/${chat.id}/messages`, { text: "a".repeat(1001) })).status, 400);
     assert.equal((await as("owner-1", "POST", `/conversations/${chat.id}/offers`, { totalPrice: -1, startDate: "2099-01-10", endDate: "2099-01-12" })).status, 400);
     assert.equal((await as("owner-1", "POST", `/conversations/${chat.id}/offers`, { totalPrice: 5, startDate: "2099-02-30", endDate: "2099-03-01" })).status, 400);
     assert.equal(await models.Message.countDocuments(), before);

@@ -2,13 +2,43 @@
 // database is connected (#210), otherwise in the shared mock data store; see
 // services/conversations.js. Responses keep the same shape either way.
 import { Router } from "express";
-import { earliestToday, isDate } from "./bookings.js";
-import { chatStore, findListing, haveBooking, roundCents } from "../services/conversations.js";
+import { body } from "express-validator";
+import { earliestToday } from "./bookings.js";
+import { bodyId, calendarDate, validateRequest } from "../middleware/validateRequest.js";
+import { chatStore, findListing, haveBooking, MAX_MESSAGE_LENGTH, roundCents } from "../services/conversations.js";
 
 export const conversationsRouter = Router();
 
 const lastSentAt = (conversation) => Date.parse(conversation.messages.at(-1)?.sentAt) || 0;
 const isIdParam = (value) => /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value));
+
+// Request shapes are checked with the shared express-validator middleware (#200)
+// before any database read or write. Routes read only request.validated. Extra
+// fields (a submitted sender, ID or status) are ignored, as before.
+const messageText = (chain, requiredMessage) => chain
+  .isString().withMessage(requiredMessage).bail()
+  .trim()
+  .isLength({ max: MAX_MESSAGE_LENGTH }).withMessage(`Use at most ${MAX_MESSAGE_LENGTH} characters.`);
+
+const validateStart = validateRequest([
+  bodyId("listingId").withMessage("A positive integer listingId is required."),
+  body("participantId").isString().withMessage("participantId is required.").bail()
+    .trim().notEmpty().withMessage("participantId is required.").bail()
+    .isLength({ max: 100 }).withMessage("participantId is too long."),
+  messageText(body("text").optional(), "Message text must be text."),
+], { message: "Invalid conversation details." });
+
+const validateMessage = validateRequest([
+  messageText(body("text"), "Message text is required.")
+    .bail().notEmpty().withMessage("Message text is required."),
+], { message: "Invalid message." });
+
+const validateOffer = validateRequest([
+  body("totalPrice").custom((value) => Number.isFinite(value) && value >= 0)
+    .withMessage("totalPrice must be a number of 0 or more."),
+  calendarDate("startDate"),
+  calendarDate("endDate"),
+], { message: "Invalid offer details." });
 
 conversationsRouter.use((request, _response, next) => {
   request.chats = chatStore(request.app);
@@ -36,26 +66,17 @@ conversationsRouter.get("/", async (request, response) => {
 // can message the owner of a published listing; either person in a booking can message
 // the other about that listing, even if it is no longer published. Owners can't message
 // students they have no booking with. The first message is optional.
-conversationsRouter.post("/", async (request, response) => {
-  const { listingId, participantId, text } = request.body ?? {};
+conversationsRouter.post("/", validateStart, async (request, response) => {
+  const { listingId, participantId, text } = request.validated.body;
   const { currentUserId, chats, app } = request;
-  if (!Number.isSafeInteger(listingId) || listingId < 1) {
-    return response.status(400).json({ error: "A positive integer listingId is required." });
-  }
-  if (typeof participantId !== "string" || !participantId) {
-    return response.status(400).json({ error: "participantId is required." });
-  }
-  if (text !== undefined && typeof text !== "string") {
-    return response.status(400).json({ error: "Message text must be text." });
-  }
   if (participantId === currentUserId) {
     return response.status(400).json({ error: "You cannot message yourself." });
   }
 
   const listing = await findListing(app, listingId);
   if (!listing) return response.status(404).json({ error: "Listing not found." });
-  const { users } = await app.locals.mockDataStore.load();
-  if (!users.some((user) => user.id === participantId)) {
+  // The other student must be a real account (the users collection once connected).
+  if (!(await app.locals.accounts.findById(participantId))) {
     return response.status(404).json({ error: "Student not found." });
   }
 
@@ -73,7 +94,7 @@ conversationsRouter.post("/", async (request, response) => {
     ({ conversation, created } = await chats.create({ listingId: listing.id, participantIds: pair }));
   }
 
-  if (text?.trim()) await chats.addText(conversation, currentUserId, text.trim());
+  if (text) await chats.addText(conversation, currentUserId, text);
   response.status(created ? 201 : 200).json(conversation);
 });
 
@@ -82,25 +103,16 @@ conversationsRouter.get("/:id", (request, response) => {
 });
 
 // The server sets the ID, sender, and time. Other submitted fields are ignored.
-conversationsRouter.post("/:id/messages", async (request, response) => {
-  const text = request.body?.text;
-  if (typeof text !== "string" || !text.trim()) {
-    return response.status(400).json({ error: "Message text is required." });
-  }
-
-  const message = await request.chats.addText(request.conversation, request.currentUserId, text.trim());
+conversationsRouter.post("/:id/messages", validateMessage, async (request, response) => {
+  const { text } = request.validated.body;
+  const message = await request.chats.addText(request.conversation, request.currentUserId, text);
   response.status(201).json(message);
 });
 
-conversationsRouter.post("/:id/offers", async (request, response) => {
-  const { totalPrice, startDate, endDate } = request.body ?? {};
-  if (!Number.isFinite(totalPrice) || totalPrice < 0) {
-    return response.status(400).json({ error: "totalPrice must be a number of 0 or more." });
-  }
-  if (!isDate(startDate) || !isDate(endDate) || endDate <= startDate) {
-    return response.status(400).json({
-      error: "startDate and endDate must be YYYY-MM-DD, with endDate after startDate.",
-    });
+conversationsRouter.post("/:id/offers", validateOffer, async (request, response) => {
+  const { totalPrice, startDate, endDate } = request.validated.body;
+  if (endDate <= startDate) {
+    return response.status(400).json({ error: "startDate and endDate must be YYYY-MM-DD, with endDate after startDate." });
   }
   if (startDate < earliestToday()) {
     return response.status(400).json({ error: "startDate cannot be in the past." });

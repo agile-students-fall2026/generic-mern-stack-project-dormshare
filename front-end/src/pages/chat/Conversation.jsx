@@ -207,6 +207,7 @@ function ConversationView({ initialConversation }) {
             id="chat-message"
             className="ds-field"
             placeholder="Write a message"
+            maxLength={1000}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
           />

@@ -4,6 +4,8 @@ import { createTestApp as createApp, fixtureToken } from "./helpers/app.js";
 import { mockData } from "./fixtures.js";
 import { startTestServer } from "./helpers/server.js";
 
+const invalidStart = (errors) => ({ error: "Invalid conversation details.", errors });
+
 describe("Conversation and message routes (#102)", () => {
   let data;
   let server;
@@ -112,18 +114,22 @@ describe("Conversation and message routes (#102)", () => {
     }
 
     for (const [name, body, status, error] of [
-      ["a missing listing ID", { participantId: "student-2" }, 400, "A positive integer listingId is required."],
-      ["a string listing ID", { listingId: "5", participantId: "student-2" }, 400, "A positive integer listingId is required."],
-      ["a missing participant", { listingId: 5 }, 400, "participantId is required."],
-      ["non-string text", { listingId: 5, participantId: "student-2", text: 5 }, 400, "Message text must be text."],
-      ["messaging yourself", { listingId: 1, participantId: "owner-1" }, 400, "You cannot message yourself."],
-      ["an unknown listing", { listingId: 999, participantId: "student-2" }, 404, "Listing not found."],
-      ["an unknown student", { listingId: 5, participantId: "nobody" }, 404, "Student not found."],
+      // Shape errors come from the shared #200 validation: a summary plus one message per field.
+      ["a missing listing ID", { participantId: "student-2" }, 400, invalidStart({ listingId: "A positive integer listingId is required." })],
+      ["a string listing ID", { listingId: "5", participantId: "student-2" }, 400, invalidStart({ listingId: "A positive integer listingId is required." })],
+      ["a missing participant", { listingId: 5 }, 400, invalidStart({ participantId: "participantId is required." })],
+      ["a blank participant", { listingId: 5, participantId: "  " }, 400, invalidStart({ participantId: "participantId is required." })],
+      ["non-string text", { listingId: 5, participantId: "student-2", text: 5 }, 400, invalidStart({ text: "Message text must be text." })],
+      ["text over 1000 characters", { listingId: 5, participantId: "student-2", text: "a".repeat(1001) }, 400,
+        invalidStart({ text: "Use at most 1000 characters." })],
+      ["messaging yourself", { listingId: 1, participantId: "owner-1" }, 400, { error: "You cannot message yourself." }],
+      ["an unknown listing", { listingId: 999, participantId: "student-2" }, 404, { error: "Listing not found." }],
+      ["an unknown student", { listingId: 5, participantId: "nobody" }, 404, { error: "Student not found." }],
     ]) {
       it(`rejects ${name}`, async () => {
         const { status: actual, body: response } = await request("POST", "", body);
         expect(actual).to.equal(status);
-        expect(response).to.deep.equal({ error });
+        expect(response).to.deep.equal(error);
         expect(data.conversations).to.have.length(3);
       });
     }
@@ -186,10 +192,18 @@ describe("Conversation and message routes (#102)", () => {
       it(`rejects ${name} without saving anything`, async () => {
         const { status, body: error } = await request("POST", "/1/messages", body);
         expect(status).to.equal(400);
-        expect(error).to.deep.equal({ error: "Message text is required." });
+        expect(error).to.deep.equal({ error: "Invalid message.", errors: { text: "Message text is required." } });
         expect(data.conversations[0].messages).to.have.length(1);
       });
     }
+
+    it("accepts 1000 characters and rejects 1001 without saving", async () => {
+      expect((await request("POST", "/1/messages", { text: ` ${"a".repeat(1000)} ` })).status).to.equal(201);
+      const { status, body } = await request("POST", "/1/messages", { text: "a".repeat(1001) });
+      expect(status).to.equal(400);
+      expect(body).to.deep.equal({ error: "Invalid message.", errors: { text: "Use at most 1000 characters." } });
+      expect(data.conversations[0].messages).to.have.length(2);
+    });
 
     it("returns 403 for another student's conversation without saving", async () => {
       const { status } = await request("POST", "/3/messages", { text: "Hi" });

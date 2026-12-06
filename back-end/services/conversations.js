@@ -6,6 +6,8 @@
 import { participantKey } from "../models/conversation.js";
 
 export const roundCents = (amount) => Math.round(amount * 100) / 100;
+// Longest message text, matching item request messages (#105).
+export const MAX_MESSAGE_LENGTH = 1000;
 
 const now = () => new Date().toISOString();
 const samePair = (ids, pair) => ids.length === 2 && pair.every((id) => ids.includes(id));
@@ -26,6 +28,9 @@ function mockChats(store) {
     async forUser(userId) {
       const data = await load();
       return data.conversations.filter((conversation) => conversation.participantIds.includes(userId));
+    },
+    async countFor(userId) {
+      return (await this.forUser(userId)).length;
     },
     async find(id) {
       const data = await load();
@@ -80,7 +85,7 @@ function mockChats(store) {
 // Only the public fields leave the database, never _id, __v or participantKey.
 const publicMessage = ({ _id, __v, conversationId, ...message }) => message;
 
-function databaseChats({ models, allocateId }) {
+function databaseChats({ connection, models, allocateId }) {
   const { Conversation, Message } = models;
 
   // Adds each conversation's messages, ordered by message ID.
@@ -116,6 +121,7 @@ function databaseChats({ models, allocateId }) {
     async forUser(userId) {
       return withMessages(await Conversation.find({ participantIds: userId }).sort({ updatedAt: -1 }).lean());
     },
+    countFor: (userId) => Conversation.countDocuments({ participantIds: userId }),
     find: (id) => one({ id }),
     findBetween: (listingId, pair) => one({ listingId, participantKey: participantKey(pair) }),
     async create({ listingId, participantIds }) {
@@ -133,15 +139,30 @@ function databaseChats({ models, allocateId }) {
       }
     },
     addText: (conversation, senderId, text) => addMessage(conversation, { senderId, type: "text", text }),
+    // Countering the pending offer and adding the new one happen in one transaction,
+    // so a failure can't leave the chat with no pending offer. Updating the
+    // conversation first makes two offers sent at the same moment conflict, and the
+    // retried one then counters the other, so only one offer stays pending.
     async addOffer(conversation, senderId, { totalPrice, startDate, endDate }) {
-      await Message.updateMany(
-        { conversationId: conversation.id, type: "offer", status: "pending" },
-        { $set: { status: "countered" } },
-      );
+      let offer;
+      await connection.transaction(async (session) => {
+        await Conversation.updateOne({ id: conversation.id }, { $set: { updatedAt: new Date() } }, { session });
+        await Message.updateMany(
+          { conversationId: conversation.id, type: "offer", status: "pending" },
+          { $set: { status: "countered" } },
+          { session, runValidators: true },
+        );
+        const [created] = await Message.create([{
+          id: await allocateId("message", { session }), conversationId: conversation.id, senderId,
+          type: "offer", totalPrice, startDate, endDate, status: "pending", sentAt: now(),
+        }], { session });
+        offer = publicMessage(created.toObject());
+      });
       for (const message of conversation.messages) {
         if (message.type === "offer" && message.status === "pending") message.status = "countered";
       }
-      return addMessage(conversation, { senderId, type: "offer", totalPrice, startDate, endDate, status: "pending" });
+      conversation.messages.push(offer);
+      return offer;
     },
     // Conditional update: only one answer to a pending offer can win (double click, two tabs).
     async answerOffer(conversation, offerId, changes) {

@@ -1,6 +1,9 @@
 import { Schema } from "mongoose";
 import { isCalendarDate } from "../middleware/validateRequest.js";
 
+// Longest message text; the routes check the same limit first (services/conversations.js).
+const MAX_TEXT = 1000;
+
 // Conversation and Message (#210), following the #197 contract. Messages live in
 // their own collection so a long chat doesn't grow one document forever; the API
 // still returns each conversation with its `messages` array, ordered by message ID.
@@ -45,7 +48,7 @@ export const messageSchema = new Schema({
   conversationId: { ...positiveId, required: true, immutable: true },
   senderId: { ...userId, immutable: true },
   type: { type: String, required: true, enum: ["text", "offer"], immutable: true },
-  text: { type: String, trim: true, required: function () { return this.type === "text"; } },
+  text: { type: String, trim: true, maxlength: MAX_TEXT, required: function () { return this.type === "text"; } },
   totalPrice: { type: Number, min: 0, validate: Number.isFinite, required: isOffer },
   startDate: { ...calendarDate, required: isOffer },
   endDate: { ...calendarDate, required: isOffer },

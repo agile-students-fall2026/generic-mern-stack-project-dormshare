@@ -37,7 +37,7 @@ accountRouter.get("/auth/demo-users", async (request, response) => {
   response.json(await Promise.all(users.map(async (user) => ({
     id: user.id, displayName: user.name,
     borrowedRentals: data.rentals.filter((rental) => rental.borrowerId === user.id).length,
-    conversations: (await chats.forUser(user.id)).length,
+    conversations: await chats.countFor(user.id),
   }))));
 });
 
