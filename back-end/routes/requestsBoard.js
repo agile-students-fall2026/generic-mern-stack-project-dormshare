@@ -3,7 +3,7 @@
 // requests, every other tab shows only other people's. Each request gets type "quick" or "item".
 // Item requests show only the responses the current user may see (see itemRequestForViewer).
 import { Router } from "express";
-import { getOpenItemRequests, itemRequestForViewer } from "../services/itemRequests.js";
+import { itemRequestForViewer, itemRequestStore } from "../services/itemRequests.js";
 
 export const requestsBoardRouter = Router();
 
@@ -18,7 +18,9 @@ requestsBoardRouter.get("/", async (request, response) => {
   const data = await request.app.locals.mockDataStore.load();
   const requests = [
     ...data.quickBorrowRequests.map((item) => ({ ...item, type: "quick" })),
-    ...getOpenItemRequests(data).map((item) => ({ ...itemRequestForViewer(item, request.currentUserId), type: "item" })),
+    // Item requests come from MongoDB once connected (#212); Quick Borrow moves in #213.
+    ...(await itemRequestStore(request.app).open())
+      .map((item) => ({ ...itemRequestForViewer(item, request.currentUserId), type: "item" })),
   ];
   const isMine = (item) => String(item.requesterId) === String(request.currentUserId);
 

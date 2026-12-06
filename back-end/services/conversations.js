@@ -14,6 +14,9 @@ const samePair = (ids, pair) => ids.length === 2 && pair.every((id) => ids.inclu
 
 // create() returns { conversation, created }: created is false when the same two
 // students started this chat at the same moment and the existing one is reused.
+// addText() and addOffer() take an optional { session } so a caller can include them
+// in its own transaction (item request responses, #212). With a session, the caller
+// reloads the conversation afterwards instead of relying on the in-memory copy.
 
 // ---- Mock data store ----
 
@@ -104,15 +107,17 @@ function databaseChats({ connection, models, allocateId }) {
     return conversation ? (await withMessages([conversation]))[0] : null;
   };
   // Keeps the inbox index ({ participantIds, updatedAt }) in step with new messages.
-  const touch = (conversation) => Conversation.updateOne({ id: conversation.id }, { $set: { updatedAt: new Date() } });
+  const touch = (conversation, session) =>
+    Conversation.updateOne({ id: conversation.id }, { $set: { updatedAt: new Date() } }, { session });
 
-  async function addMessage(conversation, fields) {
-    const message = await Message.create({
-      id: await allocateId("message"), conversationId: conversation.id, sentAt: now(), ...fields,
-    });
-    await touch(conversation);
+  async function addMessage(conversation, fields, session) {
+    const [message] = await Message.create([{
+      id: await allocateId("message", { session }), conversationId: conversation.id, sentAt: now(), ...fields,
+    }], { session });
+    await touch(conversation, session);
     const created = publicMessage(message.toObject());
-    conversation.messages.push(created);
+    // A transaction can retry, so only update the local copy outside one.
+    if (!session) conversation.messages.push(created);
     return created;
   }
 
@@ -138,14 +143,14 @@ function databaseChats({ connection, models, allocateId }) {
         return { conversation: existing, created: false };
       }
     },
-    addText: (conversation, senderId, text) => addMessage(conversation, { senderId, type: "text", text }),
+    addText: (conversation, senderId, text, { session } = {}) =>
+      addMessage(conversation, { senderId, type: "text", text }, session),
     // Countering the pending offer and adding the new one happen in one transaction,
     // so a failure can't leave the chat with no pending offer. Updating the
     // conversation first makes two offers sent at the same moment conflict, and the
     // retried one then counters the other, so only one offer stays pending.
-    async addOffer(conversation, senderId, { totalPrice, startDate, endDate }) {
-      let offer;
-      await connection.transaction(async (session) => {
+    async addOffer(conversation, senderId, { totalPrice, startDate, endDate }, { session: callerSession } = {}) {
+      const send = async (session) => {
         await Conversation.updateOne({ id: conversation.id }, { $set: { updatedAt: new Date() } }, { session });
         await Message.updateMany(
           { conversationId: conversation.id, type: "offer", status: "pending" },
@@ -156,8 +161,11 @@ function databaseChats({ connection, models, allocateId }) {
           id: await allocateId("message", { session }), conversationId: conversation.id, senderId,
           type: "offer", totalPrice, startDate, endDate, status: "pending", sentAt: now(),
         }], { session });
-        offer = publicMessage(created.toObject());
-      });
+        return publicMessage(created.toObject());
+      };
+      if (callerSession) return send(callerSession);
+      let offer;
+      await connection.transaction(async (session) => { offer = await send(session); });
       for (const message of conversation.messages) {
         if (message.type === "offer" && message.status === "pending") message.status = "countered";
       }
