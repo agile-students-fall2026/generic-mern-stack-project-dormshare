@@ -2,65 +2,68 @@ import { Router } from "express";
 import { HttpError, requireRecord } from "../errors.js";
 import { bodyId, validateRequest } from "../middleware/validateRequest.js";
 import { requireUser } from "../middleware/currentUser.js";
+import { findListing } from "../services/conversations.js";
+import { savedItemsStore } from "../services/savedItems.js";
 
 export function createRenterDashboardRouter() {
   const router = Router();
+  // Saves live in MongoDB with the SavedItem model (#215); this map is only the
+  // fixture-test fallback.
   const savedIdsByUser = new Map();
+  const savedItems = (request) => savedItemsStore(request.app, savedIdsByUser);
   const validateSavedItem = () => validateRequest([bodyId("listingId")], {
     message: "A positive integer listingId is required.",
   });
 
+  // The renter's bookings. With the Booking model (#207) they are read from
+  // MongoDB; the mock store is only the fixture-test fallback (#215).
   router.get("/rentals/mine", requireUser, async (request, response) => {
-    const { listings, rentals } = await request.app.locals.mockDataStore.load();
+    const { Booking, Listing } = request.app.locals.database?.models ?? {};
+    const userId = request.currentUserId;
+    let rentals;
+    let listings;
+    if (Booking) {
+      rentals = (await Booking.find({ borrowerId: userId }).sort({ id: 1 })).map((booking) => booking.toJSON());
+      const ids = [...new Set(rentals.map((rental) => rental.listingId))];
+      listings = !ids.length ? [] : Listing
+        ? await Listing.find({ id: { $in: ids } }).select("id title").lean()
+        : (await request.app.locals.mockDataStore.load()).listings;
+    } else {
+      ({ listings, rentals } = await request.app.locals.mockDataStore.load());
+      rentals = rentals.filter((rental) => rental.borrowerId === userId);
+    }
     const listingTitles = new Map(listings.map(({ id, title }) => [id, title]));
-    const borrowedRentals = rentals
-      .filter((rental) => rental.borrowerId === request.currentUserId)
-      .map((rental) => ({
-        ...rental,
-        listingTitle: listingTitles.get(rental.listingId) ?? "Listing unavailable",
-      }));
 
-    response.json(borrowedRentals);
+    response.json(rentals.map((rental) => ({
+      ...rental,
+      listingTitle: listingTitles.get(rental.listingId) ?? "Listing unavailable",
+    })));
   });
 
   router.get("/saved-items", requireUser, async (request, response) => {
-    const { listings } = await request.app.locals.mockDataStore.load();
-    const savedIds = savedIdsByUser.get(request.currentUserId);
-    response.json(listings.filter((listing) =>
-      listing.status === "published" && savedIds?.has(listing.id),
-    ));
+    response.json(await savedItems(request).list(request.currentUserId));
   });
 
   router.post("/saved-items", requireUser, validateSavedItem(), async (request, response) => {
     const { listingId } = request.validated.body;
-
     const userId = request.currentUserId;
-    const { listings } = await request.app.locals.mockDataStore.load();
+
     const listing = requireRecord(
-      listings.find((item) => item.id === listingId && item.status === "published"),
+      await findListing(request.app, listingId),
       "Listing not found.",
     );
+    if (listing.status !== "published") throw new HttpError(404, "Listing not found.");
     if (listing.ownerId === userId) {
       throw new HttpError(403, "You cannot save your own listing.");
     }
 
-    let savedIds = savedIdsByUser.get(userId);
-    if (!savedIds) {
-      savedIds = new Set();
-      savedIdsByUser.set(userId, savedIds);
-    }
-    if (savedIds.has(listingId)) return response.json(listing);
-
-    savedIds.add(listingId);
-    response.status(201).json(listing);
+    const created = await savedItems(request).add(userId, listingId);
+    response.status(created ? 201 : 200).json(listing);
   });
 
-  router.delete("/saved-items", requireUser, validateSavedItem(), (request, response) => {
+  router.delete("/saved-items", requireUser, validateSavedItem(), async (request, response) => {
     const { listingId } = request.validated.body;
-
-    const userId = request.currentUserId;
-    const savedIds = savedIdsByUser.get(userId);
-    if (savedIds?.delete(listingId) && savedIds.size === 0) savedIdsByUser.delete(userId);
+    await savedItems(request).remove(request.currentUserId, listingId);
     response.status(204).end();
   });
 
