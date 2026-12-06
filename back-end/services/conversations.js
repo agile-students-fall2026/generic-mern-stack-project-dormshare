@@ -75,6 +75,10 @@ function mockChats(store) {
       return offer;
     },
     // Changes a pending offer. Returns null if it was already answered.
+    async findOffer(conversation, offerId) {
+      const current = await this.find(conversation.id);
+      return current?.messages.find((message) => message.id === offerId && message.type === "offer") ?? null;
+    },
     async answerOffer(conversation, offerId, changes) {
       const offer = conversation.messages.find((message) => message.id === offerId && message.type === "offer");
       if (offer?.status !== "pending") return null;
@@ -173,14 +177,21 @@ function databaseChats({ connection, models, allocateId }) {
       return offer;
     },
     // Conditional update: only one answer to a pending offer can win (double click, two tabs).
-    async answerOffer(conversation, offerId, changes) {
+    // Reads the offer as stored now, inside the caller's transaction if given.
+    async findOffer(conversation, offerId, { session } = {}) {
+      const offer = await Message.findOne({ id: offerId, conversationId: conversation.id, type: "offer" }, null, { session }).lean();
+      return offer ? publicMessage(offer) : null;
+    },
+    // Conditional on the offer still being pending. Takes an optional { session } so
+    // accepting can save the answer and the booking together (#211).
+    async answerOffer(conversation, offerId, changes, { session } = {}) {
       const offer = await Message.findOneAndUpdate(
         { id: offerId, conversationId: conversation.id, type: "offer", status: "pending" },
         { $set: changes },
-        { returnDocument: "after", runValidators: true },
+        { returnDocument: "after", runValidators: true, session },
       ).lean();
       if (!offer) return null;
-      await touch(conversation);
+      await touch(conversation, session);
       return publicMessage(offer);
     },
   };

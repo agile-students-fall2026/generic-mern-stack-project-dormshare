@@ -27,7 +27,7 @@ const isRate = (value) => Number.isFinite(value) && value >= 0;
 // another one is returned).
 export const BLOCKING_STATUSES = ["confirmed", "active", "extension_requested"];
 const overlaps = (rental, startDate, endDate) => rental.startDate < endDate && startDate < rental.endDate;
-const DATES_TAKEN = "Those dates overlap another confirmed booking for this listing.";
+export const DATES_TAKEN = "Those dates overlap another confirmed booking for this listing.";
 const EXTRA_DAYS_TAKEN = "The item is booked by someone else for those extra days.";
 
 // Daily rate for a booking: the agreed rate stored on it, falling back to the
@@ -61,14 +61,20 @@ const valueAt = (object, path) => path.split(".").reduce((value, key) => value?.
 const extensionCycle = (rental) => rental.extensionSequence ?? null;
 
 // Fixture stores are rebuilt per request over the same data, so their per-listing
-// queues are kept per data object. holdingDates() chains work for a listing onto
+// queues are kept per rentals array. (With persisted accounts, load() returns a new
+// wrapper object on each call, but the rentals array inside it is shared.) holdingDates() chains work for a listing onto
 // the previous work for it, so even when two requests' callbacks interleave at
 // their awaits, the overlap check and write of one finish before the next starts.
 const fixtureQueues = new WeakMap();
+// The highest booking ID handed out per rentals array, so an ID reserved by
+// newId() is never handed out again even if its booking was never saved.
+const fixtureReservedIds = new WeakMap();
 
 export function mockBookings(data) {
   return {
     persistent: false,
+    // No transactions in memory; callers pass this to other stores as their session.
+    session: undefined,
     findListing: async (id) => data.listings.find((listing) => listing.id === id) ?? null,
     find: async (id) => data.rentals.find((rental) => sameId(rental.id, id)) ?? null,
     list: async (filter) => data.rentals.filter((rental) =>
@@ -76,8 +82,15 @@ export function mockBookings(data) {
     hasOverlap: async ({ listingId, startDate, endDate, excludeId }) => data.rentals.some((rental) =>
       rental.listingId === listingId && !sameId(rental.id, excludeId) &&
       BLOCKING_STATUSES.includes(rental.status) && overlaps(rental, startDate, endDate)),
+    // Reserves a booking ID before the booking is saved (accepting a chat offer
+    // records the ID on the offer first, #211).
+    async newId() {
+      const id = Math.max(0, fixtureReservedIds.get(data.rentals) ?? 0, ...data.rentals.map((item) => item.id)) + 1;
+      fixtureReservedIds.set(data.rentals, id);
+      return id;
+    },
     async create(fields) {
-      const rental = { id: Math.max(0, ...data.rentals.map((item) => item.id)) + 1, ...fields };
+      const rental = { ...fields, id: fields.id ?? await this.newId() };
       data.rentals.push(rental);
       return rental;
     },
@@ -88,8 +101,8 @@ export function mockBookings(data) {
       return Object.assign(current, changes);
     },
     holdingDates(listingId, work) {
-      if (!fixtureQueues.has(data)) fixtureQueues.set(data, new Map());
-      const queues = fixtureQueues.get(data);
+      if (!fixtureQueues.has(data.rentals)) fixtureQueues.set(data.rentals, new Map());
+      const queues = fixtureQueues.get(data.rentals);
       const previous = queues.get(listingId) ?? Promise.resolve();
       const run = previous.then(() => work(this));
       // Keep the queue going even if this work fails.
@@ -107,6 +120,9 @@ export function databaseBookings(database, store, session = null) {
   const inSession = { session };
   return {
     persistent: true,
+    // The transaction this store runs in (inside holdingDates()), or null. Other
+    // stores pass it on so their writes commit or roll back with the booking (#211).
+    session,
     // Listings move to MongoDB in #205; until that model is registered, read them
     // from the shared store like the other unmigrated features.
     async findListing(id) {
@@ -124,8 +140,10 @@ export function databaseBookings(database, store, session = null) {
       if (excludeId !== undefined) filter.id = { $ne: excludeId };
       return Boolean(await Booking.exists(filter).session(session));
     },
+    newId: () => allocateId("booking", { session }),
     async create(fields) {
-      return Booking.create({ id: await allocateId("booking"), ...fields });
+      const [booking] = await Booking.create([{ ...fields, id: fields.id ?? await allocateId("booking", { session }) }], inSession);
+      return booking;
     },
     transition: (rental, from, changes, expected = {}) => Booking.findOneAndUpdate(
       { ...expected, id: rental.id, ownerId: rental.ownerId, status: from },
@@ -159,15 +177,17 @@ export function databaseBookings(database, store, session = null) {
   };
 }
 
+// The booking store for this app: MongoDB when the Booking models are registered,
+// otherwise the shared mock data. Chat offer acceptance uses it too (#211).
+export async function bookingStore(app) {
+  const { database, mockDataStore } = app.locals;
+  if (database?.models?.Booking && database.models.BookingLock) return databaseBookings(database, mockDataStore);
+  return mockBookings(await mockDataStore.load());
+}
+
 // Pick the store for this request.
 bookingsRouter.use(async (request, _response, next) => {
-  const { database, mockDataStore } = request.app.locals;
-  if (database?.models?.Booking && database.models.BookingLock) {
-    request.bookings = databaseBookings(database, mockDataStore);
-  } else {
-    request.data = await mockDataStore.load();
-    request.bookings = mockBookings(request.data);
-  }
+  request.bookings = await bookingStore(request.app);
   next();
 });
 
