@@ -128,11 +128,29 @@ export function createNotificationsRouter() {
   // is only the fixture-test fallback.
   const readByUser = new Map();
   const reads = (request) => notificationReadStore(request.app, readByUser);
-  const list = async (request) => {
+  // The data the events are built from. Bookings and listing titles come from
+  // MongoDB once their models are registered (#207, #205); reviews stay on the
+  // shared store until #216, and chats come from the chat store (#210).
+  const eventData = async (request, conversations) => {
+    const { Booking, Listing } = request.app.locals.database?.models ?? {};
+    const userId = request.currentUserId;
     const data = await request.app.locals.mockDataStore.load();
+    let { rentals, listings } = data;
+    if (Booking) {
+      rentals = (await Booking.find({ $or: [{ ownerId: userId }, { borrowerId: userId }] }).sort({ id: 1 }))
+        .map((booking) => booking.toJSON());
+    }
+    if (Listing) {
+      const ids = [...new Set([...rentals, ...conversations].map((item) => item.listingId))];
+      listings = ids.length ? await Listing.find({ id: { $in: ids } }).select("id title").lean() : [];
+    }
+    return { ...data, rentals, listings, conversations };
+  };
+  const list = async (request) => {
     const conversations = await chatStore(request.app).forUser(request.currentUserId);
+    const data = await eventData(request, conversations);
     const read = await reads(request).readIds(request.currentUserId);
-    return generate({ ...data, conversations }, request.currentUserId).map((item) => ({
+    return generate(data, request.currentUserId).map((item) => ({
       ...item, isRead: read.has(item.id),
     }));
   };
