@@ -5,6 +5,7 @@ import { counterSchema } from "./counter.js";
 import { itemRequestSchema } from "./itemRequest.js";
 import { userSchema } from "./user.js";
 import { listingSchema } from "./listing.js";
+import { reportSchema } from "./report.js";
 import { recoveryStateSchema, recoveryLimitSchema } from "./recovery.js";
 import { verificationLimitSchema } from "./verificationLimit.js";
 
@@ -14,6 +15,7 @@ const definitions = {
   Counter: { schema: counterSchema, collection: "counters" },
   User: { schema: userSchema, collection: "users" },
   Listing: { schema: listingSchema, collection: "listings" },
+  Report: { schema: reportSchema, collection: "reports" },
   Booking: { schema: bookingSchema, collection: "bookings" },
   BookingLock: { schema: bookingLockSchema, collection: "bookingLocks" },
   Conversation: { schema: conversationSchema, collection: "conversations" },
