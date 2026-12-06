@@ -194,8 +194,20 @@ rules through its existing service and option paths.
 
 ## Renter dashboard and saved items
 
-These routes use the server's current user and the shared mock listings and
-rentals. Saved items are stored in memory per user and reset on server restart.
+These routes use the server's current user. With the shared database (#215),
+saved items are stored in the `savedItems` collection through the `SavedItem`
+model (`models/savedItem.js`), one row per user and listing with a unique
+`{ userId, listingId }` key and no public ID. Saving twice, even at the same
+moment, keeps one row and answers 200. A save of a listing that is later paused
+is hidden when listing saves and is not deleted. `GET /api/rentals/mine` reads the
+borrower's bookings from the `Booking` model, with `listingTitle` from the
+`Listing` model. Fixture tests without these models keep using the shared mock
+listings and rentals, with saves kept in memory per user.
+
+Bookings made by accepting a chat offer still go to the shared mock store until
+#211, so they do not appear in `/api/rentals/mine` yet. Run `npm run test:atlas`
+with `TEST_MONGODB_URI` set to check persistence in a dedicated test database
+(`test-atlas/savedItems.test.js`).
 
 | Method | Path | Response |
 | --- | --- | --- |
