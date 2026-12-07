@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, mock, test } from 'node:test'
 import * as mockDataService from '../src/services/mockDataService.js'
-import { createBooking, getListing, getUser, updateBookingStatus } from '../src/services/bookings.js'
+import { getBooking, getListing, getUser } from '../src/services/bookings.js'
 import { getConversations, getPendingOffer } from '../src/services/chat.js'
 import { mockResponse } from './fixtures.js'
 
@@ -24,23 +24,16 @@ test('new listings are visible to the booking service', () => {
   assert.equal(getListing(listing.id)?.title, listing.title)
 })
 
-test('booking users and status changes use the fetched shared store', () => {
+test('booking users come from the fetched shared store', () => {
   assert.equal(getUser('student-2').name, 'Online borrower')
-  updateBookingStatus('103', 'confirmed')
-  assert.equal(mockDataService.getRental(103).status, 'confirmed')
 })
 
-test('new bookings are visible to the owner dashboard service', () => {
-  const booking = createBooking({
-    listingId: 1,
-    borrowerId: 'student-2',
-    startDate: '2026-11-10',
-    endDate: '2026-11-12',
-    totalPrice: 30,
-    message: 'For a class project.',
-  })
-
-  assert.ok(mockDataService.getRentals().some((rental) => rental.id === booking.id))
+// Bookings the API returns are cached for pages that read synchronously (#93).
+test('bookings cached from the API are visible to the booking and dashboard services', () => {
+  const booking = { ...getBooking(103), id: 900, status: 'confirmed' }
+  mockDataService.cacheRentals([booking])
+  assert.equal(getBooking(900).status, 'confirmed')
+  assert.ok(mockDataService.getRentals().some((rental) => rental.id === 900))
 })
 
 test('shared rentals include examples for every stored status', () => {
