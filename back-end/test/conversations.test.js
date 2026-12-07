@@ -373,6 +373,27 @@ describe("Conversation and message routes (#102)", () => {
       expect(body.booking.id).to.be.greaterThan(first.id);
     });
 
+    it("returns 409 and keeps the offer pending when its dates overlap a confirmed booking", async () => {
+      data.rentals.push({ ...data.rentals[0], id: 150, status: "confirmed", startDate: "2099-01-11", endDate: "2099-01-15" });
+      const { status, body } = await request("POST", "/2/offers/20/accept");
+      expect(status).to.equal(409);
+      expect(body).to.deep.equal({ error: "Those dates overlap another confirmed booking for this listing." });
+      expect(offer.status).to.equal("pending");
+      expect(data.rentals).to.have.length(2);
+    });
+
+    it("confirms only one of two overlapping offers accepted at the same moment", async () => {
+      data.conversations.push({
+        id: 4, listingId: 1, participantIds: ["student-3", "owner-1"],
+        messages: [{ ...offer, id: 21, senderId: "student-3", startDate: "2099-01-11", endDate: "2099-01-13" }],
+      });
+      const results = await Promise.all([request("POST", "/2/offers/20/accept"), request("POST", "/4/offers/21/accept")]);
+      expect(results.map((result) => result.status).sort()).to.deep.equal([201, 409]);
+      expect(data.rentals.filter((rental) => rental.status === "confirmed")).to.have.length(1);
+      const pending = [offer, data.conversations[3].messages[0]].filter((message) => message.status === "pending");
+      expect(pending).to.have.length(1);
+    });
+
     it("returns 409 when the offer's dates have passed", async () => {
       Object.assign(offer, { startDate: "2000-01-01", endDate: "2000-01-03" });
       const { status, body } = await request("POST", "/2/offers/20/accept");
