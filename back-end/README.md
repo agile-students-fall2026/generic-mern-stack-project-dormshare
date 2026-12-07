@@ -708,7 +708,7 @@ The body is validated before anything is written. With the database, the unique
 `{ bookingId, reviewerId }` index enforces one review per participant per booking,
 so two submissions at the same moment (two tabs, a double click) save one review and
 the other gets 409. The Review model also checks the ratings, comment length, date,
-and that nobody reviews themselves. Notifications and `/api/mock-data` read reviews
+and that nobody reviews themselves. Notifications read reviews
 from the same store, so a saved review marks the rental as reviewed.
 
 These private routes require JWT authentication and have no default identity.
