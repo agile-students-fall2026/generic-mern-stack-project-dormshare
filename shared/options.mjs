@@ -17,6 +17,9 @@ export const rentalStatuses = [
   'cancelled',
 ]
 
+// Item condition recorded at pickup and return (#113, #209).
+export const itemConditions = ['As described', 'Minor wear', 'Damaged']
+
 export const offerStatuses = ['pending', 'accepted', 'declined', 'countered']
 
 export const itemRequestStatuses = ['open', 'closed']

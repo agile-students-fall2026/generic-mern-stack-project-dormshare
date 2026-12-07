@@ -344,7 +344,7 @@ model (`models/booking.js`) and get their IDs from the `booking` counter. Fixtur
 tests without a database still use the shared `rentals` array.
 
 Until the other features migrate, routes that read the shared `rentals` array
-(dashboards, handoff, reviews, notifications) don't see bookings stored in
+(reviews and anything else not yet migrated) don't see bookings stored in
 MongoDB. Extensions, extension decisions and cancellations (#208) are stored the
 same way, as conditional updates on the booking's current status.
 
@@ -600,7 +600,9 @@ loads `GET /api/requests-board`. The item request pages use `/api/item-requests`
 
 ## Handoff routes (#113)
 
-`routes/handoff.js` handles pickup and return under `/api/handoff`:
+`routes/handoff.js` handles pickup and return under `/api/handoff`. With the shared
+database (#209) it reads and saves bookings through the same Booking stores as
+`routes/bookings.js`, so pickup and return work for bookings stored in MongoDB.
 
 | Method | Path | Response |
 | --- | --- | --- |
@@ -624,15 +626,23 @@ and return adds `returnCheck`, each shaped like this:
 POST accepts `{ "condition": "As described", "accessoriesComplete": true, "notes": "..." }`.
 `condition` is required and must be `As described`, `Minor wear`, or `Damaged`.
 `accessoriesComplete` must be true or false and defaults to false. `notes` must be
-text, is trimmed, and defaults to an empty string. The server sets `confirmedBy`
-and `confirmedAt`. Invalid bodies return 400.
+text, is trimmed, defaults to an empty string and may be at most 1000 characters.
+The server sets `confirmedBy` and `confirmedAt`. Invalid bodies return 400 before
+anything is written. The Booking model also checks the condition, note length,
+timestamp, and that pickup is confirmed by the borrower and the return by the owner.
 
 Only the borrower can confirm pickup, and only for a `confirmed` rental. Only the
 owner can confirm the return, and only for an `active` rental. The wrong person
 gets 403 and any other status gets 409, so confirming twice returns 409. Unknown
 rental IDs return 404, and people outside the rental get 403 on every route,
 including GET. Checks run in this order: rental (404, 403), body (400), role (403),
-status (409). Changes stay in the shared store until restart.
+status (409).
+
+Each check is saved in the same conditional update as its status change
+(`confirmed` -> `active` with `pickupCheck`, `active` -> `completed` with
+`returnCheck`), and only if no check of that kind exists yet. So two confirmations
+at the same moment, or a pickup racing a cancellation, can't both be saved: one
+gets 409. Fixture tests without a database keep using the shared store.
 The frontend pickup and return screen uses these routes (#111).
 
 
