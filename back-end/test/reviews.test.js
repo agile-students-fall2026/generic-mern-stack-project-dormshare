@@ -66,6 +66,12 @@ describe("Reviews and reputation API (#96)", () => {
       expect(result.body.averageRating).to.equal(5);
     });
 
+    it("includes each reviewer's public name (#219)", async () => {
+      const result = await api("GET", "/users/owner-1/reputation");
+      const reviewer = data.users.find((user) => user.id === result.body.reviews[0].reviewerId);
+      expect(result.body.reviews[0].reviewerName).to.equal(reviewer.name);
+    });
+
     it("returns null average when no reviews exist", async () => {
       const result = await api("GET", "/users/student-3/reputation");
 
@@ -107,7 +113,7 @@ describe("Reviews and reputation API (#96)", () => {
       data.users.push({
         id: "account-test123",
         name: "Private Student",
-        displayName: "Private Student",
+        displayName: "Chosen Student",
         email: "private@nyu.edu",
         campusArea: "Private residence",
         emailVerified: true,
@@ -118,7 +124,7 @@ describe("Reviews and reputation API (#96)", () => {
       expect(result.status).to.equal(200);
       expect(result.body.user).to.deep.equal({
         id: "account-test123",
-        name: "DormShare student",
+        name: "Chosen Student",
       });
       expect(JSON.stringify(result.body)).not.to.include("private@nyu.edu");
       expect(JSON.stringify(result.body)).not.to.include("Private residence");

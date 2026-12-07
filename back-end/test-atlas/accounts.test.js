@@ -205,7 +205,8 @@ describe("Atlas account persistence (#201, explicit opt-in)", function () {
     assert.equal(response.status, 200);
     for (const user of response.body.users.filter((user) => user.id.startsWith("account-"))) {
       assert.deepEqual(Object.keys(user).sort(), ["id", "name"]);
-      assert.ok(user.name === "DormShare student");
+      const stored = await User.findOne({ id: user.id }).select("displayName").lean();
+      assert.equal(user.name, stored.displayName);
     }
     const listing = await request("POST", "/listings", { title: "Synthetic lamp", category: "Study supplies",
       description: "Synthetic listing.", price: 5, rentalTerms: "Return clean." }, signedIn.body.token);

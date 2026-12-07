@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, it } from "mocha";
 import { expect } from "chai";
 import { createTestApp as createApp, fixtureToken } from "./helpers/app.js";
 import { maxDescriptionLength } from "../routes/reports.js";
-import { createMockDataStore } from "../services/mockData.js";
+import { createMemoryStore } from "../services/mockData.js";
 import { mockData } from "./fixtures.js";
 import { startTestServer } from "./helpers/server.js";
 
@@ -14,7 +14,7 @@ describe("Reporting routes (#118)", () => {
   let data;
 
   beforeEach(async () => {
-    const store = createMockDataStore({ apiKey: "test-key", fetchImpl: async () => Response.json(mockData()) });
+    const store = createMemoryStore(mockData());
     data = await store.load();
     const app = createApp({ store });
     ownerToken = await fixtureToken(app, "owner-1");

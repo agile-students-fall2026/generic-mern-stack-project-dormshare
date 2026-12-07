@@ -8,6 +8,7 @@ import { requireUser } from "../middleware/currentUser.js";
 import { REVIEW_COMMENT_LIMIT } from "../models/review.js";
 import { reviewStore } from "../services/reviews.js";
 import { bookingStore } from "./bookings.js";
+import { publicDisplayName } from "../services/publicUser.js";
 
 export const reviewsRouter = Router();
 
@@ -25,14 +26,13 @@ const validBookingId = (id) =>
 const findRental = async (app, id) =>
   (validBookingId(id) ? (await bookingStore(app)).find(id) : null);
 
-// Public profiles must not expose private registered-account details: only the ID,
-// a display name (registered students show as "DormShare student") and the number
-// of completed rentals.
+// Public profiles expose only the ID, chosen display name and completed-rental
+// count, never private account details.
 async function publicUser(user, reviews) {
   const completedRentals = await reviews.completedRentals(user);
   return {
     id: user.id,
-    name: user.kind === "registered" || user.id.startsWith("account-") ? "DormShare student" : user.name,
+    name: publicDisplayName(user),
     ...(completedRentals == null ? {} : { completedRentals }),
   };
 }
@@ -52,9 +52,18 @@ reviewsRouter.get("/users/:id/reputation", async (request, response) => {
   const received = await reviews.receivedBy(user.id);
   const total = received.reduce((sum, review) => sum + review.overallRating, 0);
 
+  // Each review carries its author's public name, so the page can show it without
+  // the bootstrap's user list, which signed-out visitors no longer get (#219).
+  const reviewerIds = [...new Set(received.map((review) => String(review.reviewerId)))];
+  const authors = accounts.persistent
+    ? await accounts.directory(reviewerIds)
+    : (await mockDataStore.load()).users.filter((item) => reviewerIds.includes(String(item.id)));
+  const names = new Map(authors.map((author) => [String(author.id),
+    publicDisplayName(author)]));
+
   response.json({
     user: await publicUser(user, reviews),
-    reviews: received,
+    reviews: received.map((review) => ({ ...review, reviewerName: names.get(String(review.reviewerId)) ?? null })),
     averageRating: received.length ? total / received.length : null,
   });
 });

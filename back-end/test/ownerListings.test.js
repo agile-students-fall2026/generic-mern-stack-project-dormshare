@@ -4,7 +4,7 @@ import express from "express";
 import { createTestApp as createApp, fixtureToken } from "./helpers/app.js";
 import { currentUser } from "../middleware/currentUser.js";
 import { ownerListingsRouter } from "../routes/ownerListings.js";
-import { createMockDataStore } from "../services/mockData.js";
+import { createMemoryStore } from "../services/mockData.js";
 import { mockData } from "./fixtures.js";
 import { startTestServer } from "./helpers/server.js";
 
@@ -44,7 +44,7 @@ describe("Owner listing routes (#106)", () => {
       { ...payload.listings[0], id: 3, status: "paused" },
       { ...payload.listings[0], id: 4, status: "draft" },
     );
-    const store = createMockDataStore({ apiKey: "test-key", fetchImpl: async () => Response.json(payload) });
+    const store = createMemoryStore(payload);
     data = await store.load();
     app = createApp({ store });
     ownerToken = await fixtureToken(app, "owner-1");

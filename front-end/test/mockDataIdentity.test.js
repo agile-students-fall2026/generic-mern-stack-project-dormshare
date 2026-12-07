@@ -11,7 +11,7 @@ const deferred = () => {
   return { promise, resolve, reject }
 }
 const assertEmpty = (service) => {
-  for (const read of ['getListings', 'getRentals', 'getConversations', 'getReviews', 'getItemRequests', 'getSharedQuickBorrowRequests']) {
+  for (const read of ['getListings', 'getRentals', 'getConversations', 'getReviews', 'getItemRequests']) {
     assert.deepEqual(service[read](), [], read)
   }
   assert.equal(service.getUser('owner-1'), undefined)

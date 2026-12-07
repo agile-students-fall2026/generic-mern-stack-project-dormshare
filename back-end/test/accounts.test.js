@@ -194,23 +194,26 @@ describe("Account and sign-in API (#92)", () => {
     const { body: login } = await api("POST", "/auth/login", details);
 
     expect((await api("PUT", "/users/me", {
-      displayName: "Private Updated Name",
+      displayName: "Chosen Updated Name",
       campusArea: "Washington Square",
     }, login.token)).status).to.equal(200);
 
-    const { body: publicData } = await api("GET", "/mock-data");
+    // Signed out, a student with no published listing isn't listed at all (#219).
+    const { body: anonymous } = await api("GET", "/mock-data");
+    expect(anonymous.users.some((user) => user.id === created.user.id)).to.equal(false);
+
+    const { body: publicData } = await api("GET", "/mock-data", undefined, login.token);
     const account = publicData.users.find((user) => user.id === created.user.id);
 
     expect(account).to.deep.equal({
       id: created.user.id,
-      name: "DormShare student",
+      name: "Chosen Updated Name",
     });
 
     const serialized = JSON.stringify(publicData);
     for (const value of [
       details.fullName,
       details.email,
-      "Private Updated Name",
       "Washington Square",
     ]) {
       expect(serialized).not.to.include(value);

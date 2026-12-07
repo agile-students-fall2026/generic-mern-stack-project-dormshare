@@ -99,7 +99,8 @@ describe("JWT route boundaries (#202)", () => {
       assert.equal(response.status, 200);
       const body = await response.json();
       validateMockData(body);
-      for (const key of ["rentals", "conversations", "reviews", "itemRequests", "quickBorrowRequests"]) assert.deepEqual(body[key], []);
+      for (const key of ["rentals", "conversations", "reviews", "itemRequests"]) assert.deepEqual(body[key], []);
+      assert.equal(Object.hasOwn(body, "quickBorrowRequests"), false, "Quick Borrow loads through the requests board (#213)");
       assert.equal(Object.hasOwn(body, "reports"), false);
     } finally { await server.close(); }
   });

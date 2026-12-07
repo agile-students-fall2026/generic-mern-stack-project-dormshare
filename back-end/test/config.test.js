@@ -64,15 +64,15 @@ describe("Backend environment configuration", () => {
       await writeFile(join(directory, ".env.local"), [
         "BREVO_API_KEY=local-fixture-key",
         "RECOVERY_FROM=local@example.test",
-        "MOCKAROO_API_KEY=local-mock-fixture-key",
+        "EXAMPLE_SETTING=local-example",
       ].join("\n"));
       await writeFile(join(directory, ".env"), [
         "BREVO_API_KEY=base-fixture-key",
         "RECOVERY_FROM=base@example.test",
         'RECOVERY_FROM_NAME="DormShare Support"',
-        "MOCKAROO_API_KEY=base-mock-fixture-key",
+        "EXAMPLE_SETTING=base-example",
       ].join("\n"));
-      const env = { BREVO_API_KEY: "exported-fixture-key", MOCKAROO_API_KEY: "" };
+      const env = { BREVO_API_KEY: "exported-fixture-key", EXAMPLE_SETTING: "" };
 
       loadEnvironment({ directory, env });
 
@@ -80,7 +80,7 @@ describe("Backend environment configuration", () => {
         BREVO_API_KEY: "exported-fixture-key",
         RECOVERY_FROM: "local@example.test",
         RECOVERY_FROM_NAME: "DormShare Support",
-        MOCKAROO_API_KEY: "",
+        EXAMPLE_SETTING: "",
       });
     },
   ));

@@ -8,8 +8,8 @@ From `back-end/`:
 npm install
 ```
 
-If you already have `.env`, keep it and add `MOCKAROO_API_KEY` using the team's
-private key. Preserve your existing values, including `MONGODB_URI`.
+If you already have `.env`, keep your existing values, including `MONGODB_URI`.
+`MOCKAROO_API_KEY` is no longer used and can be removed (#219).
 
 For first-time setup, copy the template without overwriting an existing file:
 
@@ -33,8 +33,8 @@ Check the connection using the same configuration loader as the server:
 npm run db:check
 ```
 
-During the staged migration, set `MOCKAROO_API_KEY` too: unmigrated feature routes
-still need it until their Sprint 3 PRs and #219 remove runtime mock data. Then run:
+Every feature reads and writes MongoDB; nothing is fetched from Mockaroo at
+runtime (#219). For sample records, use the explicit seed script below. Then run:
 
 ```sh
 npm run dev
@@ -180,20 +180,19 @@ not replace pre-write validation or endpoint-specific authorization.
 
 ## Add feature routes
 
-Mount feature routers in `app.js` before the final API 404 handler. Use the same
-store in every router:
+Mount feature routers in `app.js` before the final API 404 handler. Read and write
+through the feature's MongoDB model from `request.app.locals.database.models`
+(or the feature's store in `services/`), and return only records the current
+user may see:
 
 ```js
-const data = await request.app.locals.mockDataStore.load();
-const rentals = data.rentals.filter(
-  (rental) => rental.ownerId === request.currentUserId,
-);
-response.json(rentals);
+const { Booking } = request.app.locals.database.models;
+const rentals = await Booking.find({ ownerId: request.currentUserId }).sort({ id: 1 });
+response.json(rentals.map((rental) => rental.toJSON()));
 ```
 
-The first load fetches and validates Mockaroo data. Concurrent loads share one
-request. Later loads return the same mutable object, so changes are visible to
-other routes. Do not create separate copies of listings or rentals.
+`request.app.locals.mockDataStore` is only an in-memory fallback for unit tests
+without MongoDB (`createMemoryStore`). The running server never loads data from it.
 
 Keep existing field names and ID types. User IDs are strings. Listing and rental
 IDs are numbers. Bookings use the `rentals` array and its `borrowerId`, `ownerId`,
@@ -715,9 +714,10 @@ Reviews are sorted by descending ID. `averageRating` is the mean of
 `overallRating`, or `null` when no reviews exist. Unknown users return 404.
 
 Public profiles expose only ID, display name and optional completed rental count.
-Newly registered accounts use the public name "DormShare student" rather than
-exposing private registration or profile details. With the database, the user comes
-from the public User directory (ID and display name only) and the completed rental
+Registered and demo accounts use their chosen `displayName`, with a legacy
+`name` fallback and "DormShare student" only when neither name is usable. Emails,
+credentials, verification/recovery state and session versions remain private.
+With the database, the user comes from the public User directory (ID and display name only) and the completed rental
 count is counted from stored bookings.
 
 ### Booking review
@@ -970,7 +970,7 @@ users. Notification identities distinguish repeated extension requests.
 
 ## Sample-user sign-in
 
-For local testing with the existing Mockaroo rentals and chats, add
+For local testing with the seeded sample users, rentals and chats, add
 `DEMO_LOGIN_ENABLED=true` to your private `back-end/.env`, then restart the
 backend. Open Sign in and use **Try a demo account** to select a sample user.
 The selector shows that user's borrowed-rental and conversation counts.
@@ -1009,9 +1009,9 @@ npm test
 npm run test:coverage
 ```
 
-Use Mocha and Chai. `createApp({ store })` and
-`createMockDataStore({ apiKey, fetchImpl })` allow isolated tests without a real
-Mockaroo key. `test/fixtures.js` supplies related example records.
+Use Mocha and Chai. `createApp({ store })` with
+`createMemoryStore(mockData())` runs the routes on in-memory fixtures without
+MongoDB. `test/fixtures.js` supplies related example records.
 
 `startTestServer(app)` in `test/helpers/server.js` starts a loopback server on an
 available port. It returns `baseUrl` and an async `close()` function. Call

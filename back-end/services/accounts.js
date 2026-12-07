@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { HttpError } from "../errors.js";
+import { publicDisplayName } from "./publicUser.js";
 
 const emailOf = (value) => typeof value === "string" ? value.trim().toLowerCase() : "";
 const digestOf = (value) => createHash("sha256").update(value).digest("hex");
@@ -74,8 +75,8 @@ export function createAccounts({ User, store, auth }) {
       },
       // ids narrows the lookup to the students a caller needs; omit it for everyone.
       async directory(ids) {
-        return (await User.find(ids ? { id: { $in: ids } } : {}).select("id kind name").lean()).map((user) => ({
-          id: user.id, name: user.kind === "registered" ? "DormShare student" : user.name,
+        return (await User.find(ids ? { id: { $in: ids } } : {}).select("id name displayName").lean()).map((user) => ({
+          id: user.id, name: publicDisplayName(user),
         }));
       },
     };
@@ -141,7 +142,7 @@ export function createAccounts({ User, store, auth }) {
     },
     async directory(ids) {
       const { users } = await store.load();
-      return users.filter((user) => !ids || ids.includes(user.id)).map((user) => ({ id: user.id, name: fixtureKind(user) === "registered" ? "DormShare student" : user.name }));
+      return users.filter((user) => !ids || ids.includes(user.id)).map((user) => ({ id: user.id, name: publicDisplayName(user) }));
     },
   };
 }

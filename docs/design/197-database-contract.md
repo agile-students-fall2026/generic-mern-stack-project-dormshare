@@ -136,10 +136,11 @@ email verification; local demo login is the explicit exception.
 
 Preserve the signed-in profile projection `{ id, email, displayName, campusArea,
 emailVerified }`, plus the existing demo `isDemo: true` flag and empty email.
-Keep existing public privacy behavior: registered users appear as `DormShare
-student` where current public endpoints hide profile details; demo names remain
-available. `completedRentals` and average reputation derive from persisted
-bookings/reviews rather than mutable seeded totals.
+Public names use the chosen `displayName`, then a nonblank legacy `name`, with
+`DormShare student` only as a missing-name fallback. Public directory records stay
+limited to `{ id, name }`. Emails, credentials, verification/recovery state and
+session versions remain private. `completedRentals` and average reputation derive
+from persisted bookings/reviews rather than mutable seeded totals.
 
 ### Embedded records and cross-feature writes
 
