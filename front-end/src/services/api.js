@@ -5,6 +5,12 @@ const NOT_RUNNING = 'Could not reach the back-end. Is it running?'
 
 let activeSessionToken = null
 let sessionRevision = 0
+const invalidationListeners = new Set()
+
+export function subscribeSessionInvalidation(listener) {
+  invalidationListeners.add(listener)
+  return () => invalidationListeners.delete(listener)
+}
 
 export function setSessionToken(token) {
   activeSessionToken = token || null
@@ -12,11 +18,12 @@ export function setSessionToken(token) {
 }
 
 export class ApiError extends Error {
-  constructor(message, status, errors) {
+  constructor(message, status, errors, retryAfterSeconds) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.errors = errors
+    if (retryAfterSeconds) this.retryAfterSeconds = retryAfterSeconds
   }
 }
 
@@ -67,14 +74,26 @@ export async function api(path, { method = 'GET', body, token } = {}) {
     const data = await response.json().catch(() => null)
     ensureCurrentSession()
 
+    if (
+      response.status === 401 &&
+      !path.startsWith('/auth/') &&
+      requestToken &&
+      requestToken === activeSessionToken &&
+      requestRevision === sessionRevision
+    ) {
+      for (const listener of invalidationListeners) listener()
+    }
+
     const fallback = response.status === 502
       ? NOT_RUNNING
       : `Request failed (${response.status}).`
 
+    const retryAfter = Number(response.headers?.get?.('Retry-After'))
     throw new ApiError(
       data?.error ?? fallback,
       response.status,
       data?.errors,
+      Number.isSafeInteger(retryAfter) && retryAfter > 0 && retryAfter <= 3600 ? retryAfter : undefined,
     )
   }
 

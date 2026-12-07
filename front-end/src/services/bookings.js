@@ -1,7 +1,9 @@
 // Mock booking service. Pages call these functions instead of importing
 // fixtures directly, so they can later be swapped for backend requests.
+import { itemConditions } from '../data/options.js'
 import {
   CURRENT_USER_ID,
+  subscribeMockDataIdentity,
   createRental,
   getListings,
   getRental,
@@ -49,6 +51,7 @@ export function listingImage(id) {
 // (#111), but fall back to the local copy for these bookings, which the server has
 // never seen. Remove once chat saves through the API.
 const localOnlyBookingIds = new Set()
+subscribeMockDataIdentity(() => localOnlyBookingIds.clear())
 export const isLocalOnlyBooking = (id) => localOnlyBookingIds.has(String(id))
 export const clearLocalOnlyBooking = (id) => { localOnlyBookingIds.delete(String(id)) }
 function markLocalOnly(booking) {
@@ -183,7 +186,8 @@ export function formatDate(isoDate) {
 
 // Pickup and return checks (#54). The borrower confirms pickup of a confirmed
 // booking; the owner confirms the return of an active one, which completes it.
-export const ITEM_CONDITIONS = ['As described', 'Minor wear', 'Damaged']
+// Shared with the server's checks (#209).
+export const ITEM_CONDITIONS = itemConditions
 
 export const canConfirmPickup = (booking, userId) =>
   Boolean(booking) && booking.status === 'confirmed' && sameId(booking.borrowerId, userId)

@@ -85,7 +85,8 @@ Keep enum values in [shared/options.mjs](../../shared/options.mjs).
 | --- | --- | --- |
 | User / `users` | `id`, `kind` (`registered` or `demo`), `name`, `displayName`, `campusArea`, `emailVerified`, `authVersion`; registered-only fields described below | Partial unique `email` for documents with a String email |
 | Listing / `listings` | `id`, `ownerId` → User, `title`, `category`, `description`, `price`, `image`, `rentalTerms`, `status`; private creation/update timestamps | `{ ownerId: 1, status: 1 }`, `{ status: 1, category: 1 }` |
-| Booking / `bookings` | `id`, `listingId` → Listing, `ownerId`/`borrowerId` → User, calendar dates, `status`, `totalPrice`, snapshotted `terms`, `createdAt`, `extensionSequence`, embedded extension/pickup/return records; optional private `sourceOfferId` → Message | `{ ownerId: 1, status: 1 }`, `{ borrowerId: 1, status: 1 }`; partial unique numeric `sourceOfferId` |
+| Booking / `bookings` | `id`, `listingId` → Listing, `ownerId`/`borrowerId` → User, calendar dates, `status`, `totalPrice`, snapshotted `terms`, `createdAt`, `extensionSequence`, embedded extension/pickup/return records; optional private `sourceOfferId` → Message; private `updatedAt` | `{ ownerId: 1, status: 1 }`, `{ borrowerId: 1, status: 1 }`, `{ listingId: 1, status: 1 }` (overlap checks); partial unique numeric `sourceOfferId` |
+| BookingLock / `bookingLocks` | Private, internal only: `_id` is the listing ID (Number), `version` counter. Confirming a request, approving an extension and accepting an offer (#211) bump it inside a transaction so date-holding changes for one listing run one at a time (#208) | Built-in unique `_id` |
 | Conversation / `conversations` | `id`, `listingId` → Listing, exactly two distinct `participantIds` → User, private canonical `participantKey`, timestamps | Unique `{ listingId: 1, participantKey: 1 }`; `{ participantIds: 1, updatedAt: -1 }` |
 | Message / `messages` | `id`, `conversationId` → Conversation, `senderId` → User, `type`, `sentAt`; text or offer fields below | `{ conversationId: 1, id: 1 }` |
 | ItemRequest / `itemRequests` | `id`, `requesterId` → User, `itemName`, date range, `approximateArea`, nullable `targetPrice`, `details`, `status`, `createdAt`, embedded response references | `{ status: 1, createdAt: -1 }`, `{ requesterId: 1, createdAt: -1 }` |
@@ -96,6 +97,7 @@ Keep enum values in [shared/options.mjs](../../shared/options.mjs).
 | Report / `reports` | `id`, `reporterId` → User, optional linked booking/conversation/listing IDs, `reason`, `description`, `imageName`, `status`, `createdAt` | `{ reporterId: 1, createdAt: -1 }` |
 | RecoveryState / `recoveryStates` | Private `userId`, active code or proof digest, `kind`, `expiresAt`, attempts, request revision, captured `authVersion`, recent code digests with timestamps | Unique `userId`; TTL `expiresAt` with `expireAfterSeconds: 0` |
 | RecoveryLimit / `recoveryLimits` | Private digest of address/IP key, limiter `scope`, bounded attempt timestamps/admission expiry and `expiresAt` | Unique `{ scope: 1, keyDigest: 1 }`; TTL `expiresAt` |
+| VerificationLimit / `verificationLimits` | Private signup limiter scope, HMAC address/IP key, bounded attempt timestamps, public admission expiries and separate private delivery leases | Unique `{ scope: 1, keyDigest: 1 }`; TTL `expiresAt` on transient rows; permanent control row has no expiry |
 | Counter / `counters` | `_id` is sequence name; `value` is last reserved safe integer | Built-in unique `_id` |
 
 Schema owners may add query indexes after inspecting their queries. A search
@@ -110,9 +112,11 @@ owns its schema and public projections; other features never serialize it raw.
 Registered documents require a normalized NYU `email`, compatible scrypt `salt`
 and binary `passwordHash`, verification state/digest, and nonnegative integer
 `authVersion` (initially 0). Verification/reset metadata is never public.
-Do not store plaintext verification codes or passwords. The current signup
-`demoCode` response remains an explicit existing demo exception, separate from
-the emailed eight-digit recovery code.
+Do not store plaintext verification codes or passwords. #239 removes the signup
+`demoCode` exception. Signup now uses a six-digit emailed code with a private
+nested User verification digest, deadline, attempts, request revision and bounded
+digest history. It remains separate from the eight-digit recovery code. Neither
+flow returns codes through its API or stores them in browser storage.
 
 Demo documents have `kind: demo`, preserve seeded public IDs and names, and omit
 email, password and verification secrets entirely. A plain unique email index

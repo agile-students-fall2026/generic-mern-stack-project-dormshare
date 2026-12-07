@@ -14,12 +14,14 @@ export function loadEnvironment({ directory, env = process.env }) {
 
 export function recoveryConfiguration(env) {
   try {
+    const secret = env.RECOVERY_SECRET;
+    if (typeof secret !== "string" || !secret.trim() || Buffer.byteLength(secret) < 32) return undefined;
     const deliver = createBrevoDelivery({
       apiKey: env.BREVO_API_KEY,
       from: env.RECOVERY_FROM,
       fromName: env.RECOVERY_FROM_NAME,
     });
-    return { deliver };
+    return { deliver, secret };
   } catch {
     return undefined;
   }

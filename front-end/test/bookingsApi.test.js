@@ -39,6 +39,9 @@ describe('Booking, extension and cancellation API integration (#93, #97, #100)',
     data.rentals.push({
       ...confirmedBorrowing, id: 202, status: 'active', startDate: '2030-01-01', endDate: '2030-01-03',
     })
+    // The shared fixture puts every status on the same lamp dates. Move the open
+    // request off them so confirming it isn't refused as a double booking (#207).
+    Object.assign(data.rentals.find((rental) => rental.id === 101), { startDate: '2026-11-20', endDate: '2026-11-22' })
     app.locals.mockDataStore.load = async () => data
   })
 

@@ -9,6 +9,7 @@ import { mockData } from "./fixtures.js";
 import { startTestServer } from "./helpers/server.js";
 
 const senderEnv = {
+  RECOVERY_SECRET: "Synthetic stable recovery configuration secret",
   BREVO_API_KEY: "fixture-api-key",
   RECOVERY_FROM: "recovery@example.test",
   RECOVERY_FROM_NAME: "DormShare",
@@ -48,7 +49,7 @@ async function withConfiguredApp(env, test, deliveryFetch) {
     }
 
     try {
-      await test(post, app.locals.recovery.idle);
+      await test(post, app.locals.recovery.idle, app);
     } finally {
       await server.close();
     }
@@ -90,10 +91,17 @@ describe("Backend environment configuration", () => {
     assert.deepEqual(env, { PORT: "4000" });
   }));
 
-  it("enables recovery from the three sender settings alone", () => {
+  it("enables recovery with sender settings and a stable private secret", () => {
     const config = recoveryConfiguration(senderEnv);
-    assert.deepEqual(Object.keys(config), ["deliver"]);
+    assert.deepEqual(Object.keys(config), ["deliver", "secret"]);
+    assert.equal(config.secret, senderEnv.RECOVERY_SECRET);
     assert.equal(typeof config.deliver, "function");
+  });
+
+  it("disables recovery for missing, blank or short digest secrets", () => {
+    for (const secret of [undefined, "", " ".repeat(32), "short"]) {
+      assert.equal(recoveryConfiguration({ ...senderEnv, RECOVERY_SECRET: secret }), undefined);
+    }
   });
 
   it("omits delivery for incomplete or invalid sender settings", () => {
@@ -142,10 +150,10 @@ describe("Backend environment configuration", () => {
 
   it("keeps signup and login available when recovery settings are absent", () => withConfiguredApp(
     {},
-    async (post) => {
+    async (post, _idle, app) => {
       const signup = await post("signup", account);
       assert.equal(signup.status, 201);
-      assert.equal((await post("verify", { email: account.email, code: signup.body.demoCode })).status, 200);
+      assert.equal((await post("verify", { email: account.email, code: app.locals.verificationMessages.at(-1).code })).status, 200);
       assert.deepEqual(await post("forgot-password", { email: account.email }), {
         status: 503,
         body: { error: "Password recovery is temporarily unavailable. Try again later." },

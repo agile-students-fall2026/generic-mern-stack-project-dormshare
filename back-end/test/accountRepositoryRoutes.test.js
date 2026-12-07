@@ -25,7 +25,8 @@ describe("Repository-backed account routes (#201)", () => {
       assert.equal(Object.hasOwn(body.user, "salt"), false);
       assert.equal(created.user.authVersion, 0);
       assert.notEqual(created.credentials.hash.toString("hex"), "Synthetic test password");
-      assert.match(body.demoCode, /^\d{6}$/);
+      assert.equal(Object.hasOwn(body, "demoCode"), false);
+      assert.equal(body.verification.delivery, "failed");
     } finally { await server.close(); }
   });
 

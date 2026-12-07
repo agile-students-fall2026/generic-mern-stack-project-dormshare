@@ -82,8 +82,9 @@ const messageId = await allocateId("message", { session });
 Add each feature schema to `models/index.js` with an explicit collection name.
 `createModels(connection)` reuses already registered models on that connection;
 never use the global `mongoose.model()` or open a feature-specific connection.
-Startup awaits model initialization before requests can arrive. Only Counter is
-registered initially; feature owners provide their own real models.
+Startup awaits model initialization before requests can arrive. The shared
+registry includes counters, accounts, listings and private recovery models.
+Feature owners provide the remaining real models.
 
 Counter names are `listing`, `booking`, `conversation`, `message`, `review`,
 `itemRequest`, `quickBorrowRequest` and `report`. IDs are positive safe integers;
@@ -95,6 +96,41 @@ counts or per-request `max + 1`, and no seeding on ordinary startup.
 
 Fixture-based tests continue to call `createApp({ store })` without opening a
 database. This is dependency injection for tests, not a production fallback.
+
+## Explicit demo seeding (#199)
+
+Preview the committed synthetic fixtures without contacting Atlas:
+
+```sh
+npm run db:seed -- --dry-run
+```
+
+The preview checks field types, IDs, dates, uniqueness and relationships, then
+prints collection counts and the model names required for this fixture pack.
+It is not a database write or proof that feature schemas are registered.
+
+All required feature models are now registered. Stop backend traffic,
+check that `MONGODB_URI` targets the intended shared development database, and run:
+
+```sh
+npm run db:seed -- --apply --backend-stopped
+```
+
+`--backend-stopped` acknowledges that you have stopped the backend; the script
+cannot detect all teammates' running processes. Coordinate the run with the team.
+No flags, unknown flags or `--apply` alone refuse to write. There is no reset,
+delete, force or credential-import option. Normal startup never imports this code.
+
+The fixture graph uses the real User, Listing, Booking, Conversation, Message,
+ItemRequest, QuickBorrowRequest and Review schemas, including the Review model
+from #216. Quick Borrow fixtures use the model's supported `open` status.
+Every record is validated before seed counters/records are written. A missing
+model or incompatible fixture still fails safely; nothing substitutes placeholder
+schemas or silently skips related data.
+
+See the [seed integration guide](../docs/design/199-repeatable-seeds.md) for
+fixture ownership, validation and rerun behavior. The normal fixture pack leaves
+personal saved items/read markers empty and contains no registered credentials.
 
 ### Explicit Atlas verification
 
@@ -112,9 +148,20 @@ and record persistence after reconnect, transaction rollback and repeatable
 initialization, and removes only collections created by that run. It never
 drops a database. #200 also checks HTTP validation before Atlas writes, an actual
 concurrent duplicate-key conflict, and missing-record responses. An interrupted
-run can leave `test198_` or `test200_` collections for manual cleanup.
-These checks verify the foundation; account/rental restart persistence
-is tested in their feature PRs and the final #220 demo.
+run can leave `test198_`, `test200_` or `test199_` collections for manual cleanup.
+The six #199 checks use the production Mongoose schemas in isolated collections to
+verify real seed inserts, safe reruns, reconnect/counter persistence, identity
+protection, transactional rollback and stored offer/booking consistency. These
+include all real feature models, including Review, plus isolated saved/read/report
+fixtures. Offline tests also apply the normal pack twice with real schema
+validation and synthetic database IO; those tests do not replace Atlas checks.
+Two additional #199 account checks use the real User, Listing, RecoveryState and
+RecoveryLimit schemas. They prove that demo seeding and reruns preserve private
+registered accounts, recovery activity, account versions and listing edits, and
+that registered/demo identity collisions are rejected. Other feature schemas in
+those cases remain explicit test adapters. Before closing #199, record successful
+production-schema Atlas checks and a coordinated repeatable seed run against the
+intended development database with backend traffic stopped.
 
 ## Shared request validation and errors (#200)
 
@@ -194,8 +241,20 @@ rules through its existing service and option paths.
 
 ## Renter dashboard and saved items
 
-These routes use the server's current user and the shared mock listings and
-rentals. Saved items are stored in memory per user and reset on server restart.
+These routes use the server's current user. With the shared database (#215),
+saved items are stored in the `savedItems` collection through the `SavedItem`
+model (`models/savedItem.js`), one row per user and listing with a unique
+`{ userId, listingId }` key and no public ID. Saving twice, even at the same
+moment, keeps one row and answers 200. A save of a listing that is later paused
+is hidden when listing saves and is not deleted. `GET /api/rentals/mine` reads the
+borrower's bookings from the `Booking` model, with `listingTitle` from the
+`Listing` model. Fixture tests without these models keep using the shared mock
+listings and rentals, with saves kept in memory per user.
+
+Bookings made by accepting a chat offer still go to the shared mock store until
+#211, so they do not appear in `/api/rentals/mine` yet. Run `npm run test:atlas`
+with `TEST_MONGODB_URI` set to check persistence in a dedicated test database
+(`test-atlas/savedItems.test.js`).
 
 | Method | Path | Response |
 | --- | --- | --- |
@@ -285,8 +344,11 @@ Frontend integration remains in #117.
 ## Reporting routes
 
 `routes/reports.js` handles #118 under `/api/reports` and `/api/community-rules`.
-Reports are stored in `data.reports` in the shared store, which starts empty, so
-they are lost on restart.
+With the shared database (#218), reports are persisted in the `reports`
+collection through the Report model and shared `report` counter. Related
+bookings, listings and conversations are validated against MongoDB before
+writing. Numeric references are serialized as strings in API responses.
+Fixture tests retain the shared-store adapter. Community rules remain static.
 
 | Method | Path | Response |
 | --- | --- | --- |
@@ -323,9 +385,15 @@ report, using the same response for both. Frontend integration remains in #121.
 
 ## Booking routes
 
-`routes/bookings.js` handles #91 under `/api/bookings`. Bookings are stored in
-the shared `rentals` array, so other routes such as `/api/rentals/mine` and the
-owner dashboard see them immediately.
+`routes/bookings.js` handles #91 under `/api/bookings`. With the shared database
+(#207), bookings are stored in the `bookings` collection through the `Booking`
+model (`models/booking.js`) and get their IDs from the `booking` counter. Fixture
+tests without a database still use the shared `rentals` array.
+
+Until the other features migrate, routes that read the shared `rentals` array
+(reviews and anything else not yet migrated) don't see bookings stored in
+MongoDB. Extensions, extension decisions and cancellations (#208) are stored the
+same way, as conditional updates on the booking's current status.
 
 | Method | Path | Response |
 | --- | --- | --- |
@@ -358,6 +426,24 @@ GET `/:id` returns 403 for bookings the current user is not part of. PATCH
 returns 403 for anyone but the owner, and 409 if the booking was already
 answered. Unknown booking IDs return 404. Frontend integration remains in #93.
 
+Decisions are conditional updates on the booking's current status, so two
+competing answers (two tabs, a double click) can't both succeed: one gets 200 and
+the other 409.
+
+A listing can't be double-booked. `confirmed`, `active` and `extension_requested`
+bookings hold their dates (`endDate` is exclusive, so a booking may start on the
+day another is returned). A new request that overlaps one of them returns 409,
+and so does confirming a request whose dates have since been taken.
+
+Confirming a request and approving an extension are the two changes that make a
+booking hold dates. With the database, each runs as one MongoDB transaction that
+first bumps the listing's document in the internal `bookingLocks` collection,
+then checks for an overlap and writes. Two of these for the same listing can't
+run at the same time: MongoDB aborts one, it is retried after the other commits,
+and it then sees the other's dates. So an overlap is never saved, a refused
+change is never visible to anyone, and nothing has to be undone. Atlas runs as a
+replica set, which transactions need.
+
 
 ## Extension and cancellation routes
 
@@ -387,11 +473,24 @@ the listing's current price, like the frontend `dailyRate()`. If neither is
 usable, approving returns 409 without changing the booking (declining still
 works). A total too large to store returns 400 without changing the booking.
 
+The extra days must be free: asking for or approving an extension that runs into
+another `confirmed`, `active` or `extension_requested` booking of the same
+listing returns 409 without changing anything. Approval takes the same
+per-listing transaction as confirming a request (see above), so a booking
+confirmed for those days at the same moment and the approval can't both succeed.
+
+Each extension request starts a new cycle (`extensionSequence`). Requests and
+decisions are conditional on the cycle, return date and
+pending request they were made for, so a delayed answer to an earlier cycle gets
+409 and leaves a newer request, its dates and its price unchanged.
+
 POST `/:id/cancel` takes no body. Before pickup, the borrower can withdraw a
 `requested` booking, and either person can cancel a `confirmed` one. Owners
 decline requests with PATCH `/:id/status` instead, so the owner cancelling a
 `requested` booking returns 409. Active, completed, declined, and cancelled
-bookings return 409. People outside the booking get 403.
+bookings return 409. People outside the booking get 403. If the booking changes
+between loading and cancelling (picked up, declined, cancelled in another tab),
+the cancel returns 409 and nothing is overwritten.
 
 Frontend integration remains in #97 and #100.
 
@@ -480,10 +579,22 @@ own responses, so they can't tell who else replied. Text is limited after
 trimming: `itemName` and `approximateArea` to 100 characters, `details` and a
 response `message` to 1000. Longer text returns 400.
 
-## Quick Borrow and requests board routes (#114)
+## Quick Borrow and requests board routes (#114, #213)
 
-`routes/quickBorrow.js` and `routes/requestsBoard.js` read and add requests in the
-shared store. Nothing is saved to a database yet.
+`routes/quickBorrow.js` and `routes/requestsBoard.js` use `services/quickBorrow.js`.
+With the shared database (#213), Quick Borrow requests are stored in the
+`quickBorrowRequests` collection through the `QuickBorrowRequest` model
+(`models/quickBorrowRequest.js`) and get their IDs from the `quickBorrowRequest`
+counter. Fixture tests without that model keep using the shared mock store.
+The model keeps the response shape below (`id`, ISO `createdAt`, YYYY-MM-DD
+`neededBy`) and never returns `_id` or `__v`. Requests are validated before any
+write, and the requester always comes from the signed-in user.
+
+The requests board reads Quick Borrow requests from that store. Item requests
+still come from the shared mock store until #212, and the demo bootstrap
+(`GET /api/mock-data`) still returns fixture quick requests until #219 removes it.
+Run `npm run test:atlas` with `TEST_MONGODB_URI` set to check persistence in a
+dedicated test database (`test-atlas/quickBorrow.test.js`).
 
 | Method | Path | Response |
 | --- | --- | --- |
@@ -536,7 +647,9 @@ loads `GET /api/requests-board`. The item request pages use `/api/item-requests`
 
 ## Handoff routes (#113)
 
-`routes/handoff.js` handles pickup and return under `/api/handoff`:
+`routes/handoff.js` handles pickup and return under `/api/handoff`. With the shared
+database (#209) it reads and saves bookings through the same Booking stores as
+`routes/bookings.js`, so pickup and return work for bookings stored in MongoDB.
 
 | Method | Path | Response |
 | --- | --- | --- |
@@ -560,21 +673,33 @@ and return adds `returnCheck`, each shaped like this:
 POST accepts `{ "condition": "As described", "accessoriesComplete": true, "notes": "..." }`.
 `condition` is required and must be `As described`, `Minor wear`, or `Damaged`.
 `accessoriesComplete` must be true or false and defaults to false. `notes` must be
-text, is trimmed, and defaults to an empty string. The server sets `confirmedBy`
-and `confirmedAt`. Invalid bodies return 400.
+text, is trimmed, defaults to an empty string and may be at most 1000 characters.
+The server sets `confirmedBy` and `confirmedAt`. Invalid bodies return 400 before
+anything is written. The Booking model also checks the condition, note length,
+timestamp, and that pickup is confirmed by the borrower and the return by the owner.
 
 Only the borrower can confirm pickup, and only for a `confirmed` rental. Only the
 owner can confirm the return, and only for an `active` rental. The wrong person
 gets 403 and any other status gets 409, so confirming twice returns 409. Unknown
 rental IDs return 404, and people outside the rental get 403 on every route,
 including GET. Checks run in this order: rental (404, 403), body (400), role (403),
-status (409). Changes stay in the shared store until restart.
+status (409).
+
+Each check is saved in the same conditional update as its status change
+(`confirmed` -> `active` with `pickupCheck`, `active` -> `completed` with
+`returnCheck`), and only if no check of that kind exists yet. So two confirmations
+at the same moment, or a pickup racing a cancellation, can't both be saved: one
+gets 409. Fixture tests without a database keep using the shared store.
 The frontend pickup and return screen uses these routes (#111).
 
 
 ## Reviews and reputation routes (#96)
 
-`routes/reviews.js` uses the existing shared mock-data store.
+`routes/reviews.js` handles reviews. With the shared database (#216), reviews are
+stored in the `reviews` collection through the `Review` model (`models/review.js`)
+with IDs from the `review` counter, and bookings come from the same Booking stores
+as `routes/bookings.js`. Fixture tests without a database use the shared mock-data
+store. `services/reviews.js` hides the difference.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
@@ -591,7 +716,9 @@ Reviews are sorted by descending ID. `averageRating` is the mean of
 
 Public profiles expose only ID, display name and optional completed rental count.
 Newly registered accounts use the public name "DormShare student" rather than
-exposing private registration or profile details.
+exposing private registration or profile details. With the database, the user comes
+from the public User directory (ID and display name only) and the completed rental
+count is counted from stored bookings.
 
 ### Booking review
 
@@ -624,26 +751,52 @@ reviewed participant and creation date.
 Invalid input returns 400, unknown bookings 404, nonparticipants 403,
 and incomplete bookings or duplicate reviews 409.
 
-Reviews remain in the shared in-memory store until the backend restarts.
+The body is validated before anything is written. With the database, the unique
+`{ bookingId, reviewerId }` index enforces one review per participant per booking,
+so two submissions at the same moment (two tabs, a double click) save one review and
+the other gets 409. The Review model also checks the ratings, comment length, date,
+and that nobody reviews themselves. Notifications read reviews
+from the same store, so a saved review marks the rental as reviewed.
+
 These private routes require JWT authentication and have no default identity.
 
 Frontend integration belongs to Issue #98.
 
-## Account and sign-in routes (#92, #201)
+## Account and sign-in routes (#92, #201, #239)
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
 | POST | `/api/auth/signup` | Create an NYU account |
-| POST | `/api/auth/verify` | Verify a six-digit demo code |
+| POST | `/api/auth/verify` | Verify a six-digit emailed code |
+| POST | `/api/auth/resend-verification` | Request another verification email |
 | POST | `/api/auth/login` | Sign in with email and password |
 | GET | `/api/users/me` | Get the signed-in profile |
 | PUT | `/api/users/me` | Update display name and campus area |
 
 
-Signup accepts `{ fullName, email, password }` and returns `{ user, demoCode }`
-with status 201. Duplicate emails return 409.
+Signup accepts `{ fullName, email, password }` and returns
+`{ user, verification: { delivery, retryAfterSeconds } }` with status 201.
+`delivery` is `sent` or `failed`. No code or session token is returned. If mail
+fails after creation, the account remains available for verification and resend.
+Duplicate emails return 409 and never replace credentials.
 
 Verification accepts `{ email, code }` and returns `{ user }`.
+Codes expire after 15 minutes. Five wrong attempts exhaust the active code.
+Successful verification is single-use. Invalid, expired, exhausted and reused
+codes return the same safe 400 error.
+
+Resend accepts `{ email }` and returns a generic 202 confirmation for unverified,
+verified and unknown addresses, including provider delivery failure. It does not
+recreate accounts or wait for provider delivery based on account status. Work is
+accepted before the response and runs with bounded private delivery leases.
+Every accepted request holds one public capacity reservation for 25 seconds,
+including unknown and already verified addresses. Those reservations remain
+occupied after delivery succeeds, fails or requires no email. The public pool
+allows twenty reservations. Private email leases are separately limited to
+twenty and cannot change the generic resend response when they fill up.
+Allow 60 seconds between sends and at most five sends per
+hour per address. Shared IP limits allow 20 send attempts per hour and ten
+verification attempts per 15 minutes. A 429 includes `Retry-After`.
 Login accepts `{ email, password }` and returns `{ user, token }`.
 Unverified accounts cannot log in (403); invalid credentials return 401.
 
@@ -654,14 +807,19 @@ Profile updates accept `{ "displayName": "Student", "campusArea": "Washington Sq
 Registration, signup verification, profile updates and passwords now use the
 private User model on the shared Atlas connection. Emails are normalized and
 protected by a partial unique index. Passwords use salted scrypt hashes. Only
-the signup verification digest is stored; the existing six-digit `demoCode`
-response remains for the current demo. Public responses omit credential fields.
+HMAC code digests and private verification deadlines, attempts and request
+revisions are stored. Public responses omit all credential and verification
+metadata. Shared VerificationLimit records keep send limits and bounded delivery
+leases across processes. User records never have a code-expiry TTL index.
 
 Accounts survive backend restarts. JWTs remain valid until expiry across restarts
 when the signing secret and account version stay the same. Password resets change
 the account version and revoke earlier JWTs. All private feature routes require
-an authenticated identity. The six-digit signup verification is still a demo
-flow; production email verification remains outside this migration.
+an authenticated identity. Signup sends its six-digit code through the same
+Brevo adapter and sender settings used for password recovery. A failed resend
+preserves the current code and attempt count. Delayed delivery cannot replace a
+newer code or restore verification state after success. Password reset preserves
+a valid signup code and does not verify an account.
 
 Sample identities must already exist as `kind: demo` User records. The local
 sample-login endpoints never import users from Mockaroo or authorize a missing
@@ -683,13 +841,27 @@ fails rather than silently falling back to in-memory account storage.
 persistence. Use only the dedicated test database documented above. All recovery
 tests capture email through synthetic adapters. They send no live email.
 
+The twelve #239 Atlas checks use random `test239_` collections. They verify code
+expiry, attempt limits, resend cooldown, single use across connections, failed
+and overlapping deliveries, fresh-process verification, password-change
+preservation, equal admission capacity across account classes and compatibility
+with older control records. See the
+[signup interface](../docs/design/239-signup-email-interface.md) for the contract.
 
-## Password recovery (#139)
+Deploy the updated frontend and backend together because signup no longer returns
+`demoCode`. Existing verified accounts and passwords remain unchanged. Previously
+unverified accounts can request a new emailed code from the verification page.
+Their old on-screen codes are not accepted by the new public verification route.
+
+
+## Password recovery (#139, #204)
 
 Password writes now use the account repository and atomically increment
 `authVersion`. Signup verification state is preserved and existing sessions are
-revoked. Codes, reset permissions and attempt limits still live in this backend
-process until #204, so restart invalidates outstanding recovery attempts.
+revoked. Private RecoveryState and RecoveryLimit records preserve codes, reset
+permissions, attempts and admission bounds across backend restarts and instances.
+Proof consumption, the password write and authVersion increment share one Atlas
+transaction. Failed transactions leave the proof usable.
 
 Keep these settings in the backend environment only:
 
@@ -697,12 +869,18 @@ Keep these settings in the backend environment only:
 BREVO_API_KEY=
 RECOVERY_FROM=
 RECOVERY_FROM_NAME=DormShare
+RECOVERY_SECRET=
 ```
 
 Use a Brevo API key and a sender mailbox verified in that account. Never put
-the key in a `VITE_` setting or commit private environment files. Missing or
-invalid recovery configuration returns a safe 503 without disabling signup
-or login. Brevo requests use HTTPS, a ten-second timeout, and no automatic retry.
+the key in a `VITE_` setting or commit private environment files. Generate a
+separate random RECOVERY_SECRET containing at least 32 UTF-8 bytes and configure
+the same value on every backend using this database. Keep it stable across
+restarts. Signup uses separate HMAC domains with the same stable private key.
+Rotating it invalidates outstanding recovery and signup codes. Missing or invalid
+mail configuration returns a safe 503 for recovery, signup and verification.
+Existing verified accounts can still log in. Brevo requests use HTTPS, a
+ten-second timeout, and no automatic retry.
 
 | Method | Endpoint | Body |
 | --- | --- | --- |
@@ -718,9 +896,10 @@ five minutes. It cannot authenticate other account requests.
 
 The password must follow the existing 8-128 character rule. A successful reset
 keeps the user and verification state, revokes that user's sessions, and sends
-a separate password-change notice. It does not sign the user in. Codes,
-permissions, and registered credentials remain in memory and are lost when the
-backend restarts.
+a separate password-change notice. It does not sign the user in. Atlas stores
+only private digests, captured credential versions and bounded limit metadata.
+Usable codes and reset permissions appear only in delivery and the immediate
+proof response. Recovery never reads or writes a public outbox.
 
 Email requests are limited per address and direct socket IP. Verification and
 reset share an IP attempt limit. Delivery work and metadata are bounded. See
@@ -728,6 +907,24 @@ the [recovery design](../docs/superpowers/specs/2026-11-21-account-recovery-desi
 for exact limits and delivery ordering rules. A recipient-specific delivery
 failure does not change the public confirmation. Notice failure cannot undo a
 password change.
+
+Recovery uses the shared connection and initializes only its private models and
+indexes. It never seeds accounts. Expiry is checked during each transition;
+asynchronous TTL cleanup cannot extend a code or proof. A separate permanent
+control record serializes short recovery transactions for exact shared capacity
+bounds. Account lookup, password hashing and mail stay outside those transactions.
+Public admission reservations last twenty-five seconds even after jobs finish;
+private job leases are separately bounded. A fifteen-second job deadline cancels
+native account reads and provider requests before their forty-five-second lease
+expires. Resource leases use wall time independently of the permission clock.
+Code history and address/IP windows
+survive active permission expiry. Database-backed apps never fall back to the
+fixture recovery Maps when configuration or models are missing.
+
+`npm run test:atlas` adds seventeen #204 cases using random `test204_` collections,
+synthetic mail and a fresh-process helper. They cover restart and cross-instance
+proofs, limits, expiry, concurrent consumption, rollback, stale delivery, private
+storage and JWT revocation. See the [persistence plan](../docs/design/204-recovery-persistence.md).
 
 Local use needs no public app URL: read the code from the email and enter it
 in the running app. Public deployment still needs HTTPS. Normal automated
@@ -737,9 +934,23 @@ send approval.
 
 ## Notifications API (#101)
 
-Notifications are derived from the shared rentals, reviews, and conversation
-messages for the current user. Notification read state is stored separately
-in memory per user and resets when the backend restarts.
+Notifications are derived for the current user and are never stored; only the
+read markers are. With the shared database (#217), read state is kept in the
+`notificationReads` collection through the `NotificationRead` model
+(`models/notificationRead.js`): one row per user and notification key, with a
+unique `{ userId, notificationId }` index and no public ID. Marking the same
+notification twice, even at the same moment, keeps one row. Marking unread
+deletes the row. Read-all marks only the notifications the user can see right
+now. Without the model (fixture tests), markers stay in memory per user and
+reset when the backend restarts.
+
+With the Booking and Listing models, rental notifications are built from the
+user's stored bookings and listing titles. Reviews still come from the shared
+store until #216, and bookings made by accepting a chat offer still live in the
+shared store until #211, so they do not notify yet. Chat notifications come from
+the persisted conversations (#210). Run `npm run test:atlas` with
+`TEST_MONGODB_URI` set to check persistence in a dedicated test database
+(`test-atlas/notifications.test.js`).
 
 | Method | Path | Behavior |
 | --- | --- | --- |
@@ -807,5 +1018,5 @@ available port. It returns `baseUrl` and an async `close()` function. Call
 `close()` from the suite's cleanup hook.
 
 The coverage script includes `app.js`, `startServer.js`, shared errors, middleware,
-routes, database helpers and models. Atlas integration tests remain a separate
+routes, database helpers, models and seed modules. Atlas integration tests remain a separate
 explicit command.

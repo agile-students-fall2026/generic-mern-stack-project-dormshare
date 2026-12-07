@@ -1,7 +1,39 @@
-import { api, setSessionToken } from '../services/api.js'
+import { api, setSessionToken, subscribeSessionInvalidation } from '../services/api.js'
 import { setCurrentUserId } from '../services/mockDataService.js'
 
 const PENDING_SIGNUP_KEY = 'dormshare-pending-verification'
+const SESSION_TOKEN_KEY = 'dormshare-session-token'
+const emailOf = (value) => typeof value === 'string' ? value.trim().toLowerCase() : ''
+const validEmail = (email) => /^[^\s@]+@nyu\.edu$/.test(email)
+const retryDelay = (value) => Number.isSafeInteger(value) && value > 0 && value <= 3600 ? value : 0
+
+function publicPending(value) {
+  const email = emailOf(value?.email)
+  if (!validEmail(email) || value?.verified) return null
+  return {
+    email,
+    ...(['sent', 'failed', 'requested'].includes(value.delivery) ? { delivery: value.delivery } : {}),
+    ...(Number.isSafeInteger(value.resendAt) && value.resendAt > 0 && value.resendAt <= Date.now() + 3600000
+      ? { resendAt: value.resendAt } : {}),
+  }
+}
+
+function readStoredToken() {
+  try {
+    return globalThis.sessionStorage?.getItem(SESSION_TOKEN_KEY) || null
+  } catch {
+    return null
+  }
+}
+
+function saveToken(token) {
+  try {
+    if (token) globalThis.sessionStorage?.setItem(SESSION_TOKEN_KEY, token)
+    else globalThis.sessionStorage?.removeItem(SESSION_TOKEN_KEY)
+  } catch {
+    // Sign-in still works in memory when storage is unavailable.
+  }
+}
 
 export function readPendingSignup() {
   try {
@@ -9,17 +41,10 @@ export function readPendingSignup() {
       globalThis.sessionStorage?.getItem(PENDING_SIGNUP_KEY) ?? 'null'
     )
 
-    if (
-      typeof stored?.email === 'string' &&
-      /^[^\s@]+@nyu\.edu$/.test(stored.email) &&
-      typeof stored.demoCode === 'string' &&
-      /^\d{6}$/.test(stored.demoCode)
-    ) {
-      return {
-        email: stored.email,
-        demoCode: stored.demoCode,
-      }
-    }
+    const pending = publicPending(stored)
+    // Rewrite old stored records using the public allowlist.
+    savePendingSignup(pending)
+    return pending
   } catch {
     // Verification still works in memory if storage is unavailable.
   }
@@ -29,30 +54,93 @@ export function readPendingSignup() {
 
 function savePendingSignup(pending) {
   try {
-    if (pending?.demoCode) {
+    const value = publicPending(pending)
+    if (value) {
       globalThis.sessionStorage?.setItem(
         PENDING_SIGNUP_KEY,
-        JSON.stringify(pending),
+        JSON.stringify(value),
       )
     } else {
       globalThis.sessionStorage?.removeItem(PENDING_SIGNUP_KEY)
     }
   } catch {
-    // Storage is optional for the Sprint 2 demo.
+    // Pending verification still works in memory.
   }
 }
 
 export function createAuthSession({
   onCurrentUser,
   onPendingSignup,
+  onRestoration = () => {},
 }) {
   let lastRequestId = 0
   let invalidatedThrough = 0
   let pendingSignupRequestId = 0
   let verificationRequestId = 0
-  let tokenRequestId = 0
+  let pendingOperationId = 0
+  let loginRequestId = 0
   let token = null
   let pendingSignup = readPendingSignup()
+  let restorationRevision = 0
+  let connectionRevision = 0
+  let restorationToken = null
+
+  function finishRestoration(status = 'ready', error = null) {
+    onRestoration({ status, error })
+  }
+
+  function installSession(nextToken, user, signInRequestId = 0) {
+    token = nextToken
+    restorationToken = null
+    loginRequestId = signInRequestId
+    setSessionToken(token)
+    setCurrentUserId(user.id)
+    saveToken(token)
+    onCurrentUser(user)
+    finishRestoration()
+  }
+
+  async function retryRestoration() {
+    const requestId = ++lastRequestId
+    const revision = ++restorationRevision
+    const candidate = token || restorationToken || readStoredToken()
+    restorationToken = candidate
+    const current = () => revision === restorationRevision && requestId > invalidatedThrough
+    clearSignedInSession(false)
+
+    if (!candidate) {
+      finishRestoration()
+      return
+    }
+
+    finishRestoration('restoring')
+    try {
+      const { user } = await api('/users/me', { token: candidate })
+      if (current()) installSession(candidate, user)
+    } catch (error) {
+      if (!current()) return
+      if (error.status === 401) {
+        clearSignedInSession()
+        finishRestoration()
+      } else {
+        finishRestoration('error', 'Could not restore your session. Please try again.')
+      }
+    }
+  }
+
+  function connect() {
+    const revision = ++connectionRevision
+    const unsubscribe = subscribeSessionInvalidation(() => {
+      invalidatedThrough = ++lastRequestId
+      clearSignedInSession()
+      finishRestoration()
+    })
+    void retryRestoration()
+    return () => {
+      unsubscribe()
+      if (revision === connectionRevision) restorationRevision += 1
+    }
+  }
 
   function updatePendingSignup(value, requestId = 0) {
     pendingSignup = value
@@ -64,19 +152,23 @@ export function createAuthSession({
 
   async function signUp(fullName, email, password) {
     const requestId = ++lastRequestId
+    pendingOperationId = requestId
 
     const result = await api('/auth/signup', {
       method: 'POST',
       body: { fullName, email, password },
     })
 
-    if (requestId <= invalidatedThrough) {
+    if (requestId <= invalidatedThrough || requestId !== pendingOperationId) {
       throw new Error('Session changed. Please try again.')
     }
 
     updatePendingSignup({
       email: result.user.email,
-      demoCode: result.demoCode,
+      ...(['sent', 'failed'].includes(result.verification?.delivery)
+        ? { delivery: result.verification.delivery } : {}),
+      ...(retryDelay(result.verification?.retryAfterSeconds)
+        ? { resendAt: Date.now() + retryDelay(result.verification.retryAfterSeconds) * 1000 } : {}),
     }, requestId)
 
     return result
@@ -85,12 +177,13 @@ export function createAuthSession({
   async function verifyEmail(code) {
     const pending = pendingSignup
 
-    if (!pending?.demoCode) {
-      throw new Error('Please create an account first.')
+    if (!pending?.email || pending.verified) {
+      throw new Error('Enter your NYU email to request a verification code.')
     }
 
     const requestId = ++lastRequestId
     verificationRequestId = requestId
+    pendingOperationId = requestId
 
     const result = await api('/auth/verify', {
       method: 'POST',
@@ -102,24 +195,51 @@ export function createAuthSession({
 
     if (
       requestId <= invalidatedThrough ||
+      requestId !== pendingOperationId ||
       pendingSignup !== pending
     ) {
       throw new Error('Session changed. Please try again.')
     }
 
-    // Keep the email temporarily for the login form,
-    // but clear the verification code from sessionStorage.
+    // Keep the email for sign-in while clearing pending verification storage.
     updatePendingSignup({
       email: pending.email,
-      demoCode: '',
+      verified: true,
     }, requestId)
 
     return result.user
   }
 
+  async function resendVerification(input) {
+    const pending = pendingSignup
+    const email = emailOf(input === undefined ? pending?.email : input)
+    if (!validEmail(email)) throw new Error('Please enter a valid NYU email address.')
+    if (input === undefined && pending?.verified) throw new Error('Your email is already verified. Sign in to continue.')
+    const requestId = ++lastRequestId
+    verificationRequestId = requestId
+    pendingOperationId = requestId
+    const current = () => requestId > invalidatedThrough && requestId === pendingOperationId && pendingSignup === pending
+    try {
+      const result = await api('/auth/resend-verification', { method: 'POST', body: { email } })
+      if (!current()) throw new Error('Session changed. Please try again.')
+      updatePendingSignup({ email, delivery: 'requested',
+        resendAt: Date.now() + (retryDelay(result.retryAfterSeconds) || 60) * 1000 }, requestId)
+      return result
+    } catch (error) {
+      if (!current()) throw new Error('Session changed. Please try again.', { cause: error })
+      if (retryDelay(error.retryAfterSeconds)) {
+        updatePendingSignup({ ...(pending?.email === email ? publicPending(pending) : {}), email,
+          resendAt: Date.now() + error.retryAfterSeconds * 1000 }, requestId)
+      }
+      throw error
+    }
+  }
+
   async function startSession(path, body) {
     invalidatedThrough = lastRequestId
     const requestId = ++lastRequestId
+    clearSignedInSession()
+    finishRestoration()
 
     const session = await api(path, {
       method: 'POST',
@@ -134,12 +254,7 @@ export function createAuthSession({
       throw new Error('Session changed. Please sign in again.')
     }
 
-    token = session.token
-    tokenRequestId = requestId
-    setSessionToken(token)
-    setCurrentUserId(user.id)
-
-    onCurrentUser(user)
+    installSession(session.token, user, requestId)
     updatePendingSignup(null)
 
     return user
@@ -173,18 +288,23 @@ export function createAuthSession({
     return user
   }
 
-  function clearSignedInSession() {
+  function clearSignedInSession(removeStoredToken = true) {
     token = null
-    tokenRequestId = 0
+    loginRequestId = 0
 
     setSessionToken(null)
     setCurrentUserId(null)
     onCurrentUser(null)
+    if (removeStoredToken) {
+      restorationToken = null
+      saveToken(null)
+    }
   }
 
   function signOut() {
     invalidatedThrough = ++lastRequestId
     clearSignedInSession()
+    finishRestoration()
     updatePendingSignup(null)
   }
 
@@ -192,19 +312,24 @@ export function createAuthSession({
     const startedRequestId = lastRequestId
 
     return () => {
-      if (tokenRequestId > startedRequestId) return
+      if (loginRequestId > startedRequestId) return
 
+      restorationRevision += 1
       invalidatedThrough = Math.max(invalidatedThrough, startedRequestId)
-      if (token) clearSignedInSession()
+      clearSignedInSession()
+      finishRestoration()
       if (pendingSignupRequestId > startedRequestId || verificationRequestId > invalidatedThrough) return
-      if (pendingSignup?.demoCode && pendingSignup.email === email) return
+      if (pendingSignup?.email === email && !pendingSignup.verified) return
       updatePendingSignup(null)
     }
   }
 
   return {
+    connect,
+    retryRestoration,
     signUp,
     verifyEmail,
+    resendVerification,
     signIn,
     signInDemo,
     updateProfile,

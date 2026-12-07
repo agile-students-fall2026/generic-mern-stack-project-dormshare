@@ -50,6 +50,61 @@ For features whose existing readers still use the shared client cache:
 
 Follow the same pattern as other feature APIs replace their local data operations.
 
+## JWT sessions
+
+The signed-in bearer is kept in per-tab sessionStorage. A refresh validates it
+through `/api/users/me` before account identity or private data is shown.
+Passwords, profile copies and recovery permissions are not stored with it.
+Closing the tab ends its stored session. The backend enforces JWT expiry and
+password-reset revocation. There are no refresh tokens or persistent sessions.
+
+Rejected sessions clear the token and account caches. Connection failures keep
+the token and offer **Try again** or **Continue signed out**. Public login,
+signup, verification and recovery remain reachable. Anonymous visitors can
+browse listings; saving requires sign-in.
+
+`npm test` covers storage, restoration, rejection and overlapping requests.
+The optional browser regression uses synthetic fixture accounts and a local
+backend. It sends no email and does not access the application database.
+Install Playwright outside the repository, then run from `front-end`:
+
+```bash
+PLAYWRIGHT_MODULE=/absolute/path/to/playwright/index.mjs node test/browser/session-restoration.mjs
+PLAYWRIGHT_MODULE=/absolute/path/to/playwright/index.mjs BROWSER=webkit node test/browser/session-restoration.mjs
+```
+
+Use `BROWSER_EXECUTABLE=/absolute/path/to/browser` to select an installed browser.
+The browser checks cover reload, expiry, revocation, retry, recovery navigation,
+anonymous access, pending save/unsave across page navigation, and delayed
+saved-item responses after switching accounts. Use `SESSION_SCENARIO='pending save'`
+to run a matching scenario on its own.
+
+## Signup verification emails (#239)
+
+Create an account with your NYU email. Enter the six-digit code from the email
+within 15 minutes, then sign in. Five incorrect attempts exhaust that code.
+The verification page supports resend after a 60-second cooldown. If the initial
+email fails, your account remains created and you can retry with resend.
+Returning students can choose **Verify your email** on the sign-in page.
+
+Reload preserves only pending email and public delivery/cooldown state. Codes
+are never shown on screen or stored in the browser. The backend owns expiry,
+attempt limits and verification. Password recovery keeps its separate eight-digit
+code flow.
+
+An optional browser check uses real isolated Atlas collections and a synthetic
+Brevo adapter. Set `TEST_MONGODB_URI` privately to the dedicated test database,
+then run from `front-end`:
+
+```bash
+PLAYWRIGHT_MODULE=/absolute/path/to/playwright/index.mjs node test/browser/email-verification.mjs
+PLAYWRIGHT_MODULE=/absolute/path/to/playwright/index.mjs BROWSER=webkit node test/browser/email-verification.mjs
+```
+
+It covers signup, reload, resend, old-code rejection, verification, sign-in,
+returning students and delivery-failure retry. It sends no live email and cleans
+up only its random test collections.
+
 ## Password recovery
 
 Choose **Forgot password?** on the sign-in page. Request a code using the

@@ -17,10 +17,15 @@ export function createBrevoDelivery({ apiKey, from, fromName, fetchImpl = global
   }
   const sender = { email: from, name: fromName.trim() };
 
-  return async function deliver({ kind, to, code, expiresAt }) {
+  return async function deliver({ kind, to, code, expiresAt }, { signal: workSignal } = {}) {
     let subject;
     let textContent;
-    if (kind === "password-reset") {
+    if (kind === "email-verification") {
+      subject = "Verify your DormShare email";
+      textContent = `Your DormShare verification code is ${code}. It expires at ${new Date(expiresAt).toUTCString()}.
+
+If you did not create a DormShare account, you can ignore this email.`;
+    } else if (kind === "password-reset") {
       subject = "Your DormShare password reset code";
       textContent = `Your DormShare password reset code is ${code}. It expires at ${new Date(expiresAt).toUTCString()}.
 
@@ -32,7 +37,8 @@ If you did not request a password reset, you can ignore this email.`;
       throw new TypeError("Invalid recovery message.");
     }
 
-    const signal = AbortSignal.timeout(deliveryTimeout);
+    const timeout = AbortSignal.timeout(deliveryTimeout);
+    const signal = workSignal ? AbortSignal.any([timeout, workSignal]) : timeout;
     let response;
     try {
       response = await fetchImpl(brevoEndpoint, {

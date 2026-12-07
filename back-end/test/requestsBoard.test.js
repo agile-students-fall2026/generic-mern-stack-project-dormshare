@@ -117,4 +117,23 @@ describe("Requests board route (#114)", () => {
 
     expect(await board()).to.deep.equal({ status: 200, body: [] });
   });
+
+  it("reads Quick Borrow and item requests from the database models, not the fixture data (#213)", async () => {
+    const quick = [{ id: 7, requesterId: "student-2", itemName: "Charger", createdAt: "2026-11-09T09:00:00.000Z" }];
+    const items = [{ id: 8, requesterId: "student-2", itemName: "Lamp", status: "open", responses: [], createdAt: "2026-11-10T09:00:00.000Z" }];
+    const app = createApp({ store: { load: async () => data } });
+    ownerToken = await fixtureToken(app, "owner-1");
+    app.locals.database = { models: {
+      QuickBorrowRequest: { find: () => ({ sort: async () => quick.map((document) => ({ toJSON: () => document })) }) },
+      ItemRequest: { find: () => ({ sort: () => ({ lean: async () => items }) }) },
+    } };
+    await server.close();
+    server = await startTestServer(app);
+
+    const { status, body } = await board();
+
+    expect(status).to.equal(200);
+    // Fixture requests quick-1 and item-1 must not appear: the board ignores the mock store here.
+    expect(ids(body)).to.deep.equal(["item-8", "quick-7"]);
+  });
 });

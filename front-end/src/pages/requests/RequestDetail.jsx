@@ -109,7 +109,10 @@ function RequestView({ initialRequest }) {
       })
       navigate(`/inbox?conversation=${conversationId}`)
     } catch (error) {
-      setErrors({ form: `Could not send your response. ${error.message}` })
+      // The server names the fields it rejected (#200); show those next to their fields.
+      const fields = Object.fromEntries(Object.entries(error.errors ?? {})
+        .filter(([field]) => ['listingId', 'message', 'totalPrice'].includes(field)))
+      setErrors({ ...fields, form: `Could not send your response. ${error.message}` })
       setSending(false)
     }
   }
@@ -186,7 +189,7 @@ function RequestView({ initialRequest }) {
 
           <label>
             <span id="request-response-message-label">Message</span>
-            <textarea name="message" id="request-response-message" aria-labelledby="request-response-message-label" aria-invalid={Boolean(errors.message) || undefined} aria-describedby={errors.message ? 'request-response-message-error' : undefined} rows="3" value={form.message} onChange={handleChange}
+            <textarea name="message" id="request-response-message" aria-labelledby="request-response-message-label" aria-invalid={Boolean(errors.message) || undefined} aria-describedby={errors.message ? 'request-response-message-error' : undefined} rows="3" maxLength={1000} value={form.message} onChange={handleChange}
               placeholder="My projector is available for those dates."
               className="ds-field" />
             {errors.message && <span className="ds-message-error" id="request-response-message-error" role="alert">{errors.message}</span>}

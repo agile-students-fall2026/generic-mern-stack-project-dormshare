@@ -18,7 +18,7 @@ function Welcome() {
           <Link className="ds-button ds-button--primary" to="/signup">Create an account</Link>
           <Link className="ds-button ds-button--secondary" to="/login">Sign in</Link>
         </nav>
-        <p className="ds-account-help ds-welcome-note">Demo account access. Account changes reset when you reload.</p>
+        <p className="ds-account-help ds-welcome-note">Use your NYU account, or try a sample account from the sign-in page.</p>
       </section>
     </main>
   )

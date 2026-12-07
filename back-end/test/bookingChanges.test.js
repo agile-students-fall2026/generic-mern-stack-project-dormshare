@@ -172,6 +172,7 @@ describe("Extension (#95) and cancellation (#99) routes", () => {
         Object.assign(rental(303), {
           terms: { ...rental(303).terms, pricePerDay: badRate },
           status: "extension_requested", endDate: "2030-01-05", totalPrice: 20,
+          extensionRequest: { newEndDate: "2030-01-08", status: "pending" },
         });
         const { body } = await api("PATCH", "/303/extensions", { approve: true });
         expect(body.totalPrice, String(badRate)).to.equal(32);
@@ -241,6 +242,34 @@ describe("Extension (#95) and cancellation (#99) routes", () => {
 
     it("returns 404 for an unknown booking", async () => {
       expect((await api("POST", "/999/cancel")).status).to.equal(404);
+    });
+  });
+
+  describe("extra days already booked (#208)", () => {
+    const taken = "The item is booked by someone else for those extra days.";
+
+    it("refuses an extension into another confirmed booking", async () => {
+      // 401 (kettle, borrowed by owner-1) ends 2030-02-03; 501 holds it from 2030-03-01.
+      const { status, body } = await api("POST", "/401/extensions", { newEndDate: "2030-03-02" });
+      expect(status).to.equal(409);
+      expect(body.error).to.equal(taken);
+      expect(rental(401).status).to.equal("active");
+      expect(rental(401).extensionSequence).to.equal(undefined);
+      // Up to the day it's picked up again is fine.
+      expect((await api("POST", "/401/extensions", { newEndDate: "2030-03-01" })).status).to.equal(201);
+    });
+
+    it("refuses to approve an extension whose days were booked after it was asked", async () => {
+      data.rentals.push({
+        ...rental(301), id: 305, startDate: "2030-01-06", endDate: "2030-01-09", status: "confirmed",
+      });
+      const { status, body } = await api("PATCH", "/303/extensions", { approve: true });
+      expect(status).to.equal(409);
+      expect(body.error).to.equal(taken);
+      expect(rental(303)).to.include({ status: "extension_requested", endDate: "2030-01-05", totalPrice: 20 });
+      expect(rental(303).extensionRequest).to.deep.equal({ newEndDate: "2030-01-08", status: "pending" });
+      // Declining still works.
+      expect((await api("PATCH", "/303/extensions", { approve: false })).body.status).to.equal("active");
     });
   });
 
