@@ -71,13 +71,19 @@ mockDataRouter.get("/mock-data", async (request, response) => {
     }) };
   }) : [];
 
+  // Public names only. With persisted accounts (#201) the directory comes from the
+  // users collection, not the Mockaroo sample users.
+  const { accounts } = app.locals;
+  const directory = accounts.persistent ? await accounts.directory() : data.users;
+
+  // Quick Borrow requests are no longer sent: the board loads them from MongoDB
+  // through /api/requests-board (#213), and no page reads them from here.
   response.json({
-    users: data.users.map((user) => ({ id: user.id,
+    users: directory.map((user) => ({ id: user.id,
       name: user.kind === "registered" || user.id.startsWith("account-") ? "DormShare student" : user.name,
       ...(user.completedRentals == null ? {} : { completedRentals: user.completedRentals }),
     })),
     listings, rentals, conversations, itemRequests,
     reviews: data.reviews.filter((review) => matchesBooking(review, rentalsById)),
-    quickBorrowRequests: userId ? data.quickBorrowRequests ?? [] : [],
   });
 });

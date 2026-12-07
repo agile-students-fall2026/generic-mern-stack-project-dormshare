@@ -29,6 +29,8 @@ describe("Atlas bootstrap from the database (#219, explicit opt-in)", function (
   // The old shared store still holds a rental and item request for the viewer; with
   // the models registered, neither should reach the bootstrap.
   const data = mockData();
+  // A Mockaroo-only sample user, who is not in the users collection.
+  data.users.push({ id: "mockaroo-9", name: "Sample person" });
   let connection;
   let app;
   let server;
@@ -132,6 +134,13 @@ describe("Atlas bootstrap from the database (#219, explicit opt-in)", function (
       for (const key of ["_id", "__v", "updatedAt", "sourceOfferId"]) assert.equal(Object.hasOwn(record, key), false);
     }
     assert.doesNotThrow(() => validateMockData(body), "the frontend accepts the bootstrap");
+  });
+
+  it("takes users from the users collection and leaves Quick Borrow to the board", async () => {
+    const body = await bootstrap("student-2");
+    assert.deepEqual(body.users.map((user) => user.id).sort(), ["owner-1", "student-2", "student-3", "student-4"]);
+    for (const user of body.users) assert.deepEqual(Object.keys(user).sort(), ["id", "name"]);
+    assert.equal(Object.hasOwn(body, "quickBorrowRequests"), false);
   });
 
   it("sends only the viewer's item requests and the ones they responded to", async () => {

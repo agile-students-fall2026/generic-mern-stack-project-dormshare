@@ -25,7 +25,6 @@ export function setCurrentUserId(id) {
   conversations = []
   reviews = []
   itemRequests = []
-  quickBorrowRequests = []
   loading = undefined
   for (const listener of identityListeners) listener()
 }
@@ -36,7 +35,6 @@ let rentals = []
 let conversations = []
 let reviews = []
 let itemRequests = []
-let quickBorrowRequests = []
 let loading
 
 const sameId = (first, second) => String(first) === String(second)
@@ -56,7 +54,6 @@ export function loadMockData() {
         conversations = data.conversations
         reviews = data.reviews
         itemRequests = data.itemRequests
-        quickBorrowRequests = data.quickBorrowRequests ?? []
       })
       .catch((error) => {
         if (revision === identityRevision) loading = undefined
@@ -201,11 +198,6 @@ export function cacheConversation(conversation) {
     ? conversations.map((item) => sameId(item.id, cached.id) ? cached : item)
     : [...conversations, cached]
   return structuredClone(cached)
-}
-
-// Quick Borrow requests from the shared Mockaroo data (not the ones saved in localStorage).
-export function getSharedQuickBorrowRequests() {
-  return structuredClone(quickBorrowRequests)
 }
 
 export function getItemRequests() {

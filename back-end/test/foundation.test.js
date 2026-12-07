@@ -34,7 +34,9 @@ describe("Backend foundation", () => {
     expect(app.locals.mockDataStore).to.equal(store);
     const response = await fetch(`${server.baseUrl}/api/mock-data`, { headers: { authorization: `Bearer ${ownerToken}` } });
     expect(response.status).to.equal(200);
-    expect(await response.json()).to.deep.equal(mockData());
+    // Quick Borrow requests load through the requests board since #213 (#219).
+    const { quickBorrowRequests, ...shared } = mockData();
+    expect(await response.json()).to.deep.equal(shared);
 
     const data = await app.locals.mockDataStore.load();
     data.rentals[0].status = "active";
