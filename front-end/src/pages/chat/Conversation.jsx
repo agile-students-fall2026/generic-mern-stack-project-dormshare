@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import OfferForm from './OfferForm'
-import { createUpdateCounter, draftAfterSend } from './conversationState'
+import { createChatSync, draftAfterSend } from './conversationState'
 import { useAutoRefresh } from './useAutoRefresh'
 import { CURRENT_USER_ID, formatDate, getListing } from '../../services/bookings'
 import ListingImage from '../../components/ListingImage.jsx'
 import { formatSentAt, getLatestOffer, getOtherParticipant, getPendingOffer } from '../../services/chat'
 import {
-  acceptChatOffer, declineChatOffer, fetchConversation, sendChatMessage, sendChatOffer,
+  acceptChatOffer, declineChatOffer, fetchConversation, loadConversation, sendChatMessage, sendChatOffer,
 } from '../../services/chatApi'
+import { cacheConversation } from '../../services/mockDataService'
 
 const OFFER_STATUS_LABELS = {
   pending: 'Waiting for reply',
@@ -71,23 +72,17 @@ function ConversationView({ initialConversation }) {
   const [offerFormOpen, setOfferFormOpen] = useState(false)
   const [pending, setPending] = useState(false)
   const [actionError, setActionError] = useState(null)
-  const [updates] = useState(createUpdateCounter)
+  // Keeps this chat in step with the server. A refresh is skipped while any of your
+  // own changes (message, offer, accept, decline) is saving, and its result is shown
+  // and cached only if nothing newer came first, so it can't roll anything back.
+  const [sync] = useState(() => createChatSync({
+    load: () => loadConversation(initialConversation.id),
+    apply: (next) => setConversation(cacheConversation(next)),
+  }))
+  const showConversation = (next) => sync.show(next)
 
-  // Every change to the conversation goes through here, so a slower, older refresh
-  // can tell it has been overtaken.
-  const showConversation = (next) => {
-    updates.next()
-    setConversation(next)
-  }
-
-  // Picks up messages and offer changes from the other student. Skipped while one of
-  // your own changes is saving, and dropped if anything newer was shown meanwhile.
-  useAutoRefresh(async () => {
-    if (pending) return
-    const check = updates.next()
-    const fresh = await fetchConversation(conversation.id)
-    if (updates.isLatest(check)) setConversation(fresh)
-  })
+  // Picks up messages and offer changes from the other student.
+  useAutoRefresh(() => sync.refresh())
 
   const listing = getListing(conversation.listingId)
   const other = getOtherParticipant(conversation, CURRENT_USER_ID)
@@ -106,15 +101,11 @@ function ConversationView({ initialConversation }) {
     setPending(true)
     setActionError(null)
     try {
-      await action()
+      await sync.save(action)
       return true
     } catch (error) {
       setActionError(error)
-      const refresh = updates.next()
-      fetchConversation(conversation.id).then(
-        (fresh) => { if (updates.isLatest(refresh)) setConversation(fresh) },
-        () => {},
-      )
+      sync.refresh().catch(() => {})
       return false
     } finally {
       setPending(false)
@@ -132,8 +123,9 @@ function ConversationView({ initialConversation }) {
   }
 
   // Rejects on failure so the offer form can show the message and keep its values.
+  // Counts as saving, so refreshes pause until the offer is saved or fails.
   const handleOffer = async (offer) => {
-    showConversation(await sendChatOffer(conversation.id, offer))
+    await sync.save(async () => showConversation(await sendChatOffer(conversation.id, offer)))
     setOfferFormOpen(false)
   }
 

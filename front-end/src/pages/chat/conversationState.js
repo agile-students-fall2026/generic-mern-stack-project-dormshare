@@ -51,3 +51,42 @@ export function createUpdateCounter() {
     isLatest: (id) => id === latest,
   }
 }
+
+// Keeps one open chat in step with the server (#176). `load` fetches the chat without
+// touching the shared cache, and `apply` shows a chat and saves it to the cache.
+// - save(work) runs one of the user's own changes (message, offer, accept, decline).
+//   While any change is saving, refreshes are skipped. If `work` rejects, so does
+//   save(), so callers like the offer form can show the error and keep their values.
+// - show(chat) shows a change's result straight away.
+// - refresh() loads the chat and applies it only if nothing newer was shown and no
+//   change started in the meantime, so a slow refresh can never roll back the screen
+//   or the cache.
+export function createChatSync({ load, apply }) {
+  let version = 0
+  let saving = 0
+  return {
+    get saving() { return saving > 0 },
+    async save(work) {
+      saving += 1
+      version += 1
+      try {
+        return await work()
+      } finally {
+        saving -= 1
+      }
+    },
+    show(chat) {
+      version += 1
+      apply(chat)
+    },
+    async refresh() {
+      if (saving > 0) return false
+      const check = ++version
+      const fresh = await load()
+      if (check !== version || saving > 0) return false
+      apply(fresh)
+      return true
+    },
+  }
+}
+
