@@ -1,33 +1,32 @@
-// Quick Borrow routes (#114). Read and add requests in the shared mock data store (#88);
-// nothing is saved to a database yet.
+// Quick Borrow routes (#114, #213). Requests are stored in MongoDB when the shared
+// database registers the QuickBorrowRequest model, else in the mock data store (#88).
 //
 // A Quick Borrow request looks like:
 //   { id, requesterId, itemName, neededBy, neededTime, borrowDuration,
 //     approximateArea, details, status: "open", createdAt }
 import { Router } from "express";
 import { isDate } from "./bookings.js";
+import { quickBorrowStore } from "../services/quickBorrow.js";
 
 export const quickBorrowRouter = Router();
 
-// Load the shared data before every quick borrow route.
+// Pick the store for this request.
 quickBorrowRouter.use(async (request, _response, next) => {
-  request.data = await request.app.locals.mockDataStore.load();
+  request.quickBorrow = await quickBorrowStore(request.app.locals);
   next();
 });
 
 // Every open request, newest first.
-quickBorrowRouter.get("/", (request, response) => {
-  const requests = [...request.data.quickBorrowRequests].sort((a, b) =>
-    b.createdAt.localeCompare(a.createdAt),
-  );
-  response.json(requests);
+quickBorrowRouter.get("/", async (request, response) => {
+  const requests = await request.quickBorrow.list();
+  response.json(requests.sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
 });
 
 const REQUIRED_TEXT = ["itemName", "borrowDuration", "approximateArea", "details"];
 
 // Add a request from the current user. neededTime is optional, the rest are required.
-quickBorrowRouter.post("/", (request, response) => {
-  const { data, currentUserId } = request;
+quickBorrowRouter.post("/", async (request, response) => {
+  const { currentUserId } = request;
   const body = request.body ?? {};
   const { neededBy, neededTime = "" } = body;
 
@@ -41,8 +40,7 @@ quickBorrowRouter.post("/", (request, response) => {
     return response.status(400).json({ error: "neededTime must be text." });
   }
 
-  const quickBorrowRequest = {
-    id: Math.max(0, ...data.quickBorrowRequests.map((item) => item.id)) + 1,
+  const quickBorrowRequest = await request.quickBorrow.create({
     requesterId: currentUserId,
     itemName: body.itemName.trim(),
     borrowDuration: body.borrowDuration.trim(),
@@ -52,7 +50,6 @@ quickBorrowRouter.post("/", (request, response) => {
     neededTime,
     status: "open",
     createdAt: new Date().toISOString(),
-  };
-  data.quickBorrowRequests.push(quickBorrowRequest);
+  });
   response.status(201).json(quickBorrowRequest);
 });
