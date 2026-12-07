@@ -5,6 +5,7 @@ import { counterSchema } from "./counter.js";
 import { itemRequestSchema } from "./itemRequest.js";
 import { userSchema } from "./user.js";
 import { listingSchema } from "./listing.js";
+import { savedItemSchema } from "./savedItem.js";
 import { quickBorrowRequestSchema } from "./quickBorrowRequest.js";
 import { reportSchema } from "./report.js";
 import { recoveryStateSchema, recoveryLimitSchema } from "./recovery.js";
@@ -22,6 +23,7 @@ const definitions = {
   BookingLock: { schema: bookingLockSchema, collection: "bookingLocks" },
   Conversation: { schema: conversationSchema, collection: "conversations" },
   Message: { schema: messageSchema, collection: "messages" },
+  SavedItem: { schema: savedItemSchema, collection: "savedItems" },
   ItemRequest: { schema: itemRequestSchema, collection: "itemRequests" },
   RecoveryState: { schema: recoveryStateSchema, collection: "recoveryStates" },
   RecoveryLimit: { schema: recoveryLimitSchema, collection: "recoveryLimits" },
