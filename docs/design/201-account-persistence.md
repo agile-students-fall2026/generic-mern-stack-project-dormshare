@@ -1,5 +1,12 @@
 # Account persistence
 
+Current signup email behavior is specified in
+[the #239 interface](239-signup-email-interface.md). It replaces the earlier
+on-screen code response with Brevo delivery and real resend. Public verification
+uses the new persistent service. The legacy repository `verify` helper remains
+only for isolated historical fixture tests. JWT and recovery were completed in
+#202 and #204 after this original persistence plan.
+
 Implements #201 against the shared contract in `197-database-contract.md`.
 The base is the reviewed validation branch at `5709c9f`. Connection and
 validation code must reach master before this change merges.

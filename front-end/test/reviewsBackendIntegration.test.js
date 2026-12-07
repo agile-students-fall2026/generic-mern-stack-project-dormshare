@@ -65,7 +65,7 @@ test('authenticated student reviews a completed rental through Express', async (
     'Password123!'
   )
 
-  await session.verifyEmail(signup.demoCode)
+  await session.verifyEmail(app.locals.verificationMessages.filter((message) => message.to === signup.user.email).at(-1).code)
 
   const user = await session.signIn(
     'reviewtester@nyu.edu',

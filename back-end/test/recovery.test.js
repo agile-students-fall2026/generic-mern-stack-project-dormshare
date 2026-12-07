@@ -57,7 +57,7 @@ async function withServer(test, options = {}) {
     const { status, body } = await api("/auth/signup", account);
     expect(status).to.equal(201);
     if (verify) {
-      const result = await api("/auth/verify", { email: account.email, code: body.demoCode });
+      const result = await api("/auth/verify", { email: account.email, code: app.locals.verificationMessages.filter((message) => message.to === account.email).at(-1).code });
       expect(result.status).to.equal(200);
     }
     return body.user;

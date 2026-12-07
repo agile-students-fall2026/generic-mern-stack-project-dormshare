@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { chatStore } from "../services/conversations.js";
 import { requireUser } from "../middleware/currentUser.js";
 
 const sameId = (a, b) => String(a) === String(b);
@@ -129,8 +130,9 @@ export function createNotificationsRouter() {
   };
   const list = async (request) => {
     const data = await request.app.locals.mockDataStore.load();
+    const conversations = await chatStore(request.app).forUser(request.currentUserId);
     const read = readIds(request.currentUserId);
-    return generate(data, request.currentUserId).map((item) => ({
+    return generate({ ...data, conversations }, request.currentUserId).map((item) => ({
       ...item, isRead: read.has(item.id),
     }));
   };

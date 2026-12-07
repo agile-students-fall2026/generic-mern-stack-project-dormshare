@@ -1,5 +1,9 @@
 import { Router } from "express";
 import { reportReasons } from "../../shared/options.mjs";
+import { chatStore } from "../services/conversations.js";
+import { isImageName, maxDescriptionLength, reportJSON } from "../models/report.js";
+
+export { maxDescriptionLength };
 
 export const reportsRouter = Router();
 export const communityRulesRouter = Router();
@@ -25,19 +29,11 @@ export const communityRules = [
 const text = (value) => (typeof value === "string" ? value.trim() : "");
 const sameId = (first, second) => first === second || String(first) === String(second);
 
-// A record id sent by the client: absent, text, or a whole number. Anything else
-// (objects, arrays, booleans, floats) is rejected before any lookup runs.
-const isIdInput = (value) =>
-  value === undefined || value === null || typeof value === "string" || Number.isSafeInteger(value);
 const hasId = (value) => value !== undefined && value !== null && value !== "";
 
-export const maxDescriptionLength = 2000;
-const maxImageNameLength = 255;
-// A plain file name: no folders, angle brackets, control characters or invisible
-// text-direction marks (which can disguise an extension, as in "photo\u202egpj.exe").
-const isImageName = (value) =>
-  value.length <= maxImageNameLength && ![".", ".."].includes(value) &&
-  !/[\\/<>\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/.test(value);
+const isIdInput = (value) => !hasId(value) ||
+  ((typeof value === "number" || typeof value === "string") &&
+    /^[1-9]\d*$/.test(String(value)) && Number.isSafeInteger(Number(value)));
 
 reportsRouter.post("/", async (request, response) => {
   const { reason, description, imageName = "", rentalId, listingId, conversationId } = request.body ?? {};
@@ -48,18 +44,27 @@ reportsRouter.post("/", async (request, response) => {
     return response.status(400).json({ error: "Invalid report details." });
   }
 
-  const data = await request.app.locals.mockDataStore.load();
+  const { database, mockDataStore } = request.app.locals;
+  const Report = database?.models?.Report;
+  const data = Report ? null : await mockDataStore.load();
   const { currentUserId } = request;
-  // A report can only point at records the reporter is part of. Unknown records and
-  // other people's records get the same answer, so ids can't be probed.
-  const rental = hasId(rentalId)
-    ? data.rentals.find((item) => sameId(item.id, rentalId) &&
-        (sameId(item.ownerId, currentUserId) || sameId(item.borrowerId, currentUserId)))
-    : undefined;
-  const conversation = hasId(conversationId)
-    ? data.conversations.find((item) => sameId(item.id, conversationId) &&
-        item.participantIds.some((id) => sameId(id, currentUserId)))
-    : undefined;
+
+  const rental = !hasId(rentalId) ? undefined : Report
+    ? await database.models.Booking.findOne({
+        id: Number(rentalId),
+        $or: [{ ownerId: currentUserId }, { borrowerId: currentUserId }],
+      }).select("id listingId -_id").lean()
+    : data.rentals.find((item) => sameId(item.id, rentalId) &&
+        (sameId(item.ownerId, currentUserId) || sameId(item.borrowerId, currentUserId)));
+
+  const found = !hasId(conversationId) ? null : Report
+    ? await database.models.Conversation.findOne({
+        id: Number(conversationId), participantIds: currentUserId,
+      }).select("id listingId participantIds -_id").lean()
+    : await chatStore(request.app).find(Number(conversationId));
+
+  const conversation = found?.participantIds.some((id) => sameId(id, currentUserId))
+    ? found : undefined;
   if ((hasId(rentalId) && !rental) || (hasId(conversationId) && !conversation)) {
     return response.status(400).json({ error: "Invalid report details." });
   }
@@ -74,36 +79,44 @@ reportsRouter.post("/", async (request, response) => {
   // A listing reached through the reporter's own rental or conversation is always
   // allowed. One reported directly must be published or the reporter's own.
   const viaRecord = rental?.listingId ?? conversation?.listingId;
-  const listing = viaRecord !== undefined
-    ? data.listings.find((item) => sameId(item.id, viaRecord))
-    : hasId(listingId)
-      ? data.listings.find((item) => sameId(item.id, listingId) &&
-          (item.status === "published" || sameId(item.ownerId, currentUserId)))
-      : undefined;
+  const targetId = viaRecord ?? (hasId(listingId) ? listingId : undefined);
+  const listing = targetId === undefined ? undefined : Report
+    ? await database.models.Listing.findOne({
+        id: Number(targetId),
+        ...(viaRecord === undefined ? {
+          $or: [{ status: "published" }, { ownerId: currentUserId }],
+        } : {}),
+      }).select("id -_id").lean()
+    : data.listings.find((item) => sameId(item.id, targetId) &&
+        (viaRecord !== undefined || item.status === "published" ||
+          sameId(item.ownerId, currentUserId)));
   if (viaRecord === undefined && hasId(listingId) && !listing) {
     return response.status(400).json({ error: "Invalid report details." });
   }
 
-  data.reports ??= [];
   const report = {
-    id: `DS-${data.reports.length + 101}`,
+    id: `DS-${Report ? await database.allocateId("report") : (data.reports ??= []).length + 101}`,
     reporterId: currentUserId,
-    rentalId: rental ? String(rental.id) : "",
-    conversationId: conversation ? String(conversation.id) : "",
-    listingId: listing ? String(listing.id) : "",
+    rentalId: rental?.id,
+    conversationId: conversation?.id,
+    listingId: listing?.id,
     reason,
     description: trimmed,
     imageName: imageName.trim(),
     status: "awaiting moderator review",
     createdAt: new Date().toISOString(),
   };
-  data.reports.push(report);
+  if (Report) return response.status(201).json(await Report.create(report));
+  data.reports.push(reportJSON(null, report));
   response.status(201).json(report);
 });
 
 reportsRouter.get("/:id", async (request, response) => {
-  const data = await request.app.locals.mockDataStore.load();
-  const report = (data.reports ?? []).find((item) => item.id === request.params.id);
+  const Report = request.app.locals.database?.models?.Report;
+  const report = Report
+    ? await Report.findOne({ id: request.params.id, reporterId: request.currentUserId })
+    : ((await request.app.locals.mockDataStore.load()).reports ?? [])
+        .find((item) => item.id === request.params.id);
   // Other users get the same 404, so report ids can't be probed.
   if (!report || report.reporterId !== request.currentUserId) {
     return response.status(404).json({ error: "Report not found." });

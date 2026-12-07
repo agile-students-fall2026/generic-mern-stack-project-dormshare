@@ -1,66 +1,75 @@
-// Item request routes (#105). Requests live in the shared mock data store (#88).
-// Responding opens or continues a chat with the requester, using the same message
-// helpers as the conversation routes.
+// Item request routes (#105). Requests are stored in MongoDB when the database is
+// connected (#212), otherwise in the shared mock data store; see services/itemRequests.js.
+// Responding opens or continues a chat with the requester through the chat service
+// (#210), in the same transaction that records the response.
 import { Router } from "express";
-import { earliestToday, isDate } from "./bookings.js";
-import { addOffer, addTextMessage, roundCents } from "../services/conversations.js";
-import { getOpenItemRequests } from "../services/itemRequests.js";
+import { body } from "express-validator";
+import { earliestToday } from "./bookings.js";
+import { HttpError } from "../errors.js";
+import { bodyId, isCalendarDate, validateRequest } from "../middleware/validateRequest.js";
+import { ITEM_REQUEST_LIMITS as LIMITS } from "../models/itemRequest.js";
+import { chatStore, findListing, MAX_MESSAGE_LENGTH, roundCents } from "../services/conversations.js";
+import { itemRequestForViewer as forViewer, itemRequestStore } from "../services/itemRequests.js";
 
 export const itemRequestsRouter = Router();
 
 const sameId = (a, b) => String(a) === String(b);
-const text = (value) => (typeof value === "string" ? value.trim() : "");
-const asObject = (body) => (body && typeof body === "object" && !Array.isArray(body) ? body : {});
 const fail = (response, status, error) => response.status(status).json({ error });
+const isIdParam = (value) => /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value));
 
-// Text limits keep one long request from breaking the board layout.
-const LIMITS = { itemName: 100, approximateArea: 100, details: 1000, message: 1000 };
-
-// Only the requester sees every response. Other students see just their own, so
-// they can't tell who else replied. Returns a copy; the stored request is unchanged.
-const forViewer = (itemRequest, userId) =>
-  sameId(itemRequest.requesterId, userId)
-    ? itemRequest
-    : { ...itemRequest, responses: itemRequest.responses.filter((item) => sameId(item.responderId, userId)) };
-
-// Load the shared data before every item request route.
-itemRequestsRouter.use(async (request, _response, next) => {
-  request.data = await request.app.locals.mockDataStore.load();
+itemRequestsRouter.use((request, _response, next) => {
+  request.itemRequests = itemRequestStore(request.app);
   next();
 });
 
-// Load the request named in the URL, or answer 404.
-itemRequestsRouter.param("id", (request, response, next, id) => {
-  request.itemRequest = request.data.itemRequests.find((item) => sameId(item.id, id));
+// Load the request named in the URL, or answer 404. Malformed IDs can't exist.
+itemRequestsRouter.param("id", async (request, response, next, id) => {
+  request.itemRequest = isIdParam(id) ? await request.itemRequests.find(Number(id)) : null;
   if (!request.itemRequest) return fail(response, 404, "Item request not found.");
   next();
 });
 
+// ---- Validation (shared #200 express-validator middleware) ----
 // Per-field messages match the create form, so the frontend can show each one by its field.
-function itemRequestErrors({ itemName, neededBy, neededUntil, approximateArea, targetPrice = null, details = "" }) {
-  const errors = {};
-  if (!text(itemName)) errors.itemName = "Say what you need.";
-  else if (text(itemName).length > LIMITS.itemName) errors.itemName = `Keep it under ${LIMITS.itemName} characters.`;
-  if (!isDate(neededBy)) errors.neededBy = "Pick the date you need it from.";
-  else if (neededBy < earliestToday()) errors.neededBy = "This date cannot be in the past.";
-  if (!isDate(neededUntil)) errors.neededUntil = "Pick the date you need it until.";
-  else if (!errors.neededBy && neededUntil <= neededBy) errors.neededUntil = "Must be after the start date.";
-  if (!text(approximateArea)) errors.approximateArea = "Add an approximate area.";
-  else if (text(approximateArea).length > LIMITS.approximateArea) {
-    errors.approximateArea = `Keep it under ${LIMITS.approximateArea} characters.`;
-  }
-  if (targetPrice !== null &&
-      !(Number.isFinite(targetPrice) && targetPrice >= 0 && Number.isFinite(roundCents(targetPrice)))) {
-    errors.targetPrice = "Enter $0 or more, or leave it blank.";
-  }
-  if (typeof details !== "string") errors.details = "Details must be text.";
-  else if (details.trim().length > LIMITS.details) errors.details = `Keep it under ${LIMITS.details} characters.`;
-  return errors;
-}
+
+const requiredText = (field, message, max) => body(field)
+  .isString().withMessage(message).bail()
+  .trim().notEmpty().withMessage(message).bail()
+  .isLength({ max }).withMessage(`Keep it under ${max} characters.`);
+
+const isValidStart = (value) => isCalendarDate(value) && value >= earliestToday();
+
+const validateCreate = validateRequest([
+  requiredText("itemName", "Say what you need.", LIMITS.itemName),
+  body("neededBy").custom(isCalendarDate).withMessage("Pick the date you need it from.").bail()
+    .custom((value) => value >= earliestToday()).withMessage("This date cannot be in the past."),
+  // The end date is only compared with a valid start date, like the create form.
+  body("neededUntil").custom(isCalendarDate).withMessage("Pick the date you need it until.").bail()
+    .custom((value, { req }) => !isValidStart(req.body?.neededBy) || value > req.body.neededBy)
+    .withMessage("Must be after the start date."),
+  requiredText("approximateArea", "Add an approximate area.", LIMITS.approximateArea),
+  body("targetPrice").optional({ values: "null" })
+    .custom((value) => Number.isFinite(value) && value >= 0 && Number.isFinite(roundCents(value)))
+    .withMessage("Enter $0 or more, or leave it blank."),
+  body("details").optional().isString().withMessage("Details must be text.").bail()
+    .trim().isLength({ max: LIMITS.details }).withMessage(`Keep it under ${LIMITS.details} characters.`),
+], { message: "Invalid item request." });
+
+const validateResponse = validateRequest([
+  bodyId("listingId").withMessage("A positive integer listingId is required."),
+  body("message").optional().isString().withMessage("message must be text.").bail()
+    .trim().isLength({ max: MAX_MESSAGE_LENGTH })
+    .withMessage(`message must be ${MAX_MESSAGE_LENGTH} characters or fewer.`),
+  body("totalPrice").optional().custom((value) => Number.isFinite(value) && value >= 0)
+    .withMessage("totalPrice must be a number of 0 or more."),
+], { message: "Invalid response." });
+
+// ---- Routes ----
 
 // Open requests for the board, newest first. Shares the board's definition of "open".
-itemRequestsRouter.get("/", (request, response) => {
-  response.json(getOpenItemRequests(request.data).map((item) => forViewer(item, request.currentUserId)));
+itemRequestsRouter.get("/", async (request, response) => {
+  const open = await request.itemRequests.open();
+  response.json(open.map((item) => forViewer(item, request.currentUserId)));
 });
 
 itemRequestsRouter.get("/:id", (request, response) => {
@@ -68,99 +77,94 @@ itemRequestsRouter.get("/:id", (request, response) => {
 });
 
 // The server sets the ID, requester, status, responses, and time.
-itemRequestsRouter.post("/", (request, response) => {
-  const body = asObject(request.body);
-  const errors = itemRequestErrors(body);
-  if (Object.keys(errors).length > 0) {
-    return response.status(400).json({ error: "Invalid item request.", errors });
-  }
-
-  const { data } = request;
-  const itemRequest = {
-    id: Math.max(0, ...data.itemRequests.map((item) => item.id)) + 1,
+itemRequestsRouter.post("/", validateCreate, async (request, response) => {
+  const { itemName, neededBy, neededUntil, approximateArea, targetPrice, details } = request.validated.body;
+  const itemRequest = await request.itemRequests.create({
     requesterId: request.currentUserId,
-    itemName: body.itemName.trim(),
-    neededBy: body.neededBy,
-    neededUntil: body.neededUntil,
-    approximateArea: body.approximateArea.trim(),
-    targetPrice: body.targetPrice == null ? null : roundCents(body.targetPrice),
-    details: (body.details ?? "").trim(),
+    itemName,
+    neededBy,
+    neededUntil,
+    approximateArea,
+    targetPrice: targetPrice == null ? null : roundCents(targetPrice),
+    details: details ?? "",
     status: "open",
     responses: [],
     createdAt: new Date().toISOString(),
-  };
-  data.itemRequests.push(itemRequest);
+  });
   response.status(201).json(itemRequest);
 });
+
+// You can't respond to your own request or a closed one. Checked before the body,
+// so these answers don't depend on what was sent.
+function canRespond(request, response, next) {
+  const { itemRequest, currentUserId } = request;
+  if (sameId(itemRequest.requesterId, currentUserId)) {
+    return fail(response, 403, "You cannot respond to your own request.");
+  }
+  if (itemRequest.status !== "open") return fail(response, 409, "This request is closed.");
+  next();
+}
 
 // A response opens (or continues) a chat with the requester about one of the
 // responder's published listings: a message, an offer for the requested dates, or both.
 // The response keeps the IDs of the messages it sent, so the requester's summary
 // ignores older messages in the same chat.
-itemRequestsRouter.post("/:id/responses", (request, response) => {
-  const { data, itemRequest, currentUserId } = request;
-  if (sameId(itemRequest.requesterId, currentUserId)) {
-    return fail(response, 403, "You cannot respond to your own request.");
-  }
-  if (itemRequest.status !== "open") return fail(response, 409, "This request is closed.");
-
-  const { listingId, message = "", totalPrice } = asObject(request.body);
-  if (typeof message !== "string") return fail(response, 400, "message must be text.");
-  if (message.trim().length > LIMITS.message) {
-    return fail(response, 400, `message must be ${LIMITS.message} characters or fewer.`);
-  }
-  if (totalPrice !== undefined && (!Number.isFinite(totalPrice) || totalPrice < 0)) {
-    return fail(response, 400, "totalPrice must be a number of 0 or more.");
-  }
+itemRequestsRouter.post("/:id/responses", canRespond, validateResponse, async (request, response) => {
+  const { itemRequest, currentUserId, app } = request;
+  const { listingId, message = "", totalPrice } = request.validated.body;
   const total = totalPrice === undefined ? undefined : roundCents(totalPrice);
   if (total !== undefined && !Number.isFinite(total)) return fail(response, 400, "Offer total is too large.");
-  if (!message.trim() && total === undefined) return fail(response, 400, "Send a message, an offer, or both.");
-  if (!Number.isSafeInteger(listingId) || listingId < 1) {
-    return fail(response, 400, "A positive integer listingId is required.");
-  }
+  if (!message && total === undefined) return fail(response, 400, "Send a message, an offer, or both.");
 
-  const listing = data.listings.find((item) =>
-    item.id === listingId && sameId(item.ownerId, currentUserId) && item.status === "published");
-  if (!listing) return fail(response, 400, "Choose one of your published listings.");
+  const listing = await findListing(app, listingId);
+  if (!listing || !sameId(listing.ownerId, currentUserId) || listing.status !== "published") {
+    return fail(response, 400, "Choose one of your published listings.");
+  }
   if (total !== undefined && itemRequest.neededBy < earliestToday()) {
     return fail(response, 409, "This request's dates have already passed.");
   }
 
-  let conversation = data.conversations.find((item) =>
-    item.listingId === listing.id &&
-    item.participantIds.includes(currentUserId) && item.participantIds.includes(itemRequest.requesterId));
-  if (!conversation) {
-    conversation = {
-      id: Math.max(0, ...data.conversations.map((item) => item.id)) + 1,
-      listingId: listing.id,
-      participantIds: [currentUserId, itemRequest.requesterId],
-      messages: [],
-    };
-    data.conversations.push(conversation);
+  // The requester must still have an account. Check it before writing anything,
+  // like starting a chat directly (#210).
+  if (!(await app.locals.accounts.findById(itemRequest.requesterId))) {
+    return fail(response, 404, "Student not found.");
   }
 
-  const messageIds = [];
-  if (message.trim()) messageIds.push(addTextMessage(data, conversation, currentUserId, message.trim()).id);
-  if (total !== undefined) {
-    messageIds.push(addOffer(data, conversation, currentUserId, {
-      totalPrice: total, startDate: itemRequest.neededBy, endDate: itemRequest.neededUntil,
-    }).id);
-  }
+  // Reusing or opening the chat is safe to do first: it is the same chat either way.
+  const chats = chatStore(app);
+  const pair = [currentUserId, itemRequest.requesterId];
+  const conversation = await chats.findBetween(listing.id, pair) ??
+    (await chats.create({ listingId: listing.id, participantIds: pair })).conversation;
 
-  const previous = itemRequest.responses.find((item) => item.conversationId === conversation.id);
-  if (previous) previous.messageIds.push(...messageIds);
-  else itemRequest.responses.push({ responderId: currentUserId, conversationId: conversation.id, messageIds });
+  // The messages and the response are saved together, so a failure (or the request
+  // being closed meanwhile) can't leave messages the request doesn't know about.
+  await request.itemRequests.transaction(async (session) => {
+    const messageIds = [];
+    if (message) messageIds.push((await chats.addText(conversation, currentUserId, message, { session })).id);
+    if (total !== undefined) {
+      messageIds.push((await chats.addOffer(conversation, currentUserId, {
+        totalPrice: total, startDate: itemRequest.neededBy, endDate: itemRequest.neededUntil,
+      }, { session })).id);
+    }
+    const recorded = await request.itemRequests.addResponse(itemRequest, {
+      responderId: currentUserId, conversationId: conversation.id, messageIds,
+    }, { session });
+    if (!recorded) throw new HttpError(409, "This request is closed.");
+  });
 
-  response.status(201).json({ request: forViewer(itemRequest, currentUserId), conversation });
+  const [updated, chat] = await Promise.all([
+    request.itemRequests.find(itemRequest.id), chats.find(conversation.id),
+  ]);
+  response.status(201).json({ request: forViewer(updated, currentUserId), conversation: chat });
 });
 
-itemRequestsRouter.patch("/:id/close", (request, response) => {
+// Only the requester can close a request, and only once (even with two clicks at once).
+itemRequestsRouter.patch("/:id/close", async (request, response) => {
   const { itemRequest } = request;
   if (!sameId(itemRequest.requesterId, request.currentUserId)) {
     return fail(response, 403, "Only the requester can close this request.");
   }
-  if (itemRequest.status === "closed") return fail(response, 409, "This request is already closed.");
-
-  itemRequest.status = "closed";
-  response.json(itemRequest);
+  const closed = await request.itemRequests.close(itemRequest);
+  if (!closed) return fail(response, 409, "This request is already closed.");
+  response.json(closed);
 });
