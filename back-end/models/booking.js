@@ -1,5 +1,5 @@
 import { Schema } from "mongoose";
-import { rentalStatuses } from "../../shared/options.mjs";
+import { itemConditions, rentalStatuses } from "../../shared/options.mjs";
 import { isCalendarDate } from "../middleware/validateRequest.js";
 
 // Booking (#207). One model for regular requests and accepted chat offers.
@@ -9,12 +9,16 @@ const positiveId = { type: Number, min: 1, validate: Number.isSafeInteger };
 const money = { type: Number, min: 0, validate: Number.isFinite };
 const calendarDate = { type: String, validate: { validator: isCalendarDate, message: "Must be a valid YYYY-MM-DD date." } };
 
+// Pickup and return records (#209). Notes are capped like other free text.
+export const HANDOFF_NOTES_LIMIT = 1000;
+const isIsoTime = (value) => typeof value === "string" && !Number.isNaN(Date.parse(value)) &&
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(value);
 const handoffCheck = new Schema({
-  condition: { type: String, required: true },
+  condition: { type: String, required: true, enum: itemConditions },
   accessoriesComplete: { type: Boolean, required: true },
-  notes: { type: String, default: "" },
+  notes: { type: String, default: "", maxlength: HANDOFF_NOTES_LIMIT },
   confirmedBy: { type: String, required: true },
-  confirmedAt: { type: String, required: true },
+  confirmedAt: { type: String, required: true, validate: { validator: isIsoTime, message: "Must be an ISO time." } },
 }, { _id: false });
 
 export const bookingSchema = new Schema({
@@ -64,6 +68,14 @@ bookingSchema.pre("validate", function () {
   if (this.ownerId && this.ownerId === this.borrowerId) {
     this.invalidate("borrowerId", "The borrower cannot own the listing.");
   }
+  // Pickup is confirmed by the borrower and the return by the owner (#209).
+  if (this.pickupCheck?.confirmedBy && this.pickupCheck.confirmedBy !== this.borrowerId) {
+    this.invalidate("pickupCheck.confirmedBy", "Pickup is confirmed by the borrower.");
+  }
+  if (this.returnCheck?.confirmedBy && this.returnCheck.confirmedBy !== this.ownerId) {
+    this.invalidate("returnCheck.confirmedBy", "The return is confirmed by the owner.");
+  }
+  if (this.returnCheck && !this.pickupCheck) this.invalidate("returnCheck", "A return needs a pickup first.");
 });
 
 bookingSchema.index({ ownerId: 1, status: 1 });

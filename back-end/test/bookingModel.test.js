@@ -79,3 +79,36 @@ describe("BookingLock model (#208)", () => {
     } finally { await connection.close(); }
   });
 });
+
+describe("Booking pickup and return records (#209)", () => {
+  const check = (confirmedBy, changes = {}) => ({
+    condition: "As described", accessoriesComplete: true, notes: "", confirmedBy,
+    confirmedAt: "2031-01-01T10:00:00.000Z", ...changes,
+  });
+  const handedOver = (changes = {}) => ({
+    ...booking(), status: "completed",
+    pickupCheck: check("student-2"), returnCheck: check("owner-1"), ...changes,
+  });
+
+  it("stores valid checks and returns them", () => withModel(async (Booking) => {
+    const document = new Booking(handedOver());
+    await document.validate();
+    assert.deepEqual(document.toJSON().pickupCheck, check("student-2"));
+    assert.deepEqual(document.toJSON().returnCheck, check("owner-1"));
+  }));
+
+  it("rejects bad conditions, long notes, bad times and the wrong person", () => withModel(async (Booking) => {
+    for (const changes of [
+      { pickupCheck: check("student-2", { condition: "Fine" }) },
+      { pickupCheck: check("student-2", { accessoriesComplete: "maybe" }) },
+      { pickupCheck: check("student-2", { notes: "x".repeat(1001) }) },
+      { pickupCheck: check("student-2", { confirmedAt: "yesterday" }) },
+      { pickupCheck: check("owner-1") },
+      { returnCheck: check("student-2") },
+      { pickupCheck: undefined },
+    ]) {
+      await assert.rejects(new Booking(handedOver(changes)).validate(), mongoose.Error.ValidationError,
+        JSON.stringify(changes));
+    }
+  }));
+});
