@@ -865,9 +865,23 @@ send approval.
 
 ## Notifications API (#101)
 
-Notifications are derived from the shared rentals, reviews, and conversation
-messages for the current user. Notification read state is stored separately
-in memory per user and resets when the backend restarts.
+Notifications are derived for the current user and are never stored; only the
+read markers are. With the shared database (#217), read state is kept in the
+`notificationReads` collection through the `NotificationRead` model
+(`models/notificationRead.js`): one row per user and notification key, with a
+unique `{ userId, notificationId }` index and no public ID. Marking the same
+notification twice, even at the same moment, keeps one row. Marking unread
+deletes the row. Read-all marks only the notifications the user can see right
+now. Without the model (fixture tests), markers stay in memory per user and
+reset when the backend restarts.
+
+With the Booking and Listing models, rental notifications are built from the
+user's stored bookings and listing titles. Reviews still come from the shared
+store until #216, and bookings made by accepting a chat offer still live in the
+shared store until #211, so they do not notify yet. Chat notifications come from
+the persisted conversations (#210). Run `npm run test:atlas` with
+`TEST_MONGODB_URI` set to check persistence in a dedicated test database
+(`test-atlas/notifications.test.js`).
 
 | Method | Path | Behavior |
 | --- | --- | --- |
