@@ -71,7 +71,7 @@ describe("Account repository fixture compatibility", () => {
     assert.equal((await accounts.updateProfile(input().id, { displayName: "New name", campusArea: "Brooklyn" })).user.name, "New name");
     assert.equal(await accounts.updateProfile("owner-1", { displayName: "Forged" }), null);
     assert.deepEqual(await accounts.directory(), [{ id: "owner-1", name: "Demo owner" },
-      { id: input().id, name: "DormShare student" }]);
+      { id: input().id, name: "New name" }]);
     assert.deepEqual(await accounts.demoUsers(), [{ id: "owner-1", name: "Demo owner", displayName: "Demo owner", campusArea: "", kind: "demo", emailVerified: false }]);
   });
 });
@@ -164,7 +164,8 @@ describe("Persisted account operations", () => {
     const accounts = createAccounts(data);
     await accounts.create(input(), credentials());
     data.records.push({ id: "odd-demo-id", kind: "demo", name: "Sample", displayName: "Sample", campusArea: "Library", emailVerified: false, authVersion: 2 });
-    assert.deepEqual(await accounts.directory(), [{ id: input().id, name: "DormShare student" }, { id: "odd-demo-id", name: "Sample" }]);
+    assert.deepEqual(await accounts.directory(), [{ id: input().id, name: "Test Student" }, { id: "odd-demo-id", name: "Sample" }]);
+    assert.ok(data.calls.some((call) => call.select === "id name displayName"));
     assert.deepEqual(await accounts.demoUsers(), [{ id: "odd-demo-id", kind: "demo", name: "Sample", displayName: "Sample", campusArea: "Library", emailVerified: false }]);
     assert.equal(await accounts.updateProfile("odd-demo-id", { displayName: "Forged", campusArea: "Library" }), null);
     const profile = await accounts.updateProfile(input().id, { displayName: "Updated", campusArea: "Library" });

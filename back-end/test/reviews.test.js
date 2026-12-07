@@ -113,7 +113,7 @@ describe("Reviews and reputation API (#96)", () => {
       data.users.push({
         id: "account-test123",
         name: "Private Student",
-        displayName: "Private Student",
+        displayName: "Chosen Student",
         email: "private@nyu.edu",
         campusArea: "Private residence",
         emailVerified: true,
@@ -124,7 +124,7 @@ describe("Reviews and reputation API (#96)", () => {
       expect(result.status).to.equal(200);
       expect(result.body.user).to.deep.equal({
         id: "account-test123",
-        name: "DormShare student",
+        name: "Chosen Student",
       });
       expect(JSON.stringify(result.body)).not.to.include("private@nyu.edu");
       expect(JSON.stringify(result.body)).not.to.include("Private residence");

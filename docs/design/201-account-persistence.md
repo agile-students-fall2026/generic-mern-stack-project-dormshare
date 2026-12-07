@@ -73,8 +73,9 @@ samples or creates accounts automatically.
 
 A temporary feature-directory wrapper merges only safe User projections into
 the unmigrated feature store. Preserve references to all feature arrays so their
-existing updates still work. Registered names remain DormShare student in this
-public directory. Never merge private User documents or credentials into it.
+existing updates still work. The public directory exposes only `{ id, name }`,
+using each student's chosen display name with a legacy-name fallback. Never merge
+private User documents, email or credentials into it.
 Remove the wrapper with the shared mock bootstrap in #219.
 
 Recovery codes, proofs and attempt limits remain process-local until #204.
