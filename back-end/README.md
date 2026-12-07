@@ -82,8 +82,9 @@ const messageId = await allocateId("message", { session });
 Add each feature schema to `models/index.js` with an explicit collection name.
 `createModels(connection)` reuses already registered models on that connection;
 never use the global `mongoose.model()` or open a feature-specific connection.
-Startup awaits model initialization before requests can arrive. Only Counter is
-registered initially; feature owners provide their own real models.
+Startup awaits model initialization before requests can arrive. The shared
+registry includes counters, accounts, listings and private recovery models.
+Feature owners provide the remaining real models.
 
 Counter names are `listing`, `booking`, `conversation`, `message`, `review`,
 `itemRequest`, `quickBorrowRequest` and `report`. IDs are positive safe integers;
@@ -95,6 +96,41 @@ counts or per-request `max + 1`, and no seeding on ordinary startup.
 
 Fixture-based tests continue to call `createApp({ store })` without opening a
 database. This is dependency injection for tests, not a production fallback.
+
+## Explicit demo seeding (#199)
+
+Preview the committed synthetic fixtures without contacting Atlas:
+
+```sh
+npm run db:seed -- --dry-run
+```
+
+The preview checks field types, IDs, dates, uniqueness and relationships, then
+prints collection counts and the model names required for this fixture pack.
+It is not a database write or proof that feature schemas are registered.
+
+All required feature models are now registered. Stop backend traffic,
+check that `MONGODB_URI` targets the intended shared development database, and run:
+
+```sh
+npm run db:seed -- --apply --backend-stopped
+```
+
+`--backend-stopped` acknowledges that you have stopped the backend; the script
+cannot detect all teammates' running processes. Coordinate the run with the team.
+No flags, unknown flags or `--apply` alone refuse to write. There is no reset,
+delete, force or credential-import option. Normal startup never imports this code.
+
+The fixture graph uses the real User, Listing, Booking, Conversation, Message,
+ItemRequest, QuickBorrowRequest and Review schemas, including the Review model
+from #216. Quick Borrow fixtures use the model's supported `open` status.
+Every record is validated before seed counters/records are written. A missing
+model or incompatible fixture still fails safely; nothing substitutes placeholder
+schemas or silently skips related data.
+
+See the [seed integration guide](../docs/design/199-repeatable-seeds.md) for
+fixture ownership, validation and rerun behavior. The normal fixture pack leaves
+personal saved items/read markers empty and contains no registered credentials.
 
 ### Explicit Atlas verification
 
@@ -112,9 +148,20 @@ and record persistence after reconnect, transaction rollback and repeatable
 initialization, and removes only collections created by that run. It never
 drops a database. #200 also checks HTTP validation before Atlas writes, an actual
 concurrent duplicate-key conflict, and missing-record responses. An interrupted
-run can leave `test198_` or `test200_` collections for manual cleanup.
-These checks verify the foundation; account/rental restart persistence
-is tested in their feature PRs and the final #220 demo.
+run can leave `test198_`, `test200_` or `test199_` collections for manual cleanup.
+The six #199 checks use the production Mongoose schemas in isolated collections to
+verify real seed inserts, safe reruns, reconnect/counter persistence, identity
+protection, transactional rollback and stored offer/booking consistency. These
+include all real feature models, including Review, plus isolated saved/read/report
+fixtures. Offline tests also apply the normal pack twice with real schema
+validation and synthetic database IO; those tests do not replace Atlas checks.
+Two additional #199 account checks use the real User, Listing, RecoveryState and
+RecoveryLimit schemas. They prove that demo seeding and reruns preserve private
+registered accounts, recovery activity, account versions and listing edits, and
+that registered/demo identity collisions are rejected. Other feature schemas in
+those cases remain explicit test adapters. Before closing #199, record successful
+production-schema Atlas checks and a coordinated repeatable seed run against the
+intended development database with backend traffic stopped.
 
 ## Shared request validation and errors (#200)
 
@@ -648,7 +695,11 @@ The frontend pickup and return screen uses these routes (#111).
 
 ## Reviews and reputation routes (#96)
 
-`routes/reviews.js` uses the existing shared mock-data store.
+`routes/reviews.js` handles reviews. With the shared database (#216), reviews are
+stored in the `reviews` collection through the `Review` model (`models/review.js`)
+with IDs from the `review` counter, and bookings come from the same Booking stores
+as `routes/bookings.js`. Fixture tests without a database use the shared mock-data
+store. `services/reviews.js` hides the difference.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
@@ -665,7 +716,9 @@ Reviews are sorted by descending ID. `averageRating` is the mean of
 
 Public profiles expose only ID, display name and optional completed rental count.
 Newly registered accounts use the public name "DormShare student" rather than
-exposing private registration or profile details.
+exposing private registration or profile details. With the database, the user comes
+from the public User directory (ID and display name only) and the completed rental
+count is counted from stored bookings.
 
 ### Booking review
 
@@ -698,7 +751,13 @@ reviewed participant and creation date.
 Invalid input returns 400, unknown bookings 404, nonparticipants 403,
 and incomplete bookings or duplicate reviews 409.
 
-Reviews remain in the shared in-memory store until the backend restarts.
+The body is validated before anything is written. With the database, the unique
+`{ bookingId, reviewerId }` index enforces one review per participant per booking,
+so two submissions at the same moment (two tabs, a double click) save one review and
+the other gets 409. The Review model also checks the ratings, comment length, date,
+and that nobody reviews themselves. Notifications read reviews
+from the same store, so a saved review marks the rental as reviewed.
+
 These private routes require JWT authentication and have no default identity.
 
 Frontend integration belongs to Issue #98.
@@ -959,5 +1018,5 @@ available port. It returns `baseUrl` and an async `close()` function. Call
 `close()` from the suite's cleanup hook.
 
 The coverage script includes `app.js`, `startServer.js`, shared errors, middleware,
-routes, database helpers and models. Atlas integration tests remain a separate
+routes, database helpers, models and seed modules. Atlas integration tests remain a separate
 explicit command.

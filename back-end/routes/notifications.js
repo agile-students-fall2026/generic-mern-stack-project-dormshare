@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { reviewStore } from "../services/reviews.js";
 import { chatStore } from "../services/conversations.js";
 import { requireUser } from "../middleware/currentUser.js";
 import { notificationReadStore } from "../services/notificationReads.js";
@@ -129,8 +130,8 @@ export function createNotificationsRouter() {
   const readByUser = new Map();
   const reads = (request) => notificationReadStore(request.app, readByUser);
   // The data the events are built from. Bookings and listing titles come from
-  // MongoDB once their models are registered (#207, #205); reviews stay on the
-  // shared store until #216, and chats come from the chat store (#210). Display names
+  // MongoDB once their models are registered (#207, #205), the user's own reviews
+  // from the review store (#216), and chats from the chat store (#210). Display names
   // come from the persisted User directory (only the students these events mention).
   const eventData = async (request, conversations) => {
     const { Booking, Listing } = request.app.locals.database?.models ?? {};
@@ -153,7 +154,8 @@ export function createNotificationsRouter() {
     const users = request.app.locals.accounts.persistent
       ? await request.app.locals.accounts.directory([...people].filter(Boolean))
       : data.users;
-    return { ...data, rentals, listings, conversations, users };
+    const reviews = await reviewStore(request.app).writtenBy(userId);
+    return { ...data, rentals, listings, conversations, users, reviews };
   };
   const list = async (request) => {
     const conversations = await chatStore(request.app).forUser(request.currentUserId);
