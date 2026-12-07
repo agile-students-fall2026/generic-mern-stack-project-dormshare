@@ -194,8 +194,20 @@ rules through its existing service and option paths.
 
 ## Renter dashboard and saved items
 
-These routes use the server's current user and the shared mock listings and
-rentals. Saved items are stored in memory per user and reset on server restart.
+These routes use the server's current user. With the shared database (#215),
+saved items are stored in the `savedItems` collection through the `SavedItem`
+model (`models/savedItem.js`), one row per user and listing with a unique
+`{ userId, listingId }` key and no public ID. Saving twice, even at the same
+moment, keeps one row and answers 200. A save of a listing that is later paused
+is hidden when listing saves and is not deleted. `GET /api/rentals/mine` reads the
+borrower's bookings from the `Booking` model, with `listingTitle` from the
+`Listing` model. Fixture tests without these models keep using the shared mock
+listings and rentals, with saves kept in memory per user.
+
+Bookings made by accepting a chat offer still go to the shared mock store until
+#211, so they do not appear in `/api/rentals/mine` yet. Run `npm run test:atlas`
+with `TEST_MONGODB_URI` set to check persistence in a dedicated test database
+(`test-atlas/savedItems.test.js`).
 
 | Method | Path | Response |
 | --- | --- | --- |
@@ -520,10 +532,22 @@ own responses, so they can't tell who else replied. Text is limited after
 trimming: `itemName` and `approximateArea` to 100 characters, `details` and a
 response `message` to 1000. Longer text returns 400.
 
-## Quick Borrow and requests board routes (#114)
+## Quick Borrow and requests board routes (#114, #213)
 
-`routes/quickBorrow.js` and `routes/requestsBoard.js` read and add requests in the
-shared store. Nothing is saved to a database yet.
+`routes/quickBorrow.js` and `routes/requestsBoard.js` use `services/quickBorrow.js`.
+With the shared database (#213), Quick Borrow requests are stored in the
+`quickBorrowRequests` collection through the `QuickBorrowRequest` model
+(`models/quickBorrowRequest.js`) and get their IDs from the `quickBorrowRequest`
+counter. Fixture tests without that model keep using the shared mock store.
+The model keeps the response shape below (`id`, ISO `createdAt`, YYYY-MM-DD
+`neededBy`) and never returns `_id` or `__v`. Requests are validated before any
+write, and the requester always comes from the signed-in user.
+
+The requests board reads Quick Borrow requests from that store. Item requests
+still come from the shared mock store until #212, and the demo bootstrap
+(`GET /api/mock-data`) still returns fixture quick requests until #219 removes it.
+Run `npm run test:atlas` with `TEST_MONGODB_URI` set to check persistence in a
+dedicated test database (`test-atlas/quickBorrow.test.js`).
 
 | Method | Path | Response |
 | --- | --- | --- |
@@ -841,9 +865,23 @@ send approval.
 
 ## Notifications API (#101)
 
-Notifications are derived from the shared rentals, reviews, and conversation
-messages for the current user. Notification read state is stored separately
-in memory per user and resets when the backend restarts.
+Notifications are derived for the current user and are never stored; only the
+read markers are. With the shared database (#217), read state is kept in the
+`notificationReads` collection through the `NotificationRead` model
+(`models/notificationRead.js`): one row per user and notification key, with a
+unique `{ userId, notificationId }` index and no public ID. Marking the same
+notification twice, even at the same moment, keeps one row. Marking unread
+deletes the row. Read-all marks only the notifications the user can see right
+now. Without the model (fixture tests), markers stay in memory per user and
+reset when the backend restarts.
+
+With the Booking and Listing models, rental notifications are built from the
+user's stored bookings and listing titles. Reviews still come from the shared
+store until #216, and bookings made by accepting a chat offer still live in the
+shared store until #211, so they do not notify yet. Chat notifications come from
+the persisted conversations (#210). Run `npm run test:atlas` with
+`TEST_MONGODB_URI` set to check persistence in a dedicated test database
+(`test-atlas/notifications.test.js`).
 
 | Method | Path | Behavior |
 | --- | --- | --- |
