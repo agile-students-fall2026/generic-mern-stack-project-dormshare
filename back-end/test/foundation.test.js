@@ -70,6 +70,15 @@ describe("Backend foundation", () => {
     expect(JSON.stringify(data.itemRequests)).to.equal(stored, "the stored requests are not changed");
   });
 
+  it("sends signed-out visitors only the owners of the listings they can see (#219)", async () => {
+    const data = await app.locals.mockDataStore.load();
+    data.users.push({ id: "student-3", name: "Another student" });
+    const body = await (await fetch(`${server.baseUrl}/api/mock-data`)).json();
+    const owners = [...new Set(body.listings.map((listing) => listing.ownerId))];
+    expect(body.users.map((user) => user.id).sort()).to.deep.equal(owners.sort());
+    expect(body.users.some((user) => user.id === "student-3")).to.equal(false);
+  });
+
   it("sends only your own item requests and the ones you responded to (#219)", async () => {
     const data = await app.locals.mockDataStore.load();
     const [answered] = data.itemRequests;

@@ -160,6 +160,7 @@ describe("Atlas bootstrap from the database (#219, explicit opt-in)", function (
     assert.deepEqual(body.conversations, []);
     assert.deepEqual(body.itemRequests, []);
     assert.deepEqual(ids(body.listings), [11]);
+    assert.deepEqual(body.users.map((user) => user.id), ["owner-1"], "only the owner of the listing they can see");
     assert.doesNotThrow(() => validateMockData(body));
   });
 

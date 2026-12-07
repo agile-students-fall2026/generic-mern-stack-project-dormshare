@@ -52,9 +52,18 @@ reviewsRouter.get("/users/:id/reputation", async (request, response) => {
   const received = await reviews.receivedBy(user.id);
   const total = received.reduce((sum, review) => sum + review.overallRating, 0);
 
+  // Each review carries its author's public name, so the page can show it without
+  // the bootstrap's user list, which signed-out visitors no longer get (#219).
+  const reviewerIds = [...new Set(received.map((review) => String(review.reviewerId)))];
+  const authors = accounts.persistent
+    ? await accounts.directory(reviewerIds)
+    : (await mockDataStore.load()).users.filter((item) => reviewerIds.includes(String(item.id)));
+  const names = new Map(authors.map((author) => [String(author.id),
+    author.kind === "registered" || String(author.id).startsWith("account-") ? "DormShare student" : author.name]));
+
   response.json({
     user: await publicUser(user, reviews),
-    reviews: received,
+    reviews: received.map((review) => ({ ...review, reviewerName: names.get(String(review.reviewerId)) ?? null })),
     averageRating: received.length ? total / received.length : null,
   });
 });

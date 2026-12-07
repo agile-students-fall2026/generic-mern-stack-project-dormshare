@@ -77,9 +77,14 @@ mockDataRouter.get("/mock-data", async (request, response) => {
   const reviews = await reviewStore(app).forBookings([...rentalsById.keys()]);
 
   // Public names only. With persisted accounts (#201) the directory comes from the
-  // users collection, not the Mockaroo sample users.
+  // users collection, not the Mockaroo sample users. Signed-out visitors only get the
+  // owners of the listings sent here; signed-in students also need other students'
+  // names for the requests board and request pages.
   const { accounts } = app.locals;
-  const directory = accounts.persistent ? await accounts.directory() : (await shared()).users;
+  const owners = userId ? undefined : [...new Set(listings.map((listing) => String(listing.ownerId)))];
+  const directory = accounts.persistent
+    ? await accounts.directory(owners)
+    : (await shared()).users.filter((user) => !owners || owners.includes(String(user.id)));
 
   // Quick Borrow requests are no longer sent: the board loads them from MongoDB
   // through /api/requests-board (#213), and no page reads them from here.
