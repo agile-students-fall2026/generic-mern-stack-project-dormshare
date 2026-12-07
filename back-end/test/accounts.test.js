@@ -194,7 +194,7 @@ describe("Account and sign-in API (#92)", () => {
     const { body: login } = await api("POST", "/auth/login", details);
 
     expect((await api("PUT", "/users/me", {
-      displayName: "Private Updated Name",
+      displayName: "Chosen Updated Name",
       campusArea: "Washington Square",
     }, login.token)).status).to.equal(200);
 
@@ -207,14 +207,13 @@ describe("Account and sign-in API (#92)", () => {
 
     expect(account).to.deep.equal({
       id: created.user.id,
-      name: "DormShare student",
+      name: "Chosen Updated Name",
     });
 
     const serialized = JSON.stringify(publicData);
     for (const value of [
       details.fullName,
       details.email,
-      "Private Updated Name",
       "Washington Square",
     ]) {
       expect(serialized).not.to.include(value);

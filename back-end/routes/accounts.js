@@ -4,11 +4,12 @@ import { Router } from "express";
 import { body } from "express-validator";
 import { validateRequest } from "../middleware/validateRequest.js";
 import { chatStore } from "../services/conversations.js";
+import { publicDisplayName } from "../services/publicUser.js";
 
 export const accountRouter = Router();
 const fail = (res, status, error) => res.status(status).json({ error });
 const profile = (user) => user.kind === "demo" ? {
-  id: user.id, email: "", displayName: user.name, campusArea: user.campusArea ?? "",
+  id: user.id, email: "", displayName: publicDisplayName(user), campusArea: user.campusArea ?? "",
   emailVerified: false, isDemo: true,
 } : Object.fromEntries(["id", "email", "displayName", "campusArea", "emailVerified"].map((key) => [key, user[key]]));
 const emailRule = () => body("email").isString().bail().trim().toLowerCase().matches(/^[^\s@]+@nyu\.edu$/);
@@ -41,7 +42,7 @@ accountRouter.get("/auth/demo-users", async (request, response) => {
     : data.rentals.filter((rental) => rental.borrowerId === userId).length;
   const chats = chatStore(request.app);
   response.json(await Promise.all(users.map(async (user) => ({
-    id: user.id, displayName: user.name,
+    id: user.id, displayName: publicDisplayName(user),
     borrowedRentals: await borrowed(user.id),
     conversations: await chats.countFor(user.id),
   }))));

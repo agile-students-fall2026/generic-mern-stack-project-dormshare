@@ -3,6 +3,7 @@ import { reviewStore } from "../services/reviews.js";
 import { chatStore } from "../services/conversations.js";
 import { requireUser } from "../middleware/currentUser.js";
 import { notificationReadStore } from "../services/notificationReads.js";
+import { publicDisplayName } from "../services/publicUser.js";
 
 const sameId = (a, b) => String(a) === String(b);
 const formatDate = (value) => {
@@ -20,7 +21,7 @@ const formatDate = (value) => {
 
 function generate(data, userId) {
   const titles = new Map(data.listings.map((item) => [item.id, item.title]));
-  const names = new Map(data.users.map((user) => [user.id, user.name]));
+  const names = new Map(data.users.map((user) => [user.id, publicDisplayName(user)]));
   const notifications = [];
   const today = new Date().toLocaleDateString("en-CA");
   const add = (id, title, message, to, category, priority, createdAt) =>

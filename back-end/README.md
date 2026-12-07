@@ -714,9 +714,10 @@ Reviews are sorted by descending ID. `averageRating` is the mean of
 `overallRating`, or `null` when no reviews exist. Unknown users return 404.
 
 Public profiles expose only ID, display name and optional completed rental count.
-Newly registered accounts use the public name "DormShare student" rather than
-exposing private registration or profile details. With the database, the user comes
-from the public User directory (ID and display name only) and the completed rental
+Registered and demo accounts use their chosen `displayName`, with a legacy
+`name` fallback and "DormShare student" only when neither name is usable. Emails,
+credentials, verification/recovery state and session versions remain private.
+With the database, the user comes from the public User directory (ID and display name only) and the completed rental
 count is counted from stored bookings.
 
 ### Booking review

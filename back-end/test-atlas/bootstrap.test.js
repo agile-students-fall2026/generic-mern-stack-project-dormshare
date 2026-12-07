@@ -12,6 +12,7 @@ import { counterSchema } from "../models/counter.js";
 import { conversationSchema, messageSchema } from "../models/conversation.js";
 import { itemRequestSchema } from "../models/itemRequest.js";
 import { listingSchema } from "../models/listing.js";
+import { notificationReadSchema } from "../models/notificationRead.js";
 import { reviewSchema } from "../models/review.js";
 import { userSchema } from "../models/user.js";
 import { createTestApp as createApp, fixtureToken } from "../test/helpers/app.js";
@@ -25,7 +26,7 @@ loadEnvironment({ directory: fileURLToPath(new URL("../", import.meta.url)) });
 describe("Atlas bootstrap from the database (#219, explicit opt-in)", function () {
   this.timeout(60000);
   const prefix = `test219_${randomUUID().replaceAll("-", "")}`;
-  const names = ["users", "listings", "counters", "conversations", "messages", "bookings", "bookingLocks", "itemRequests", "reviews"];
+  const names = ["users", "listings", "counters", "conversations", "messages", "bookings", "bookingLocks", "itemRequests", "reviews", "notificationReads"];
   const created = [];
   // The old shared store still holds a rental and item request for the viewer; with
   // the models registered, neither should reach the bootstrap.
@@ -73,6 +74,7 @@ describe("Atlas bootstrap from the database (#219, explicit opt-in)", function (
       BookingLock: connection.model("BookingLock219", bookingLockSchema, `${prefix}_bookingLocks`),
       ItemRequest: connection.model("ItemRequest219", itemRequestSchema, `${prefix}_itemRequests`),
       Review: connection.model("Review219", reviewSchema, `${prefix}_reviews`),
+      NotificationRead: connection.model("NotificationRead219", notificationReadSchema, `${prefix}_notificationReads`),
     };
     const Counter = connection.model("Counter219", counterSchema, `${prefix}_counters`);
     await Promise.all([...Object.values(models), Counter].map((model) => model.init()));
@@ -184,5 +186,64 @@ describe("Atlas bootstrap from the database (#219, explicit opt-in)", function (
     await bootstrap();
     await fetch(`${server.baseUrl}/api/auth/demo-users`);
     assert.equal(storeLoads, 0, "the running server reads only MongoDB");
+  });
+
+  it("uses persisted chosen names across public views and reflects profile edits without private fields", async () => {
+    const ownerId = "account-public-owner";
+    const borrowerId = "account-public-borrower";
+    const people = [
+      { id: ownerId, name: "Legacy owner", displayName: "Chosen Owner", email: "public-owner-test@nyu.edu" },
+      { id: borrowerId, name: "Legacy borrower", displayName: "Chosen Borrower", email: "public-borrower-test@nyu.edu" },
+    ];
+    await models.User.create(people.map((person) => ({ ...person, kind: "registered", emailVerified: true,
+      campusArea: "Private campus", salt: "a".repeat(32), passwordHash: Buffer.alloc(32, 1),
+      verificationDigest: "b".repeat(64), recoveryFence: "00000000-0000-4000-8000-000000000001" })));
+    await models.Listing.create(listing(15, ownerId));
+    await models.Booking.create([
+      booking(25, 15, ownerId, borrowerId, "completed"),
+      booking(26, 15, ownerId, borrowerId, "requested"),
+    ]);
+    await models.Review.create({ id: 62, bookingId: 25, reviewerId: borrowerId, reviewedUserId: ownerId,
+      communicationRating: 5, itemCareRating: 5, overallRating: 5, comment: "Synthetic review.", createdAt: "2026-11-05" });
+    const ownerToken = await fixtureToken(app, ownerId);
+    const borrowerToken = await fixtureToken(app, borrowerId);
+    async function get(path, token) {
+      const response = await fetch(`${server.baseUrl}/api${path}`, {
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+      });
+      assert.equal(response.status, 200);
+      return response.json();
+    }
+    const signedIn = await bootstrap(borrowerId);
+    assert.deepEqual(signedIn.users.find((person) => person.id === ownerId), { id: ownerId, name: "Chosen Owner" });
+    assert.deepEqual(signedIn.users.find((person) => person.id === borrowerId), { id: borrowerId, name: "Chosen Borrower" });
+    const signedOut = await bootstrap();
+    assert.deepEqual(signedOut.users.find((person) => person.id === ownerId), { id: ownerId, name: "Chosen Owner" });
+    assert.equal(signedOut.users.some((person) => person.id === borrowerId), false);
+    const reputation = await get(`/users/${ownerId}/reputation`);
+    assert.deepEqual(reputation.user, { id: ownerId, name: "Chosen Owner", completedRentals: 1 });
+    assert.equal(reputation.reviews[0].reviewerName, "Chosen Borrower");
+    const dashboard = await get("/owner/dashboard?search=Chosen%20Borrower", ownerToken);
+    assert.equal(dashboard.rentals.length, 2);
+    assert.ok(dashboard.rentals.every((rental) => rental.borrowerName === "Chosen Borrower"));
+    const notifications = await get("/notifications", ownerToken);
+    assert.ok(notifications.some((item) => item.id === "rental-26-requested" && item.message.includes("Chosen Borrower")));
+    const publicJson = JSON.stringify({ signedIn, signedOut, reputation, dashboard, notifications });
+    for (const field of ["email", "salt", "passwordHash", "authVersion", "verificationDigest", "recoveryFence", "token"]) {
+      assert.equal(publicJson.includes(`"${field}":`), false, field);
+    }
+    for (const value of [...people.flatMap((person) => [person.name, person.email]), "Private campus"]) {
+      assert.equal(publicJson.includes(value), false, value);
+    }
+    const edited = await fetch(`${server.baseUrl}/api/users/me`, { method: "PUT",
+      headers: { authorization: `Bearer ${borrowerToken}`, "content-type": "application/json" },
+      body: JSON.stringify({ displayName: "Edited Borrower", campusArea: "Library" }) });
+    assert.equal(edited.status, 200);
+    assert.equal((await edited.json()).user.email, people[1].email);
+    assert.equal((await get(`/users/${ownerId}/reputation`)).reviews[0].reviewerName, "Edited Borrower");
+    assert.ok((await get("/owner/dashboard", ownerToken)).rentals.every((rental) => rental.borrowerName === "Edited Borrower"));
+    assert.equal((await bootstrap(borrowerId)).users.find((person) => person.id === borrowerId).name, "Edited Borrower");
+    assert.ok((await get("/notifications", ownerToken)).some((item) => item.id === "rental-26-requested" && item.message.includes("Edited Borrower")));
+    assert.equal(storeLoads, 0);
   });
 });

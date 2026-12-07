@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { rentalStatuses } from "../../shared/options.mjs";
+import { publicDisplayName } from "../services/publicUser.js";
 
 export const ownerDashboardRouter = Router();
 
@@ -25,12 +26,8 @@ ownerDashboardRouter.get("/dashboard", async (request, response) => {
       Listing.find({ id: { $in: ownedRentals.map((rental) => rental.listingId) } })
         .select("id title -_id").lean(),
       User.find({ id: { $in: ownedRentals.map((rental) => rental.borrowerId) } })
-        .select("id kind name -_id").lean(),
+        .select("id name displayName -_id").lean(),
     ]);
-    userRows = userRows.map((user) => ({
-      id: user.id,
-      name: user.kind === "registered" ? "DormShare student" : user.name,
-    }));
   } else {
     const data = await request.app.locals.mockDataStore.load();
     ownedRentals = data.rentals.filter((rental) => rental.ownerId === request.currentUserId);
@@ -39,7 +36,7 @@ ownerDashboardRouter.get("/dashboard", async (request, response) => {
   }
 
   const listings = new Map(listingRows.map((listing) => [listing.id, listing]));
-  const users = new Map(userRows.map((user) => [user.id, user]));
+  const users = new Map(userRows.map((user) => [user.id, { name: publicDisplayName(user) }]));
   let income = 0;
   let correction = 0;
   // Preserve low-order digits when adding many completed rental prices.

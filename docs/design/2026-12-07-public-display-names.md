@@ -30,18 +30,18 @@ the signed-in student's own email through their existing explicit projection.
 
 ## Implementation plan
 
-- [ ] Add failing regressions for chosen names in directory and public API results.
+- [x] Add failing regressions for chosen names in directory and public API results.
   Use different display and legacy names. Assert exact public user keys and absence
   of synthetic private account values. Cover blank and missing-name fallbacks.
-- [ ] Add the shared name resolver. Use it in account directories, bootstrap,
+- [x] Add the shared name resolver. Use it in account directories, bootstrap,
   reputation profiles and reviewer names, dashboard borrower names, notifications
   and demo account labels. Include `displayName` in restricted database projections.
-- [ ] Update assertions that encoded the old generic-name requirement. Preserve
+- [x] Update assertions that encoded the old generic-name requirement. Preserve
   signed-out visibility and authorization assertions. Update contracts #197/#201
   and the backend account documentation to state the new public-name policy.
-- [ ] Verify persisted names and profile edits through isolated Atlas collections.
+- [x] Verify persisted names and profile edits through isolated Atlas collections.
   Cover bootstrap, public reputation, dashboard names and notification messages.
-- [ ] Run the backend and frontend suites, lint, build and whitespace checks.
+- [x] Run the backend and frontend suites, lint, build and whitespace checks.
   Review correctness and output privacy before creating a draft PR for teammates.
 
 ## Boundaries
@@ -50,3 +50,12 @@ Do not seed the application database, change private environment files, send liv
 email or change the running main checkout. No new dependency or frontend redesign
 is needed. A profile edit is visible on the next data request; automatic cache
 refresh remains governed by existing page behavior.
+
+## Verification
+
+Seven new regressions failed against the old behavior and passed after the fix.
+All 769 backend tests, 242 frontend tests and 26 targeted Atlas tests passed.
+Frontend lint, production build and whitespace checks passed. Correctness and
+security reviews found no blocking issues. Atlas checks used isolated owned
+collections and removed them afterward. No application data or live email was
+used for this verification.

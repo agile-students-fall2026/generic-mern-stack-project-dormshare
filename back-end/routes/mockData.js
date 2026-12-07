@@ -6,6 +6,7 @@ import { Router } from "express";
 import { chatStore } from "../services/conversations.js";
 import { itemRequestForViewer, itemRequestStore } from "../services/itemRequests.js";
 import { reviewStore } from "../services/reviews.js";
+import { publicDisplayName } from "../services/publicUser.js";
 
 export const mockDataRouter = Router();
 
@@ -90,7 +91,7 @@ mockDataRouter.get("/mock-data", async (request, response) => {
   // through /api/requests-board (#213), and no page reads them from here.
   response.json({
     users: directory.map((user) => ({ id: user.id,
-      name: user.kind === "registered" || user.id.startsWith("account-") ? "DormShare student" : user.name,
+      name: publicDisplayName(user),
       ...(user.completedRentals == null ? {} : { completedRentals: user.completedRentals }),
     })),
     listings, rentals, conversations, itemRequests,
