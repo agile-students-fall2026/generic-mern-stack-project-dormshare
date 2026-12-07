@@ -99,6 +99,7 @@ function Login() {
               {submitting ? 'Signing in...' : 'Sign in'}
             </button>
             <Link className="ds-text-link" to="/signup">Create account</Link>
+            <Link className="ds-text-link" to="/verify-email">Verify your email</Link>
           </div>
         </form>
       </section>

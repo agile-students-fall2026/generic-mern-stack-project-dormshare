@@ -9,6 +9,7 @@ import { userSchema } from "../models/user.js";
 import { listingSchema } from "../models/listing.js";
 import { counterSchema } from "../models/counter.js";
 import { recoveryStateSchema, recoveryLimitSchema } from "../models/recovery.js";
+import { verificationLimitSchema } from "../models/verificationLimit.js";
 import { createIdAllocator, reserveIds } from "../database/allocateId.js";
 import { createTokenService } from "../services/tokens.js";
 import { mockData } from "../test/fixtures.js";
@@ -34,6 +35,7 @@ describe("Atlas JWT authorization (#202, explicit opt-in)", function () {
   const counterCollection = collection.replace(/_users$/, "_counters");
   const recoveryStateCollection = collection.replace(/_users$/, "_recovery_states");
   const recoveryLimitCollection = collection.replace(/_users$/, "_recovery_limits");
+  const verificationLimitCollection = collection.replace(/_users$/, "_verification_limits");
   const created = [];
 
   before(async () => {
@@ -42,7 +44,7 @@ describe("Atlas JWT authorization (#202, explicit opt-in)", function () {
       throw new Error("Set TEST_MONGODB_URI to a dedicated Atlas database named dormshare_test or dormshare_test_<suffix>.");
     }
     connection = await connectDatabase({ uri });
-    for (const name of [collection, listingCollection, counterCollection, recoveryStateCollection, recoveryLimitCollection]) {
+    for (const name of [collection, listingCollection, counterCollection, recoveryStateCollection, recoveryLimitCollection, verificationLimitCollection]) {
       await connection.createCollection(name);
       created.push(name);
     }
@@ -51,11 +53,12 @@ describe("Atlas JWT authorization (#202, explicit opt-in)", function () {
     const Counter = connection.model("TestCounter", counterSchema, counterCollection);
     const RecoveryState = connection.model("JwtRecoveryState202", recoveryStateSchema, recoveryStateCollection);
     const RecoveryLimit = connection.model("JwtRecoveryLimit202", recoveryLimitSchema, recoveryLimitCollection);
-    await Promise.all([User.init(), Listing.init(), Counter.init(), RecoveryState.init(), RecoveryLimit.init()]);
+    const VerificationLimit = connection.model("JwtVerificationLimit202", verificationLimitSchema, verificationLimitCollection);
+    await Promise.all([User.init(), Listing.init(), Counter.init(), RecoveryState.init(), RecoveryLimit.init(), VerificationLimit.init()]);
     await reserveIds(Counter, "listing", 0);
     for (let index = 0; index < 2; index += 1) {
       const app = createApp({
-        database: { connection, models: { User, Listing, RecoveryState, RecoveryLimit }, allocateId: createIdAllocator(Counter) },
+        database: { connection, models: { User, Listing, RecoveryState, RecoveryLimit, VerificationLimit }, allocateId: createIdAllocator(Counter) },
         tokens: createTokenService({ secret, now: () => now }),
         store: { load: async () => { featureReads += 1; return data; } },
         recovery: { secret: recoverySecret, now: () => now, deliver: async (message) => { messages.push(message); } },
@@ -89,7 +92,7 @@ describe("Atlas JWT authorization (#202, explicit opt-in)", function () {
   async function account(email) {
     const signup = await request("POST", "/auth/signup", { fullName: "Synthetic JWT student", email, password });
     assert.equal(signup.status, 201);
-    assert.equal((await request("POST", "/auth/verify", { email, code: signup.body.demoCode })).status, 200);
+    assert.equal((await request("POST", "/auth/verify", { email, code: messages.filter((message) => message.kind === "email-verification" && message.to === email).at(-1).code })).status, 200);
     const login = await request("POST", "/auth/login", { email, password });
     assert.equal(login.status, 200);
     assert.equal(typeof login.body.token, "string");

@@ -3,9 +3,11 @@ import mongoose from "mongoose";
 import { afterEach, beforeEach, describe, it } from "mocha";
 import { demoFixtures } from "../seed/fixtures.js";
 import { prepareFixtures, SeedError } from "../seed/prepare.js";
-import { seedDatabase } from "../seed/index.js";
+import { assertSeedModels, seedDatabase } from "../seed/index.js";
 import { runSeed, seedOptions } from "../seed/runSeed.js";
 import { seedTestModels } from "./helpers/seedModels.js";
+import { productionSeedModels } from "./helpers/productionSeedModels.js";
+import { createModels } from "../models/index.js";
 
 function offerFixtures() {
   const fixtures = demoFixtures();
@@ -157,6 +159,53 @@ describe("Insert-only seed orchestration", () => {
   });
   afterEach(async () => { await connection.close(); });
   const seed = (fixtures = demoFixtures()) => seedDatabase({ database: { connection, models }, fixtures });
+
+  function useProductionSchemas() {
+    const previous = models;
+    models = productionSeedModels(connection, "offline199_production");
+    // Only database IO is synthetic; construction, defaults, middleware,
+    // validation, indexes and seed orchestration use the real feature schemas.
+    for (const [name, Model] of Object.entries(models)) {
+      Model.init = previous[name].init;
+      for (const method of ["findOne", "aggregate", "updateOne"]) {
+        Model.collection[method] = previous[name].collection[method];
+      }
+    }
+    models.Counter.updateOne = previous.Counter.updateOne;
+  }
+
+  it("seeds the full production fixture graph twice and preserves feature activity", async () => {
+    const fixtures = demoFixtures();
+    // Check the app's actual registry as well as the isolated test bindings.
+    const registryConnection = mongoose.createConnection();
+    try {
+      assertSeedModels({ connection: registryConnection, models: createModels(registryConnection) }, prepareFixtures(fixtures));
+    } finally { await registryConnection.close(); }
+    useProductionSchemas();
+    const first = await seed(fixtures);
+    assert.equal(first.reviews.inserted, 1);
+    assert.equal(first.quickBorrowRequests.inserted, 1);
+    assert.equal(stores.get("QuickBorrowRequest")[0].status, "open");
+    assert.equal(typeof stores.get("Message")[0].sentAt, "string");
+    assert.equal(typeof stores.get("ItemRequest")[0].createdAt, "string");
+    stores.get("Listing")[0].title = "Owner's later edit";
+    stores.get("User")[0].authVersion = 7;
+    stores.get("Review")[0].comment = "Updated review";
+    stores.get("ItemRequest")[0].details = "Updated request";
+    stores.get("QuickBorrowRequest")[0].details = "Updated quick request";
+    const before = structuredClone(stores);
+    const second = await seed(fixtures);
+    assert.ok(Object.values(second).every(({ inserted }) => inserted === 0));
+    assert.deepEqual(stores, before);
+  });
+
+  it("rejects a closed Quick Borrow fixture through its production schema before writes", async () => {
+    useProductionSchemas();
+    const fixtures = demoFixtures();
+    fixtures.quickBorrowRequests[0].status = "closed";
+    await assert.rejects(seed(fixtures), /QuickBorrowRequest schema/);
+    assert.deepEqual(events, []);
+  });
 
   it("reserves IDs before inserts, writes in dependency order and never changes existing records", async () => {
     const first = await seed();

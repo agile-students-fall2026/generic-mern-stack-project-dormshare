@@ -39,7 +39,8 @@ export function createAccounts({ User, store, auth }) {
       async create(user, credentials) {
         try {
           const document = await User.create({ ...user, email: emailOf(user.email), kind: "registered", authVersion: 0,
-            salt: credentials.salt, passwordHash: credentials.hash, verificationDigest: digestOf(credentials.code) });
+            salt: credentials.salt, passwordHash: credentials.hash,
+            ...(credentials.code === undefined ? {} : { verificationDigest: digestOf(credentials.code) }) });
           return snapshot(document.toObject({ transform: false }));
         } catch (error) {
           if (error.code === 11000) throw duplicate();
@@ -71,8 +72,9 @@ export function createAccounts({ User, store, auth }) {
       async demoUsers() {
         return (await User.find({ kind: "demo" }).select("id kind name displayName campusArea").lean()).map(sample);
       },
-      async directory() {
-        return (await User.find({}).select("id kind name").lean()).map((user) => ({
+      // ids narrows the lookup to the students a caller needs; omit it for everyone.
+      async directory(ids) {
+        return (await User.find(ids ? { id: { $in: ids } } : {}).select("id kind name").lean()).map((user) => ({
           id: user.id, name: user.kind === "registered" ? "DormShare student" : user.name,
         }));
       },
@@ -137,9 +139,9 @@ export function createAccounts({ User, store, auth }) {
       const { users } = await store.load();
       return users.filter((user) => fixtureKind(user) === "demo").map(sample);
     },
-    async directory() {
+    async directory(ids) {
       const { users } = await store.load();
-      return users.map((user) => ({ id: user.id, name: fixtureKind(user) === "registered" ? "DormShare student" : user.name }));
+      return users.filter((user) => !ids || ids.includes(user.id)).map((user) => ({ id: user.id, name: fixtureKind(user) === "registered" ? "DormShare student" : user.name }));
     },
   };
 }

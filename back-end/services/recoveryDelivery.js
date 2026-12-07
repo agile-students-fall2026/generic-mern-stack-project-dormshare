@@ -20,7 +20,12 @@ export function createBrevoDelivery({ apiKey, from, fromName, fetchImpl = global
   return async function deliver({ kind, to, code, expiresAt }, { signal: workSignal } = {}) {
     let subject;
     let textContent;
-    if (kind === "password-reset") {
+    if (kind === "email-verification") {
+      subject = "Verify your DormShare email";
+      textContent = `Your DormShare verification code is ${code}. It expires at ${new Date(expiresAt).toUTCString()}.
+
+If you did not create a DormShare account, you can ignore this email.`;
+    } else if (kind === "password-reset") {
       subject = "Your DormShare password reset code";
       textContent = `Your DormShare password reset code is ${code}. It expires at ${new Date(expiresAt).toUTCString()}.
 

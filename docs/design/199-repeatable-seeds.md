@@ -16,7 +16,7 @@ This works offline, validates the committed fixture graph and prints counts plus
 required model names. It never connects to Atlas, opens HTTP or sends email.
 It does not check the real model schemas or claim to have inserted records.
 
-Once all required feature models are registered in `models/index.js`, stop
+All required feature models are now registered in `models/index.js`. Stop
 backend traffic on the shared development database, verify the private
 `MONGODB_URI` target, then explicitly apply:
 
@@ -28,13 +28,14 @@ Only those exact flag combinations are supported. The acknowledgement does not
 stop running servers or detect other teammates' processes. Coordinate the run;
 do not leave app traffic running while reserving incoming seed ID ranges.
 
-Current master registers Counter, User, Listing and the private recovery models.
-The apply command still requires the real Booking, Conversation, Message,
-ItemRequest, QuickBorrowRequest and Review models. It reports missing models
-before seed counters/records are written. It neither substitutes placeholder
-production models nor omits related records. Applying the normal fixture pack
-against all real feature schemas remains a team integration step before #199
-is fully complete.
+Master now registers all required feature models, including Review from #216.
+The fixture pack uses the real User, Listing, Booking, Conversation, Message,
+ItemRequest, QuickBorrowRequest and Review schemas. Quick Borrow uses `open`,
+the only status supported by its current model. The command still reports any
+missing model or incompatible record before seed counters/records are written;
+it neither substitutes placeholder schemas nor omits related records.
+Successful live checks and the coordinated development run remain required
+before #199 is fully complete.
 
 ## Fixture ownership
 
@@ -116,10 +117,14 @@ reset/force mode. Normal `server.js`/`startServer.js` never imports seed code.
 ## Verification and remaining integration
 
 `npm --prefix back-end test` covers offline preview, all-before-write validation,
-real Mongoose schema checks with test schemas, missing-model/index/connection
+Mongoose schema checks, missing-model/index/connection
 refusal, insert-only updates, identity protection, counter ordering, transaction
-session propagation, bounded retries and cleanup. Test schemas live only under
-`test/helpers`; they are never registered by the app or seed command.
+session propagation, bounded retries and cleanup. A regression checks the real
+app registry and runs the entire normal pack twice through production schemas,
+preserving later user, listing, review and request edits. Its database IO is
+synthetic, so it does not claim Atlas persistence. Another regression rejects a
+`closed` Quick Borrow record before writes. The original small test schemas
+remain only for targeted failure injection; production never registers them.
 
 `npm --prefix back-end run test:atlas` adds six explicit #199 checks. They require
 `TEST_MONGODB_URI` with database name `dormshare_test` or `dormshare_test_<suffix>`.
@@ -128,8 +133,9 @@ Cleanup removes only collections created by that run and never drops a database.
 The tests verify actual reruns after edits, reconnect/counter persistence,
 registered-user identity refusal, rollback on a real different-identity unique
 index conflict, and refusal to create a booking against a stored declined or
-differently linked offer. They use test-only schemas so the framework can be checked before
-the other feature models land. They do not prove feature/JWT migration completion.
+differently linked offer. The models use cloned production schemas bound only to
+the owned collections, including the real Review schema. Reconnection rebinds
+those same schemas. No application collection is registered by this suite.
 
 Two additional account checks use the production User, Listing, RecoveryState and
 RecoveryLimit schemas in random `test199_accounts_` collections. They verify that
@@ -139,7 +145,7 @@ unchanged. A registered/demo ID collision refuses feature inserts. Other feature
 models in these checks remain test adapters. Offline account checks also reject
 credentials, recovery fields and private recovery collections in normal fixtures.
 
-Before closing #199, feature owners must register their actual schemas and verify
-their fixture rows, run the normal seed command twice on the intended Atlas dev
+Before closing #199, record passing production-schema Atlas tests and run the
+normal seed command twice on the intended Atlas dev
 database with the backend stopped, and demonstrate that existing activity survives.
 Peer review/merge and the final #220 end-to-end checks are still required.

@@ -1,5 +1,8 @@
 import { Router } from "express";
+import { reviewStore } from "../services/reviews.js";
+import { chatStore } from "../services/conversations.js";
 import { requireUser } from "../middleware/currentUser.js";
+import { notificationReadStore } from "../services/notificationReads.js";
 
 const sameId = (a, b) => String(a) === String(b);
 const formatDate = (value) => {
@@ -122,14 +125,42 @@ function generate(data, userId) {
 
 export function createNotificationsRouter() {
   const router = Router();
+  // Read markers live in MongoDB with the NotificationRead model (#217); this map
+  // is only the fixture-test fallback.
   const readByUser = new Map();
-  const readIds = (id) => {
-    if (!readByUser.has(id)) readByUser.set(id, new Set());
-    return readByUser.get(id);
+  const reads = (request) => notificationReadStore(request.app, readByUser);
+  // The data the events are built from. Bookings and listing titles come from
+  // MongoDB once their models are registered (#207, #205), the user's own reviews
+  // from the review store (#216), and chats from the chat store (#210). Display names
+  // come from the persisted User directory (only the students these events mention).
+  const eventData = async (request, conversations) => {
+    const { Booking, Listing } = request.app.locals.database?.models ?? {};
+    const userId = request.currentUserId;
+    const data = await request.app.locals.mockDataStore.load();
+    let { rentals, listings } = data;
+    if (Booking) {
+      rentals = (await Booking.find({ $or: [{ ownerId: userId }, { borrowerId: userId }] }).sort({ id: 1 }))
+        .map((booking) => booking.toJSON());
+    }
+    if (Listing) {
+      const ids = [...new Set([...rentals, ...conversations].map((item) => item.listingId))];
+      listings = ids.length ? await Listing.find({ id: { $in: ids } }).select("id title").lean() : [];
+    }
+    const people = new Set([
+      ...rentals.flatMap((item) => [item.ownerId, item.borrowerId]),
+      ...conversations.flatMap((chat) => chat.messages.map((message) => message.senderId)),
+      ...conversations.flatMap((chat) => chat.participantIds),
+    ]);
+    const users = request.app.locals.accounts.persistent
+      ? await request.app.locals.accounts.directory([...people].filter(Boolean))
+      : data.users;
+    const reviews = await reviewStore(request.app).writtenBy(userId);
+    return { ...data, rentals, listings, conversations, users, reviews };
   };
   const list = async (request) => {
-    const data = await request.app.locals.mockDataStore.load();
-    const read = readIds(request.currentUserId);
+    const conversations = await chatStore(request.app).forUser(request.currentUserId);
+    const data = await eventData(request, conversations);
+    const read = await reads(request).readIds(request.currentUserId);
     return generate(data, request.currentUserId).map((item) => ({
       ...item, isRead: read.has(item.id),
     }));
@@ -143,18 +174,18 @@ export function createNotificationsRouter() {
     if (typeof request.body?.isRead !== "boolean") {
       return response.status(400).json({ error: "isRead must be a boolean." });
     }
+    // Only notifications the user can currently see can be marked.
     const item = (await list(request)).find((entry) => entry.id === request.params.id);
     if (!item) return response.status(404).json({ error: "Notification not found." });
-    const read = readIds(request.currentUserId);
-    if (request.body.isRead) read.add(item.id);
-    else read.delete(item.id);
+    const store = reads(request);
+    if (request.body.isRead) await store.markRead(request.currentUserId, [item.id]);
+    else await store.markUnread(request.currentUserId, item.id);
     response.json({ ...item, isRead: request.body.isRead });
   });
 
   router.post("/notifications/read-all", requireUser, async (request, response) => {
     const items = await list(request);
-    const read = readIds(request.currentUserId);
-    for (const item of items) read.add(item.id);
+    await reads(request).markRead(request.currentUserId, items.map((item) => item.id));
     response.json(items.map((item) => ({ ...item, isRead: true })));
   });
 

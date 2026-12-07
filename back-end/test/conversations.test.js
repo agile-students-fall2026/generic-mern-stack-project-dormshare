@@ -4,6 +4,8 @@ import { createTestApp as createApp, fixtureToken } from "./helpers/app.js";
 import { mockData } from "./fixtures.js";
 import { startTestServer } from "./helpers/server.js";
 
+const invalidStart = (errors) => ({ error: "Invalid conversation details.", errors });
+
 describe("Conversation and message routes (#102)", () => {
   let data;
   let server;
@@ -112,18 +114,22 @@ describe("Conversation and message routes (#102)", () => {
     }
 
     for (const [name, body, status, error] of [
-      ["a missing listing ID", { participantId: "student-2" }, 400, "A positive integer listingId is required."],
-      ["a string listing ID", { listingId: "5", participantId: "student-2" }, 400, "A positive integer listingId is required."],
-      ["a missing participant", { listingId: 5 }, 400, "participantId is required."],
-      ["non-string text", { listingId: 5, participantId: "student-2", text: 5 }, 400, "Message text must be text."],
-      ["messaging yourself", { listingId: 1, participantId: "owner-1" }, 400, "You cannot message yourself."],
-      ["an unknown listing", { listingId: 999, participantId: "student-2" }, 404, "Listing not found."],
-      ["an unknown student", { listingId: 5, participantId: "nobody" }, 404, "Student not found."],
+      // Shape errors come from the shared #200 validation: a summary plus one message per field.
+      ["a missing listing ID", { participantId: "student-2" }, 400, invalidStart({ listingId: "A positive integer listingId is required." })],
+      ["a string listing ID", { listingId: "5", participantId: "student-2" }, 400, invalidStart({ listingId: "A positive integer listingId is required." })],
+      ["a missing participant", { listingId: 5 }, 400, invalidStart({ participantId: "participantId is required." })],
+      ["a blank participant", { listingId: 5, participantId: "  " }, 400, invalidStart({ participantId: "participantId is required." })],
+      ["non-string text", { listingId: 5, participantId: "student-2", text: 5 }, 400, invalidStart({ text: "Message text must be text." })],
+      ["text over 1000 characters", { listingId: 5, participantId: "student-2", text: "a".repeat(1001) }, 400,
+        invalidStart({ text: "Use at most 1000 characters." })],
+      ["messaging yourself", { listingId: 1, participantId: "owner-1" }, 400, { error: "You cannot message yourself." }],
+      ["an unknown listing", { listingId: 999, participantId: "student-2" }, 404, { error: "Listing not found." }],
+      ["an unknown student", { listingId: 5, participantId: "nobody" }, 404, { error: "Student not found." }],
     ]) {
       it(`rejects ${name}`, async () => {
         const { status: actual, body: response } = await request("POST", "", body);
         expect(actual).to.equal(status);
-        expect(response).to.deep.equal({ error });
+        expect(response).to.deep.equal(error);
         expect(data.conversations).to.have.length(3);
       });
     }
@@ -186,10 +192,18 @@ describe("Conversation and message routes (#102)", () => {
       it(`rejects ${name} without saving anything`, async () => {
         const { status, body: error } = await request("POST", "/1/messages", body);
         expect(status).to.equal(400);
-        expect(error).to.deep.equal({ error: "Message text is required." });
+        expect(error).to.deep.equal({ error: "Invalid message.", errors: { text: "Message text is required." } });
         expect(data.conversations[0].messages).to.have.length(1);
       });
     }
+
+    it("accepts 1000 characters and rejects 1001 without saving", async () => {
+      expect((await request("POST", "/1/messages", { text: ` ${"a".repeat(1000)} ` })).status).to.equal(201);
+      const { status, body } = await request("POST", "/1/messages", { text: "a".repeat(1001) });
+      expect(status).to.equal(400);
+      expect(body).to.deep.equal({ error: "Invalid message.", errors: { text: "Use at most 1000 characters." } });
+      expect(data.conversations[0].messages).to.have.length(2);
+    });
 
     it("returns 403 for another student's conversation without saving", async () => {
       const { status } = await request("POST", "/3/messages", { text: "Hi" });
@@ -336,6 +350,48 @@ describe("Conversation and message routes (#102)", () => {
       expect((await request("POST", "/2/offers/20/accept")).status).to.equal(201);
       expect((await request("POST", "/2/offers/20/accept")).status).to.equal(409);
       expect(data.rentals).to.have.length(2);
+    });
+
+    it("gives two different offers accepted at the same moment different booking IDs", async () => {
+      data.conversations.push({
+        id: 4, listingId: 1, participantIds: ["student-3", "owner-1"],
+        messages: [{ ...offer, id: 21, senderId: "student-3", startDate: "2099-02-10", endDate: "2099-02-12" }],
+      });
+      const results = await Promise.all([request("POST", "/2/offers/20/accept"), request("POST", "/4/offers/21/accept")]);
+      expect(results.map((result) => result.status)).to.deep.equal([201, 201]);
+      const ids = results.map((result) => result.body.booking.id);
+      expect(new Set(ids).size).to.equal(2);
+      expect(results.map((result) => result.body.offer.bookingId)).to.deep.equal(ids);
+      expect(new Set(data.rentals.map((rental) => rental.id)).size).to.equal(data.rentals.length);
+    });
+
+    it("never reuses a booking ID reserved by an earlier acceptance", async () => {
+      expect((await request("POST", "/2/offers/20/accept")).status).to.equal(201);
+      const first = data.rentals.pop();
+      offer.status = "pending";
+      const { body } = await request("POST", "/2/offers/20/accept");
+      expect(body.booking.id).to.be.greaterThan(first.id);
+    });
+
+    it("returns 409 and keeps the offer pending when its dates overlap a confirmed booking", async () => {
+      data.rentals.push({ ...data.rentals[0], id: 150, status: "confirmed", startDate: "2099-01-11", endDate: "2099-01-15" });
+      const { status, body } = await request("POST", "/2/offers/20/accept");
+      expect(status).to.equal(409);
+      expect(body).to.deep.equal({ error: "Those dates overlap another confirmed booking for this listing." });
+      expect(offer.status).to.equal("pending");
+      expect(data.rentals).to.have.length(2);
+    });
+
+    it("confirms only one of two overlapping offers accepted at the same moment", async () => {
+      data.conversations.push({
+        id: 4, listingId: 1, participantIds: ["student-3", "owner-1"],
+        messages: [{ ...offer, id: 21, senderId: "student-3", startDate: "2099-01-11", endDate: "2099-01-13" }],
+      });
+      const results = await Promise.all([request("POST", "/2/offers/20/accept"), request("POST", "/4/offers/21/accept")]);
+      expect(results.map((result) => result.status).sort()).to.deep.equal([201, 409]);
+      expect(data.rentals.filter((rental) => rental.status === "confirmed")).to.have.length(1);
+      const pending = [offer, data.conversations[3].messages[0]].filter((message) => message.status === "pending");
+      expect(pending).to.have.length(1);
     });
 
     it("returns 409 when the offer's dates have passed", async () => {

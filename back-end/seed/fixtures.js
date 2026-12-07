@@ -35,7 +35,7 @@ export function demoFixtures() {
     quickBorrowRequests: [{
       id: 1, requesterId: "student-2", itemName: "Charger", neededBy: "2026-11-05",
       neededTime: "14:00", borrowDuration: "Two hours", approximateArea: "Library",
-      details: "Forgot mine (demo).", status: "closed", createdAt: "2026-11-04T09:00:00Z",
+      details: "Forgot mine (demo).", status: "open", createdAt: "2026-11-04T09:00:00Z",
     }],
     // Personal saves/read markers start empty so normal reseeding cannot undo a
     // student's removal of a save or marking a notification unread.

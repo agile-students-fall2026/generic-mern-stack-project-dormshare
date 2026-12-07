@@ -8,7 +8,7 @@ import { createIdAllocator, reserveIds } from "../database/allocateId.js";
 import { demoFixtures } from "../seed/fixtures.js";
 import { seedDatabase } from "../seed/index.js";
 import { SeedError, seedDefinitions } from "../seed/prepare.js";
-import { seedTestModels } from "../test/helpers/seedModels.js";
+import { productionSeedModels } from "../test/helpers/productionSeedModels.js";
 
 loadEnvironment({ directory: fileURLToPath(new URL("../", import.meta.url)) });
 
@@ -46,7 +46,7 @@ describe("Atlas repeatable seeding (#199, explicit opt-in)", function () {
       await connection.createCollection(name);
       created.push(name);
     }
-    models = seedTestModels(connection, prefix);
+    models = productionSeedModels(connection, prefix);
   });
   after(async () => {
     if (!connection) return;
@@ -84,7 +84,7 @@ describe("Atlas repeatable seeding (#199, explicit opt-in)", function () {
     await reserveIds(models.Counter, "booking", 500);
     await connection.close();
     connection = await connectDatabase({ uri });
-    models = seedTestModels(connection, prefix);
+    models = productionSeedModels(connection, prefix);
     const counts = await seed();
     assert.equal(Object.values(counts).every((count) => count.inserted === 0), true);
     assert.equal((await models.User.findOne({ id: "owner-1" }).lean()).authVersion, 7);
