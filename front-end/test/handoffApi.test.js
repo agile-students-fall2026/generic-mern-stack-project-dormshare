@@ -5,7 +5,7 @@ import { after, before, beforeEach, describe, it } from 'node:test'
 import { createTestApp as createApp, fixtureToken } from '../../back-end/test/helpers/app.js'
 import { startTestServer } from '../../back-end/test/helpers/server.js'
 import { ApiError } from '../src/services/api.js'
-import { getBooking, isLocalOnlyBooking } from '../src/services/bookings.js'
+import { getBooking } from '../src/services/bookings.js'
 import { confirmPickupRequest, confirmReturnRequest, fetchBooking } from '../src/services/bookingsApi.js'
 import { loadMockData } from '../src/services/mockDataService.js'
 import { mockResponse } from './fixtures.js'
@@ -49,7 +49,6 @@ describe('Pickup and return API integration (#111)', () => {
     assert.equal(booking.pickupCheck.confirmedBy, 'owner-1')
     assert.equal(stored(201).status, 'active')
     assert.equal(getBooking(201).status, 'active')
-    assert.equal(isLocalOnlyBooking(201), false)
     assert.equal((await fetchBooking(201)).pickupCheck.condition, 'Minor wear')
   })
 

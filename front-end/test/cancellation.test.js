@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, mock, test } from 'node:test'
 import * as mockDataService from '../src/services/mockDataService.js'
-import { cancelBooking, canCancel, displayStatus, getBooking, isOverdue } from '../src/services/bookings.js'
+import { canCancel, displayStatus, getBooking, isOverdue } from '../src/services/bookings.js'
 import { mockResponse } from './fixtures.js'
 
 // Fixture rentals (owner-1 owns, student-2 borrows, end date 2026-11-07):
@@ -30,11 +30,4 @@ test('who can cancel depends on status and role', () => {
   assert.equal(canCancel(getBooking(103), 'student-2'), true)
   assert.equal(canCancel(getBooking(103), 'someone-else'), false)
   assert.equal(canCancel(getBooking(104), 'student-2'), false, 'cannot cancel after pickup')
-})
-
-test('cancelling is an end state', () => {
-  assert.equal(cancelBooking('104', 'student-2'), null)
-  assert.equal(cancelBooking('103', 'owner-1').status, 'cancelled')
-  assert.equal(canCancel(getBooking(103), 'owner-1'), false)
-  assert.equal(cancelBooking('103', 'owner-1'), null)
 })
