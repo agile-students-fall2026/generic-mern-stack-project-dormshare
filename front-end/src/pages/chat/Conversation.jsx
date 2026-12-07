@@ -32,20 +32,26 @@ function Conversation({ conversationId }) {
     return () => { current = false }
   }, [conversationId, attempt])
 
-  if (result?.conversation) return <ConversationView initialConversation={result.conversation} />
+  // Moving straight from one chat to another keeps the old result until the new chat
+  // loads; show "Loading" meanwhile, never the previous chat. The key starts a fresh
+  // view (and refresh timer) for each chat, so the old one is never refreshed again.
+  const loaded = result?.conversation && String(result.conversation.id) !== String(conversationId) ? null : result
+  if (loaded?.conversation) {
+    return <ConversationView key={loaded.conversation.id} initialConversation={loaded.conversation} />
+  }
 
-  const notFound = result?.error && [403, 404].includes(result.error.status)
+  const notFound = loaded?.error && [403, 404].includes(loaded.error.status)
   return (
     <main className="ds-page ds-messages chat-page">
       <h1 className="ds-heading">Conversation</h1>
-      {!result ? (
+      {!loaded ? (
         <p className="ds-feedback" role="status">Loading conversation...</p>
       ) : notFound ? (
         <p className="ds-feedback">Conversation not found.</p>
       ) : (
         <>
           <p className="ds-feedback ds-feedback--error" role="alert">
-            Could not load this conversation. {result.error.message}
+            Could not load this conversation. {loaded.error.message}
           </p>
           <button type="button" className="ds-button ds-button--secondary" onClick={() => {
             setResult(null)

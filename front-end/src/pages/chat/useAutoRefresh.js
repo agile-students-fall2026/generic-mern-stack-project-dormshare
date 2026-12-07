@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'react'
-import { startAutoRefresh } from './conversationState'
+import { REFRESH_INTERVAL_MS, startAutoRefresh } from './conversationState'
 
 const isVisible = () => document.visibilityState !== 'hidden'
 
 // Re-runs refresh every few seconds so new messages from the other student appear
 // without reloading. Pauses while the tab is hidden and refreshes as soon as it is
 // visible again. Always calls the latest refresh, so it sees current state.
-export function useAutoRefresh(refresh, interval = 5000) {
+export function useAutoRefresh(refresh, interval = REFRESH_INTERVAL_MS) {
   const latestRefresh = useRef(refresh)
   useEffect(() => {
     latestRefresh.current = refresh

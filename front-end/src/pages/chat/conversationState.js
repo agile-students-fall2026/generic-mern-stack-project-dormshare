@@ -4,11 +4,16 @@
 // second message typed while the first was sending is kept.
 export const draftAfterSend = (currentDraft, sentDraft) => (currentDraft === sentDraft ? '' : currentDraft)
 
+// How often open chats and the Messages list check the server for new messages and
+// offer changes. 3 seconds keeps replies feeling quick while each open tab only sends
+// one small request at a time, and none while the tab is hidden.
+export const REFRESH_INTERVAL_MS = 3000
+
 // Calls refresh every `interval` ms while isVisible() says the page can be seen, and
 // never starts a second refresh while one is still running. A failed refresh is ignored;
 // the next tick tries again. tick() can also be called directly, e.g. when the tab
 // becomes visible again. Call stop() to end it.
-export function startAutoRefresh(refresh, { interval = 5000, isVisible = () => true } = {}) {
+export function startAutoRefresh(refresh, { interval = REFRESH_INTERVAL_MS, isVisible = () => true } = {}) {
   let running = false
   const tick = async () => {
     if (running || !isVisible()) return

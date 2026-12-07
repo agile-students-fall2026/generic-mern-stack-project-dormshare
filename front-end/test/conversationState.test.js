@@ -123,3 +123,16 @@ test('a refresh with nothing newer is still shown', async () => {
   })
   assert.deepEqual(shown, ['Offer countered'])
 })
+
+test('auto-refresh checks every 3 seconds by default', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  let calls = 0
+  const autoRefresh = startAutoRefresh(async () => { calls += 1 })
+  t.mock.timers.tick(2999)
+  await Promise.resolve()
+  assert.equal(calls, 0)
+  t.mock.timers.tick(1)
+  await Promise.resolve()
+  assert.equal(calls, 1)
+  autoRefresh.stop()
+})
