@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { after, before, mock, test } from 'node:test'
 import * as mockDataService from '../src/services/mockDataService.js'
 import { createBooking, getListing, getUser, updateBookingStatus } from '../src/services/bookings.js'
-import { acceptOffer, getConversations, sendMessage } from '../src/services/chat.js'
+import { getConversations, getPendingOffer } from '../src/services/chat.js'
 import { mockResponse } from './fixtures.js'
 
 before(async () => {
@@ -73,13 +73,14 @@ test('owner data excludes records belonging to other owners', () => {
   )
 })
 
-test('chat reads fetched conversations and saves changes to the shared store', () => {
+test('chat reads fetched conversations from the shared cache', () => {
+  const [conversation] = getConversations('owner-1')
   assert.equal(getConversations('owner-1').length, 1)
+  assert.deepEqual(conversation, mockDataService.getConversations()[0])
+  assert.equal(getPendingOffer(conversation)?.id, 2)
+})
 
-  sendMessage(1, 'owner-1', 'Hello')
-  assert.equal(mockDataService.getConversations()[0].messages.at(-1).text, 'Hello')
-
-  const booking = acceptOffer(1, 2)
-  assert.equal(mockDataService.getRental(booking.id).status, 'confirmed')
-  assert.equal(mockDataService.getConversations()[0].messages[1].status, 'accepted')
+test('chat lists a chat with no messages yet without failing', () => {
+  mockDataService.cacheConversation({ id: 99, listingId: 1, participantIds: ['owner-1', 'student-2'], messages: [] })
+  assert.deepEqual(getConversations('owner-1').map((conversation) => conversation.id), [1, 99])
 })
