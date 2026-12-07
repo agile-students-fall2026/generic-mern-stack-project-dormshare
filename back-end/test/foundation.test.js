@@ -4,7 +4,7 @@ import { expect } from "chai";
 import { createTestApp as createApp, fixtureToken } from "./helpers/app.js";
 import { currentUser } from "../middleware/currentUser.js";
 import { errorHandler } from "../middleware/errorHandler.js";
-import { createMockDataStore } from "../services/mockData.js";
+import { createMemoryStore } from "../services/mockData.js";
 import { mockData } from "./fixtures.js";
 import { startTestServer } from "./helpers/server.js";
 
@@ -15,7 +15,7 @@ describe("Backend foundation", () => {
   let ownerToken;
 
   beforeEach(async () => {
-    store = createMockDataStore({ apiKey: "test-key", fetchImpl: async () => Response.json(mockData()) });
+    store = createMemoryStore(mockData());
     app = createApp({ store });
     ownerToken = await fixtureToken(app, "owner-1");
     server = await startTestServer(app);
@@ -34,7 +34,9 @@ describe("Backend foundation", () => {
     expect(app.locals.mockDataStore).to.equal(store);
     const response = await fetch(`${server.baseUrl}/api/mock-data`, { headers: { authorization: `Bearer ${ownerToken}` } });
     expect(response.status).to.equal(200);
-    expect(await response.json()).to.deep.equal(mockData());
+    // Quick Borrow requests load through the requests board since #213 (#219).
+    const { quickBorrowRequests, ...shared } = mockData();
+    expect(await response.json()).to.deep.equal(shared);
 
     const data = await app.locals.mockDataStore.load();
     data.rentals[0].status = "active";
@@ -66,6 +68,34 @@ describe("Backend foundation", () => {
     expect(body.itemRequests[0].responses).to.deep.equal([reply("owner-1", 8)]);
     expect(body.itemRequests[1].responses).to.deep.equal(mine.responses);
     expect(JSON.stringify(data.itemRequests)).to.equal(stored, "the stored requests are not changed");
+  });
+
+  it("sends signed-out visitors only the owners of the listings they can see (#219)", async () => {
+    const data = await app.locals.mockDataStore.load();
+    data.users.push({ id: "student-3", name: "Another student" });
+    const body = await (await fetch(`${server.baseUrl}/api/mock-data`)).json();
+    const owners = [...new Set(body.listings.map((listing) => listing.ownerId))];
+    expect(body.users.map((user) => user.id).sort()).to.deep.equal(owners.sort());
+    expect(body.users.some((user) => user.id === "student-3")).to.equal(false);
+  });
+
+  it("sends only your own item requests and the ones you responded to (#219)", async () => {
+    const data = await app.locals.mockDataStore.load();
+    const [answered] = data.itemRequests;
+    data.users.push({ id: "student-3", name: "Another student" });
+    data.itemRequests.push(
+      { ...answered, id: 2, requesterId: "owner-1", responses: [] },
+      { ...answered, id: 3, requesterId: "student-3", responses: [] },
+    );
+    const body = await (await fetch(`${server.baseUrl}/api/mock-data`, { headers: { authorization: `Bearer ${ownerToken}` } })).json();
+    expect(body.itemRequests.map((item) => item.id)).to.deep.equal([1, 2]);
+  });
+
+  it("leaves out reviews that don't match a completed booking sent with them (#219)", async () => {
+    const data = await app.locals.mockDataStore.load();
+    data.reviews.push({ ...data.reviews[0], id: 2, reviewerId: "student-9" });
+    const body = await (await fetch(`${server.baseUrl}/api/mock-data`, { headers: { authorization: `Bearer ${ownerToken}` } })).json();
+    expect(body.reviews.map((review) => review.id)).to.deep.equal([1]);
   });
 
   for (const [status, message] of [

@@ -6,9 +6,10 @@ import { createTestApp as createApp, fixtureToken } from '../../back-end/test/he
 import { startTestServer } from '../../back-end/test/helpers/server.js'
 import { ApiError } from '../src/services/api.js'
 import {
-  LOCAL_BOOKING_ID_START, clearLocalOnlyBooking, confirmPickup, getBooking, isLocalOnlyBooking,
+  LOCAL_BOOKING_ID_START, clearLocalOnlyBooking, confirmPickup, createBooking, getBooking, getListing,
+  isLocalOnlyBooking, updateBookingStatus,
 } from '../src/services/bookings.js'
-import { acceptOffer, getConversation, sendOffer } from '../src/services/chat.js'
+import { getConversation } from '../src/services/chat.js'
 import { loadMockData } from '../src/services/mockDataService.js'
 import {
   answerBookingRequest, answerExtensionRequest, cancelBookingRequest, fetchBooking,
@@ -137,8 +138,9 @@ describe('Booking, extension and cancellation API integration (#93, #97, #100)',
     })
   })
 
-  // Regressions from review: chat (#104) and pickup/return (#113) still save only in
-  // the browser, so the booking pages must not lose or overwrite those changes.
+  // Regressions from review: pickup/return (#113) still saves only in the browser (until
+  // #209), so the booking pages must not lose or overwrite those changes. Chat offer
+  // bookings are saved on the server since #211.
   describe('bookings changed only in this browser', () => {
     const localIds = []
 
@@ -150,13 +152,21 @@ describe('Booking, extension and cancellation API integration (#93, #97, #100)',
       for (const id of localIds.splice(0)) clearLocalOnlyBooking(id)
     })
 
-    it('opens a booking created by accepting a chat offer, which the server does not have', async () => {
+    // A confirmed booking saved only in this browser, the way accepting a chat offer
+    // made one before #211 moved offer bookings to the server.
+    function localConfirmedBooking({ totalPrice, startDate, endDate }) {
       const conversation = getConversation(data.conversations[0].id)
-      const other = conversation.participantIds.find((id) => id !== 'owner-1')
-      sendOffer(conversation.id, other, { totalPrice: 12, startDate: '2030-05-01', endDate: '2030-05-03' })
-      const offer = getConversation(conversation.id).messages.findLast((message) => message.type === 'offer')
+      const listing = getListing(conversation.listingId)
+      const booking = createBooking({
+        listingId: listing.id, borrowerId: conversation.participantIds.find((id) => id !== listing.ownerId),
+        startDate, endDate, totalPrice, message: 'Terms agreed in chat.',
+      })
+      updateBookingStatus(booking.id, 'confirmed')
+      return getBooking(booking.id)
+    }
 
-      const booking = acceptOffer(conversation.id, offer.id)
+    it('opens a booking saved only in this browser, which the server does not have', async () => {
+      const booking = localConfirmedBooking({ totalPrice: 12, startDate: '2030-05-01', endDate: '2030-05-03' })
       localIds.push(booking.id)
       assert.equal(isLocalOnlyBooking(booking.id), true)
       assert.equal(stored(booking.id), undefined, 'the server has never seen this booking')
@@ -192,14 +202,10 @@ describe('Booking, extension and cancellation API integration (#93, #97, #100)',
       assert.ok(getBooking(201).pickupCheck, 'the pickup check survives later changes')
     })
 
-    // Review regression: accept a chat offer, then request a different rental through
-    // the API. The server's new booking must not take over the chat booking's ID.
-    it('keeps a chat booking when a separate API request is created afterwards', async () => {
-      const conversation = getConversation(data.conversations[0].id)
-      const other = conversation.participantIds.find((id) => id !== 'owner-1')
-      sendOffer(conversation.id, other, { totalPrice: 12, startDate: '2030-05-01', endDate: '2030-05-03' })
-      const offer = getConversation(conversation.id).messages.findLast((message) => message.type === 'offer')
-      const chatBooking = acceptOffer(conversation.id, offer.id)
+    // Review regression: make a browser-only booking, then request a different rental
+    // through the API. The server's new booking must not take over the local booking's ID.
+    it('keeps a local-only booking when a separate API request is created afterwards', async () => {
+      const chatBooking = localConfirmedBooking({ totalPrice: 12, startDate: '2030-05-01', endDate: '2030-05-03' })
       localIds.push(chatBooking.id)
       assert.ok(chatBooking.id >= LOCAL_BOOKING_ID_START, 'chat bookings use the local ID range')
 
@@ -216,10 +222,8 @@ describe('Booking, extension and cancellation API integration (#93, #97, #100)',
       assert.equal(getBooking(chatBooking.id).totalPrice, 12)
       assert.equal((await fetchBooking(requested.id)).startDate, '2030-08-01')
 
-      // A second chat booking gets the next local ID, not a server one.
-      sendOffer(conversation.id, other, { totalPrice: 9, startDate: '2030-09-01', endDate: '2030-09-02' })
-      const nextOffer = getConversation(conversation.id).messages.findLast((message) => message.type === 'offer')
-      const second = acceptOffer(conversation.id, nextOffer.id)
+      // A second local booking gets the next local ID, not a server one.
+      const second = localConfirmedBooking({ totalPrice: 9, startDate: '2030-09-01', endDate: '2030-09-02' })
       localIds.push(second.id)
       assert.equal(second.id, chatBooking.id + 1)
     })
@@ -234,13 +238,7 @@ describe('Booking, extension and cancellation API integration (#93, #97, #100)',
     })
 
     it('explains why a local-only action is refused', async () => {
-      const booking = acceptOffer(...(() => {
-        const conversation = getConversation(data.conversations[0].id)
-        const other = conversation.participantIds.find((id) => id !== 'owner-1')
-        sendOffer(conversation.id, other, { totalPrice: 8, startDate: '2030-07-01', endDate: '2030-07-02' })
-        const offer = getConversation(conversation.id).messages.findLast((message) => message.type === 'offer')
-        return [conversation.id, offer.id]
-      })())
+      const booking = localConfirmedBooking({ totalPrice: 8, startDate: '2030-07-01', endDate: '2030-07-02' })
       localIds.push(booking.id)
       await assert.rejects(
         sendExtensionRequest(booking.id, '2030-07-05'),

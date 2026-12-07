@@ -210,7 +210,7 @@ function ReputationContent({ userId }) {
               >
                 <h3>
                   Review from{' '}
-                  {getUser(review.reviewerId)?.name ?? 'Student'}
+                  {review.reviewerName ?? getUser(review.reviewerId)?.name ?? 'Student'}
                 </h3>
                 <p>Overall: {review.overallRating} / 5</p>
                 <p className="trust-meta">

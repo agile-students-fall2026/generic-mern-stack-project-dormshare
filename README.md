@@ -120,7 +120,8 @@ npm --prefix front-end install
 
 Add the team's private Atlas `MONGODB_URI` (including the application database
 name) to `back-end/.env`. Normal backend startup waits for Atlas before opening
-HTTP. The staged migration also needs `MOCKAROO_API_KEY` for unmigrated features.
+HTTP. All app data lives in MongoDB; load the shared sample data with the explicit
+seed script described in the backend README (`npm run db:seed`).
 For a new setup, copy `back-end/.env.example` to `back-end/.env` first; preserve
 existing settings. Keep all credentials out of version control.
 [Backend setup and isolated Atlas checks](./back-end/README.md)
@@ -139,7 +140,7 @@ From the repository root, start Vite in a second terminal:
 npm --prefix front-end run dev
 ```
 
-Open the URL printed by Vite. Vite forwards `/api` requests to Express, so the frontend needs no API key of its own. Check that Express is running with the [backend health check](http://127.0.0.1:3001/api/health). [Mockaroo setup](./mockaroo/README.md)
+Open the URL printed by Vite. Vite forwards `/api` requests to Express, so the frontend needs no API key of its own. Check that Express is running with the [backend health check](http://127.0.0.1:3001/api/health).
 
 Frontend services call the backend through `api()` in `front-end/src/services/api.js`:
 

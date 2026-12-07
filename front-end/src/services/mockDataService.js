@@ -25,7 +25,6 @@ export function setCurrentUserId(id) {
   conversations = []
   reviews = []
   itemRequests = []
-  quickBorrowRequests = []
   loading = undefined
   for (const listener of identityListeners) listener()
 }
@@ -36,7 +35,6 @@ let rentals = []
 let conversations = []
 let reviews = []
 let itemRequests = []
-let quickBorrowRequests = []
 let loading
 
 const sameId = (first, second) => String(first) === String(second)
@@ -56,7 +54,6 @@ export function loadMockData() {
         conversations = data.conversations
         reviews = data.reviews
         itemRequests = data.itemRequests
-        quickBorrowRequests = data.quickBorrowRequests ?? []
       })
       .catch((error) => {
         if (revision === identityRevision) loading = undefined
@@ -181,18 +178,6 @@ export function getConversations() {
   return structuredClone(conversations)
 }
 
-export function updateConversation(id, details) {
-  const existingConversation = conversations.find((item) => sameId(item.id, id))
-  if (!existingConversation) return null
-
-  const updatedConversation = { ...existingConversation, ...details }
-  conversations = conversations.map((item) =>
-    sameId(item.id, id) ? updatedConversation : item,
-  )
-
-  return structuredClone(updatedConversation)
-}
-
 // A full /conversations response replaces the current user's cached conversations,
 // removing any lost after a backend restart, and keeps everyone else's.
 export function cacheConversations(fetchedConversations) {
@@ -215,19 +200,6 @@ export function cacheConversation(conversation) {
   return structuredClone(cached)
 }
 
-export function createConversation(details) {
-  const id = Math.max(0, ...conversations.map((item) => item.id)) + 1
-  const conversation = { ...details, id }
-
-  conversations = [...conversations, conversation]
-  return structuredClone(conversation)
-}
-
-// Quick Borrow requests from the shared Mockaroo data (not the ones saved in localStorage).
-export function getSharedQuickBorrowRequests() {
-  return structuredClone(quickBorrowRequests)
-}
-
 export function getItemRequests() {
   return structuredClone(itemRequests)
 }
@@ -241,33 +213,6 @@ export function cacheItemRequest(request) {
     ? itemRequests.map((item) => sameId(item.id, cached.id) ? cached : item)
     : [cached, ...itemRequests]
   return structuredClone(cached)
-}
-
-export function createItemRequest(details) {
-  const id = Math.max(0, ...itemRequests.map((item) => item.id)) + 1
-  const request = {
-    requesterId: CURRENT_USER_ID,
-    status: 'open',
-    responses: [],
-    createdAt: new Date().toISOString(),
-    ...details,
-    id,
-  }
-
-  itemRequests = [request, ...itemRequests]
-  return structuredClone(request)
-}
-
-export function updateItemRequest(id, details) {
-  const existingRequest = itemRequests.find((item) => sameId(item.id, id))
-  if (!existingRequest) return null
-
-  const updatedRequest = { ...existingRequest, ...details }
-  itemRequests = itemRequests.map((item) =>
-    sameId(item.id, id) ? updatedRequest : item,
-  )
-
-  return structuredClone(updatedRequest)
 }
 
 export function getReviews() {

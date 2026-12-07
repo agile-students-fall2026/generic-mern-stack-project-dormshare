@@ -33,11 +33,16 @@ accountRouter.get("/auth/demo-users", async (request, response) => {
   if (!request.app.locals.demoLoginEnabled) return fail(response, 404, "Demo sign-in is unavailable.");
   const users = await request.app.locals.accounts.demoUsers();
   if (!users.length) return response.json([]);
-  const data = await request.app.locals.mockDataStore.load();
+  // Bookings are counted in MongoDB once the Booking model is registered (#207, #219).
+  const Booking = request.app.locals.database?.models?.Booking;
+  const data = Booking ? null : await request.app.locals.mockDataStore.load();
+  const borrowed = (userId) => Booking
+    ? Booking.countDocuments({ borrowerId: userId })
+    : data.rentals.filter((rental) => rental.borrowerId === userId).length;
   const chats = chatStore(request.app);
   response.json(await Promise.all(users.map(async (user) => ({
     id: user.id, displayName: user.name,
-    borrowedRentals: data.rentals.filter((rental) => rental.borrowerId === user.id).length,
+    borrowedRentals: await borrowed(user.id),
     conversations: await chats.countFor(user.id),
   }))));
 });
