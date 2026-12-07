@@ -297,8 +297,11 @@ Frontend integration remains in #117.
 ## Reporting routes
 
 `routes/reports.js` handles #118 under `/api/reports` and `/api/community-rules`.
-Reports are stored in `data.reports` in the shared store, which starts empty, so
-they are lost on restart.
+With the shared database (#218), reports are persisted in the `reports`
+collection through the Report model and shared `report` counter. Related
+bookings, listings and conversations are validated against MongoDB before
+writing. Numeric references are serialized as strings in API responses.
+Fixture tests retain the shared-store adapter. Community rules remain static.
 
 | Method | Path | Response |
 | --- | --- | --- |

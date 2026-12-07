@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { chatStore } from "../services/conversations.js";
-import { itemRequestForViewer } from "../services/itemRequests.js";
+import { itemRequestForViewer, itemRequestStore } from "../services/itemRequests.js";
 
 export const mockDataRouter = Router();
 
@@ -13,7 +13,7 @@ mockDataRouter.get("/mock-data", async (request, response) => {
   const referencedListings = new Set([...rentals, ...conversations].map((item) => item.listingId));
   const bookingIds = new Set(rentals.map((item) => item.id));
   const visibleChats = new Map(conversations.map((chat) => [chat.id, chat]));
-  const itemRequests = userId ? data.itemRequests.map((item) => {
+  const itemRequests = userId ? (await itemRequestStore(request.app).all()).map((item) => {
     const visible = itemRequestForViewer(item, userId);
     return { ...visible, responses: visible.responses.filter((reply) => {
       const chat = visibleChats.get(reply.conversationId);
