@@ -9,14 +9,20 @@ export const draftAfterSend = (currentDraft, sentDraft) => (currentDraft === sen
 // one small request at a time, and none while the tab is hidden.
 export const REFRESH_INTERVAL_MS = 3000
 
+// Never check more often than this, even if a caller passes a smaller or invalid
+// interval, so a mistake can't flood the server with requests.
+export const MIN_REFRESH_INTERVAL_MS = 1000
+
 // Calls refresh every `interval` ms while isVisible() says the page can be seen, and
 // never starts a second refresh while one is still running. A failed refresh is ignored;
 // the next tick tries again. tick() can also be called directly, e.g. when the tab
-// becomes visible again. Call stop() to end it.
+// becomes visible again. Call stop() to end it; nothing runs after that.
 export function startAutoRefresh(refresh, { interval = REFRESH_INTERVAL_MS, isVisible = () => true } = {}) {
+  const every = Number.isFinite(interval) && interval >= MIN_REFRESH_INTERVAL_MS ? interval : REFRESH_INTERVAL_MS
   let running = false
+  let stopped = false
   const tick = async () => {
-    if (running || !isVisible()) return
+    if (stopped || running || !isVisible()) return
     running = true
     try {
       await refresh()
@@ -26,8 +32,14 @@ export function startAutoRefresh(refresh, { interval = REFRESH_INTERVAL_MS, isVi
       running = false
     }
   }
-  const timer = setInterval(tick, interval)
-  return { tick, stop: () => clearInterval(timer) }
+  const timer = setInterval(tick, every)
+  return {
+    tick,
+    stop: () => {
+      stopped = true
+      clearInterval(timer)
+    },
+  }
 }
 
 // Hands out increasing numbers, one per update to the conversation. A slow response

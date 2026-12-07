@@ -136,3 +136,27 @@ test('auto-refresh checks every 3 seconds by default', async (t) => {
   assert.equal(calls, 1)
   autoRefresh.stop()
 })
+
+test('auto-refresh ignores intervals that would flood the server', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  for (const interval of [0, -5, 10, Number.NaN, Infinity]) {
+    let calls = 0
+    const autoRefresh = startAutoRefresh(async () => { calls += 1 }, { interval })
+    t.mock.timers.tick(2999)
+    await Promise.resolve()
+    assert.equal(calls, 0, `interval ${interval} falls back to 3 seconds`)
+    t.mock.timers.tick(1)
+    await Promise.resolve()
+    assert.equal(calls, 1)
+    autoRefresh.stop()
+  }
+})
+
+test('auto-refresh does nothing once stopped, even when ticked directly', async () => {
+  let calls = 0
+  const autoRefresh = startAutoRefresh(async () => { calls += 1 })
+  autoRefresh.stop()
+  await autoRefresh.tick()
+  assert.equal(calls, 0)
+})
+
