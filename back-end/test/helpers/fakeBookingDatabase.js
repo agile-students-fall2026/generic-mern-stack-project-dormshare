@@ -16,6 +16,7 @@ const valueAt = (object, path) => path.split(".").reduce((value, key) => value?.
 
 function matches(row, filter) {
   return Object.entries(filter).every(([path, condition]) => {
+    if (path === "$or") return condition.some((option) => matches(row, option));
     const value = valueAt(row, path);
     if (condition && typeof condition === "object" && !Array.isArray(condition)) {
       return Object.entries(condition).every(([operator, operand]) => {
@@ -51,6 +52,7 @@ export function createFakeDatabase(rows = []) {
     findOne: (filter) => query(() => asDocument(rows.find((row) => matches(row, filter)) ?? null)),
     find: (filter) => query(() => rows.filter((row) => matches(row, filter)).map(asDocument)),
     exists: (filter) => query(() => (rows.some((row) => matches(row, filter)) ? { _id: "x" } : null)),
+    countDocuments: (filter) => query(() => rows.filter((row) => matches(row, filter)).length),
     async create(fields) {
       await tick();
       rows.push(clone(fields));
@@ -98,5 +100,25 @@ export function createFakeDatabase(rows = []) {
     },
   };
 
-  return { connection, models: { Booking, BookingLock }, allocateId: async () => ++lastId };
+  // Reviews (#216), with the unique { bookingId, reviewerId } index.
+  const reviews = [];
+  const Review = {
+    rows: reviews,
+    findOne: (filter) => query(() => asDocument(reviews.find((row) => matches(row, filter)) ?? null)),
+    find: (filter) => {
+      const found = tick().then(() => reviews.filter((row) => matches(row, filter)).map(asDocument));
+      return { then: (resolve, reject) => found.then(resolve, reject),
+        sort: (order) => found.then((list) => list.sort((a, b) => (order.id ?? 1) * (a.id - b.id))) };
+    },
+    async create(fields) {
+      await tick();
+      if (reviews.some((row) => row.bookingId === fields.bookingId && row.reviewerId === fields.reviewerId)) {
+        throw Object.assign(new Error("E11000 duplicate key"), { code: 11000, keyPattern: { bookingId: 1, reviewerId: 1 } });
+      }
+      reviews.push(clone(fields));
+      return asDocument(fields);
+    },
+  };
+
+  return { connection, models: { Booking, BookingLock, Review }, allocateId: async () => ++lastId };
 }

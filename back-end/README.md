@@ -648,7 +648,11 @@ The frontend pickup and return screen uses these routes (#111).
 
 ## Reviews and reputation routes (#96)
 
-`routes/reviews.js` uses the existing shared mock-data store.
+`routes/reviews.js` handles reviews. With the shared database (#216), reviews are
+stored in the `reviews` collection through the `Review` model (`models/review.js`)
+with IDs from the `review` counter, and bookings come from the same Booking stores
+as `routes/bookings.js`. Fixture tests without a database use the shared mock-data
+store. `services/reviews.js` hides the difference.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
@@ -665,7 +669,9 @@ Reviews are sorted by descending ID. `averageRating` is the mean of
 
 Public profiles expose only ID, display name and optional completed rental count.
 Newly registered accounts use the public name "DormShare student" rather than
-exposing private registration or profile details.
+exposing private registration or profile details. With the database, the user comes
+from the public User directory (ID and display name only) and the completed rental
+count is counted from stored bookings.
 
 ### Booking review
 
@@ -698,7 +704,13 @@ reviewed participant and creation date.
 Invalid input returns 400, unknown bookings 404, nonparticipants 403,
 and incomplete bookings or duplicate reviews 409.
 
-Reviews remain in the shared in-memory store until the backend restarts.
+The body is validated before anything is written. With the database, the unique
+`{ bookingId, reviewerId }` index enforces one review per participant per booking,
+so two submissions at the same moment (two tabs, a double click) save one review and
+the other gets 409. The Review model also checks the ratings, comment length, date,
+and that nobody reviews themselves. Notifications and `/api/mock-data` read reviews
+from the same store, so a saved review marks the rental as reviewed.
+
 These private routes require JWT authentication and have no default identity.
 
 Frontend integration belongs to Issue #98.

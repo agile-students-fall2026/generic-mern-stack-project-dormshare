@@ -1,5 +1,6 @@
 import { bookingSchema } from "./booking.js";
 import { bookingLockSchema } from "./bookingLock.js";
+import { reviewSchema } from "./review.js";
 import { conversationSchema, messageSchema } from "./conversation.js";
 import { counterSchema } from "./counter.js";
 import { itemRequestSchema } from "./itemRequest.js";
@@ -22,6 +23,7 @@ const definitions = {
   Booking: { schema: bookingSchema, collection: "bookings" },
   QuickBorrowRequest: { schema: quickBorrowRequestSchema, collection: "quickBorrowRequests" },
   BookingLock: { schema: bookingLockSchema, collection: "bookingLocks" },
+  Review: { schema: reviewSchema, collection: "reviews" },
   Conversation: { schema: conversationSchema, collection: "conversations" },
   Message: { schema: messageSchema, collection: "messages" },
   NotificationRead: { schema: notificationReadSchema, collection: "notificationReads" },
