@@ -12,6 +12,7 @@ import { counterSchema } from "../models/counter.js";
 import { conversationSchema, messageSchema } from "../models/conversation.js";
 import { itemRequestSchema } from "../models/itemRequest.js";
 import { listingSchema } from "../models/listing.js";
+import { reviewSchema } from "../models/review.js";
 import { userSchema } from "../models/user.js";
 import { createTestApp as createApp, fixtureToken } from "../test/helpers/app.js";
 import { mockData } from "../test/fixtures.js";
@@ -24,17 +25,19 @@ loadEnvironment({ directory: fileURLToPath(new URL("../", import.meta.url)) });
 describe("Atlas bootstrap from the database (#219, explicit opt-in)", function () {
   this.timeout(60000);
   const prefix = `test219_${randomUUID().replaceAll("-", "")}`;
-  const names = ["users", "listings", "counters", "conversations", "messages", "bookings", "bookingLocks", "itemRequests"];
+  const names = ["users", "listings", "counters", "conversations", "messages", "bookings", "bookingLocks", "itemRequests", "reviews"];
   const created = [];
   // The old shared store still holds a rental and item request for the viewer; with
   // the models registered, neither should reach the bootstrap.
   const data = mockData();
-  // A Mockaroo-only sample user, who is not in the users collection.
+  // A sample user only in the in-memory store, not in the users collection.
   data.users.push({ id: "mockaroo-9", name: "Sample person" });
   let connection;
   let app;
   let server;
   let models;
+  // How often a route read the in-memory store. With every model registered, never.
+  let storeLoads = 0;
 
   const listing = (id, ownerId, status = "published") => ({
     id, ownerId, title: `Item ${id}`, category: "Study supplies", description: "Test item.",
@@ -69,13 +72,14 @@ describe("Atlas bootstrap from the database (#219, explicit opt-in)", function (
       Booking: connection.model("Booking219", bookingSchema, `${prefix}_bookings`),
       BookingLock: connection.model("BookingLock219", bookingLockSchema, `${prefix}_bookingLocks`),
       ItemRequest: connection.model("ItemRequest219", itemRequestSchema, `${prefix}_itemRequests`),
+      Review: connection.model("Review219", reviewSchema, `${prefix}_reviews`),
     };
     const Counter = connection.model("Counter219", counterSchema, `${prefix}_counters`);
     await Promise.all([...Object.values(models), Counter].map((model) => model.init()));
-    for (const sequence of ["conversation", "message", "booking", "itemRequest"]) await reserveIds(Counter, sequence, 100);
+    for (const sequence of ["conversation", "message", "booking", "itemRequest", "review"]) await reserveIds(Counter, sequence, 100);
     app = createApp({
       database: { connection, models, allocateId: createIdAllocator(Counter) },
-      store: { load: async () => data }, demoLogin: true,
+      store: { load: async () => { storeLoads += 1; return data; } }, demoLogin: true,
     });
     server = await startTestServer(app);
 
@@ -165,5 +169,19 @@ describe("Atlas bootstrap from the database (#219, explicit opt-in)", function (
     assert.equal(users.get("student-2").borrowedRentals, 2);
     assert.equal(users.get("student-3").borrowedRentals, 2);
     assert.equal(users.get("owner-1").borrowedRentals, 0);
+  });
+
+  it("takes reviews from MongoDB and never reads the in-memory store", async () => {
+    await models.Review.create({
+      id: 61, bookingId: 22, reviewerId: "student-3", reviewedUserId: "student-2",
+      communicationRating: 5, itemCareRating: 4, overallRating: 5, comment: "Smooth.", createdAt: "2026-11-05",
+    });
+    const body = await bootstrap("student-2");
+    assert.deepEqual(body.reviews.map((review) => review.id), [61], "only the review of the viewer's completed booking");
+    assert.equal(Object.hasOwn(body.reviews[0], "_id"), false);
+    assert.doesNotThrow(() => validateMockData(body));
+    await bootstrap();
+    await fetch(`${server.baseUrl}/api/auth/demo-users`);
+    assert.equal(storeLoads, 0, "the running server reads only MongoDB");
   });
 });

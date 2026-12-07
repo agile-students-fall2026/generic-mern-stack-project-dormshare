@@ -136,7 +136,9 @@ export function createNotificationsRouter() {
   const eventData = async (request, conversations) => {
     const { Booking, Listing } = request.app.locals.database?.models ?? {};
     const userId = request.currentUserId;
-    const data = await request.app.locals.mockDataStore.load();
+    // The in-memory store is only read without the database (unit tests, #219).
+    const data = Booking && Listing && request.app.locals.accounts.persistent
+      ? {} : await request.app.locals.mockDataStore.load();
     let { rentals, listings } = data;
     if (Booking) {
       rentals = (await Booking.find({ $or: [{ ownerId: userId }, { borrowerId: userId }] }).sort({ id: 1 }))

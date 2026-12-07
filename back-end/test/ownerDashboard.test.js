@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, it } from "mocha";
 import { expect } from "chai";
 import { createTestApp as createApp, fixtureToken } from "./helpers/app.js";
-import { createMockDataStore } from "../services/mockData.js";
+import { createMemoryStore } from "../services/mockData.js";
 import { mockData } from "./fixtures.js";
 import { startTestServer } from "./helpers/server.js";
 
@@ -31,7 +31,7 @@ describe("Owner dashboard API (#110)", () => {
       { ...rental, id: 108, status: "cancelled", totalPrice: 60 },
       { ...rental, id: 201, listingId: 2, ownerId: "student-2", borrowerId: "owner-1", totalPrice: 900 },
     ];
-    const store = createMockDataStore({ apiKey: "test-key", fetchImpl: async () => Response.json(payload) });
+    const store = createMemoryStore(payload);
     data = await store.load();
     app = createApp({ store });
     ownerToken = await fixtureToken(app, "owner-1");

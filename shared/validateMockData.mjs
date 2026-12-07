@@ -3,10 +3,10 @@ import {
 } from './options.mjs'
 
 export function validateMockData(data) {
-  // TODO: make quickBorrowRequests required once the live Mockaroo schema includes it.
+  // Quick Borrow requests are optional: the bootstrap no longer sends them (#219).
   const { users, listings, rentals, conversations, reviews, itemRequests, quickBorrowRequests = [] } = data ?? {}
   if (![users, listings, rentals, conversations, reviews, itemRequests, quickBorrowRequests].every(Array.isArray)) {
-    throw new Error('Mockaroo returned invalid data.')
+    throw new Error('The shared data is invalid.')
   }
 
   const userIds = new Set(users.map((user) => user?.id))
@@ -110,7 +110,7 @@ export function validateMockData(data) {
     new Set(reviews.map((review) => review?.id)).size !== reviews.length ||
     new Set(itemRequests.map((request) => request?.id)).size !== itemRequests.length ||
     new Set(quickBorrowRequests.map((request) => request?.id)).size !== quickBorrowRequests.length) {
-    throw new Error('Mockaroo returned invalid data.')
+    throw new Error('The shared data is invalid.')
   }
 }
 

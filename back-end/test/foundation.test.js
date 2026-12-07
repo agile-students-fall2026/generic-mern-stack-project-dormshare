@@ -4,7 +4,7 @@ import { expect } from "chai";
 import { createTestApp as createApp, fixtureToken } from "./helpers/app.js";
 import { currentUser } from "../middleware/currentUser.js";
 import { errorHandler } from "../middleware/errorHandler.js";
-import { createMockDataStore } from "../services/mockData.js";
+import { createMemoryStore } from "../services/mockData.js";
 import { mockData } from "./fixtures.js";
 import { startTestServer } from "./helpers/server.js";
 
@@ -15,7 +15,7 @@ describe("Backend foundation", () => {
   let ownerToken;
 
   beforeEach(async () => {
-    store = createMockDataStore({ apiKey: "test-key", fetchImpl: async () => Response.json(mockData()) });
+    store = createMemoryStore(mockData());
     app = createApp({ store });
     ownerToken = await fixtureToken(app, "owner-1");
     server = await startTestServer(app);
