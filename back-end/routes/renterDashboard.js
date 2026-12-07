@@ -3,7 +3,7 @@ import { HttpError, requireRecord } from "../errors.js";
 import { bodyId, validateRequest } from "../middleware/validateRequest.js";
 import { requireUser } from "../middleware/currentUser.js";
 import { findListing } from "../services/conversations.js";
-import { savedItemsStore } from "../services/savedItems.js";
+import { publicListing, savedItemsStore } from "../services/savedItems.js";
 
 export function createRenterDashboardRouter() {
   const router = Router();
@@ -58,7 +58,7 @@ export function createRenterDashboardRouter() {
     }
 
     const created = await savedItems(request).add(userId, listingId);
-    response.status(created ? 201 : 200).json(listing);
+    response.status(created ? 201 : 200).json(publicListing(request.app, listing));
   });
 
   router.delete("/saved-items", requireUser, validateSavedItem(), async (request, response) => {

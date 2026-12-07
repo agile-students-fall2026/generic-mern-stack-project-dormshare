@@ -8,6 +8,14 @@
 // out of a user's saved list without deleting the save.
 const published = (listing) => listing?.status === "published";
 
+// findListing() returns a raw (lean) database object. Run it through the Listing
+// schema's toJSON so the response drops _id, __v and the private timestamps, like
+// the saved list does. Fixture listings are already in the public shape.
+export function publicListing(app, listing) {
+  const { Listing } = app.locals.database?.models ?? {};
+  return Listing ? Listing.hydrate(listing).toJSON() : listing;
+}
+
 async function listingsByIds(app, ids) {
   if (ids.length === 0) return [];
   const { Listing } = app.locals.database?.models ?? {};

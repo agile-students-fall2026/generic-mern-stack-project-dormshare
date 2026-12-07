@@ -95,6 +95,12 @@ describe("Atlas saved items and renter dashboard (#215, explicit opt-in)", funct
     const results = await Promise.all([1, 2, 3, 4].map(() => api("POST", "/saved-items", { listingId: 1 })));
     assert.deepEqual(results.map((result) => result.status).sort(), [200, 200, 200, 201]);
     assert.equal(results[0].body.title, "Lamp");
+    // Both the 201 and the 200 responses use the public Listing shape, like GET.
+    const listed = (await api("GET", "/saved-items")).body.find((item) => item.id === 1);
+    for (const result of results) {
+      for (const key of ["_id", "__v", "createdAt", "updatedAt"]) assert.equal(key in result.body, false, key);
+      assert.deepEqual(result.body, listed);
+    }
     assert.equal(await SavedItem.countDocuments({ userId: "student-2", listingId: 1 }), 1);
 
     const fresh = await connectDatabase({ uri });
