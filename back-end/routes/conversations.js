@@ -3,7 +3,7 @@
 // services/conversations.js. Responses keep the same shape either way.
 import { Router } from "express";
 import { body } from "express-validator";
-import { earliestToday } from "./bookings.js";
+import { bookingStore, DATES_TAKEN, earliestToday } from "./bookings.js";
 import { bodyId, calendarDate, validateRequest } from "../middleware/validateRequest.js";
 import { chatStore, findListing, haveBooking, MAX_MESSAGE_LENGTH, roundCents } from "../services/conversations.js";
 
@@ -154,22 +154,14 @@ async function alreadyAnswered(request, response, offer) {
   return response.status(409).json({ error: `Offer is already ${status}.` });
 }
 
-// Booking IDs are reserved before the offer is answered, so two different offers
-// accepted at the same moment can't get the same ID. With the database this is the
-// shared booking counter, which the Booking collection also uses. Without it, the ID
-// is claimed in the same step it is chosen. An acceptance that loses leaves a gap,
-// never a booking.
-async function reserveBookingId(app, rentals) {
-  const { database } = app.locals;
-  if (database?.allocateId) return database.allocateId("booking");
-  const id = Math.max(0, app.locals.lastChatBookingId ?? 0, ...rentals.map((item) => item.id)) + 1;
-  app.locals.lastChatBookingId = id;
-  return id;
-}
-
-// Both students agreed in chat, so the offer becomes a confirmed booking. It uses
-// the same fields as POST /api/bookings, with the total from the offer. The booking
-// itself still goes to the shared store until bookings move to MongoDB (#211).
+// Both students agreed in chat, so the offer becomes a confirmed booking (#211). It
+// uses the same fields as POST /api/bookings, with the total from the offer.
+// Everything happens in the booking store's holdingDates() step for this listing:
+// the offer is re-read, the dates are checked against other bookings, the offer is
+// marked accepted with the new booking's ID, and the booking is saved. With MongoDB
+// that is one transaction, so either all of it is saved or none of it is, and no
+// other booking of this listing can be confirmed in between. The work may run again
+// if the transaction is retried, so it only returns a result.
 conversationsRouter.post("/:id/offers/:messageId/accept", async (request, response) => {
   const offer = answerableOffer(request, response);
   if (!offer) return;
@@ -177,30 +169,41 @@ conversationsRouter.post("/:id/offers/:messageId/accept", async (request, respon
     return response.status(409).json({ error: "This offer's dates have already passed." });
   }
 
-  const { conversation, app } = request;
+  const { conversation, app, chats } = request;
   const listing = await findListing(app, conversation.listingId);
   if (listing?.status !== "published") {
     return response.status(409).json({ error: "This listing is no longer available." });
   }
 
-  const data = await app.locals.mockDataStore.load();
-  const booking = {
-    id: await reserveBookingId(app, data.rentals),
-    listingId: listing.id,
-    ownerId: listing.ownerId,
-    borrowerId: conversation.participantIds.find((id) => id !== listing.ownerId),
-    startDate: offer.startDate,
-    endDate: offer.endDate,
-    status: "confirmed",
-    terms: { pricePerDay: listing.price, rentalTerms: listing.rentalTerms, message: "Terms agreed in chat." },
-    totalPrice: offer.totalPrice,
-    createdAt: new Date().toISOString().slice(0, 10),
-    extensionRequest: null,
-  };
-  const accepted = await request.chats.answerOffer(conversation, offer.id, { status: "accepted", bookingId: booking.id });
-  if (!accepted) return alreadyAnswered(request, response, offer);
-  data.rentals.push(booking);
-  response.status(201).json({ offer: accepted, booking });
+  const bookings = await bookingStore(app);
+  const result = await bookings.holdingDates(listing.id, async (store) => {
+    const { session } = store;
+    const current = await chats.findOffer(conversation, offer.id, { session });
+    if (current?.status !== "pending") return { status: 409, error: `Offer is already ${current?.status ?? "answered"}.` };
+    const dates = { startDate: current.startDate, endDate: current.endDate };
+    if (await store.hasOverlap({ listingId: listing.id, ...dates })) return { status: 409, error: DATES_TAKEN };
+
+    const id = await store.newId();
+    const accepted = await chats.answerOffer(conversation, offer.id, { status: "accepted", bookingId: id }, { session });
+    if (!accepted) return { status: 409, error: "Offer was answered meanwhile. Try again." };
+    const booking = await store.create({
+      id,
+      listingId: listing.id,
+      ownerId: listing.ownerId,
+      borrowerId: conversation.participantIds.find((participant) => participant !== listing.ownerId),
+      ...dates,
+      status: "confirmed",
+      terms: { pricePerDay: listing.price, rentalTerms: listing.rentalTerms, message: "Terms agreed in chat." },
+      totalPrice: current.totalPrice,
+      createdAt: new Date().toISOString().slice(0, 10),
+      extensionRequest: null,
+      // Private guard against a second booking for the same offer (#197).
+      ...(store.persistent ? { sourceOfferId: offer.id } : {}),
+    });
+    return { status: 201, offer: accepted, booking };
+  });
+  if (result.error) return response.status(result.status).json({ error: result.error });
+  response.status(201).json({ offer: result.offer, booking: result.booking });
 });
 
 conversationsRouter.post("/:id/offers/:messageId/decline", async (request, response) => {
