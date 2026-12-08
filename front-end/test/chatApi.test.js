@@ -8,11 +8,12 @@ import { getBooking } from '../src/services/bookings.js'
 import { fetchBooking } from '../src/services/bookingsApi.js'
 import { getConversation } from '../src/services/chat.js'
 import {
-  acceptChatOffer, declineChatOffer, fetchConversation, fetchConversations, sendChatMessage, sendChatOffer,
+  acceptChatOffer, declineChatOffer, fetchChatParticipants, fetchMessageReference, fetchConversation, fetchConversations, loadConversation, sendChatMessage, sendChatOffer,
   startConversation,
 } from '../src/services/chatApi.js'
 import { getItemRequest, sendItemRequestResponse } from '../src/services/itemRequests.js'
-import { getConversations, loadMockData } from '../src/services/mockDataService.js'
+import { createChatSync } from '../src/pages/chat/conversationState.js'
+import { cacheConversation, getConversations, loadMockData } from '../src/services/mockDataService.js'
 import { mockResponse } from './fixtures.js'
 
 // Runs the front-end chat service against the real Express routes. The current user
@@ -180,10 +181,76 @@ describe('Chat and offer API integration (#104)', () => {
     const conversation = await fetchConversation(conversationId)
     assert.deepEqual(conversation.participantIds, ['owner-1', 'student-2'])
     assert.deepEqual(conversation.messages.map((message) => message.type), ['text', 'offer'])
-    assert.deepEqual(stored(conversationId), conversation)
+    assert.deepEqual(stored(conversationId).messages.map((message) => message.reference), [{ type: 'item', id: 1 }, { type: 'item', id: 1 }])
+    assert.ok(conversation.messages.every((message) => message.reference?.available && message.reference.title === 'Rice cooker'))
     assert.deepEqual(getItemRequest(1).responses, [
       { responderId: 'owner-1', conversationId, messageIds: conversation.messages.map((message) => message.id) },
     ])
+  })
+
+  it('opens a direct Quick Borrow chat and requests the authoritative draft card without sending', async () => {
+    const reference = { type: 'quick', id: 1 }
+    const chat = await startConversation({ participantId: 'student-2', reference })
+    assert.equal(chat.listingId, null)
+    assert.deepEqual(chat.messages, [])
+    assert.equal((await startConversation({ participantId: 'student-2', reference })).id, chat.id)
+    const card = await fetchMessageReference(chat.id, reference)
+    assert.equal(card.title, 'USB-C phone charger')
+    assert.equal(card.href, '/requests-board?focus=quick-1#quick-1')
+    assert.deepEqual((await fetchChatParticipants(chat.id)).map((student) => Object.keys(student).sort()), [['id', 'name'], ['id', 'name']])
+  })
+
+  it('sends source identity from a preview, reads its resolved history and allows a reply after removing the card', async () => {
+    const chat = await startConversation({ participantId: 'student-2', reference: { type: 'quick', id: 1 } })
+    const card = await fetchMessageReference(chat.id, { type: 'quick', id: 1 })
+    const sent = await sendChatMessage(chat.id, 'I have one', card)
+    assert.deepEqual(sent.messages[0].reference, card)
+    assert.deepEqual(stored(chat.id).messages[0].reference, { type: 'quick', id: 1 })
+    const reply = await sendChatMessage(chat.id, 'Text only')
+    assert.equal(reply.messages[1].reference, undefined)
+    data.quickBorrowRequests = []
+    const reloaded = await fetchConversation(chat.id)
+    assert.deepEqual(reloaded.messages[0].reference, { type: 'quick', id: 1, available: false })
+    assert.equal(reloaded.messages[0].text, 'I have one')
+  })
+
+  it('keeps a newly sent reference in the screen and shared cache when an older poll finishes', async () => {
+    const reference = { type: 'quick', id: 1 }
+    const chat = await startConversation({ participantId: 'student-2', reference })
+    const card = await fetchMessageReference(chat.id, reference)
+    const routedFetch = globalThis.fetch
+    let releasePoll
+    let holdNextRead = true
+    const stale = structuredClone(chat)
+    const delayed = new Promise((resolve) => { releasePoll = resolve })
+    globalThis.fetch = (url, options) => {
+      if (holdNextRead && url === `/api/conversations/${chat.id}` && options?.method === 'GET') {
+        holdNextRead = false
+        return delayed
+      }
+      return routedFetch(url, options)
+    }
+    let screen = chat
+    const sync = createChatSync({
+      load: () => loadConversation(chat.id),
+      apply: (fresh) => { screen = cacheConversation(fresh) },
+    })
+    try {
+      const refreshing = sync.refresh()
+      await sync.save(async () => sync.show(await sendChatMessage(chat.id, 'I can lend one', card)))
+      const sent = screen
+      releasePoll(new Response(JSON.stringify(stale), { headers: { 'Content-Type': 'application/json' } }))
+      assert.equal(await refreshing, false)
+      assert.deepEqual(screen, sent)
+      assert.deepEqual(getConversation(chat.id), sent, 'the rejected poll never writes its older copy to the shared cache')
+      assert.deepEqual(screen.messages.at(-1).reference, card)
+      assert.deepEqual(stored(chat.id).messages.at(-1).reference, reference)
+      assert.equal(await sync.refresh(), true, 'subsequent polls still work')
+      assert.deepEqual(screen.messages.at(-1).reference, card)
+    } finally {
+      sync.stop()
+      globalThis.fetch = routedFetch
+    }
   })
 
   it('rejects a response the server refuses', async () => {

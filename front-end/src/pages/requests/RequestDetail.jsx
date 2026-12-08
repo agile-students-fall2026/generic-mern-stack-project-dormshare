@@ -1,3 +1,5 @@
+import MessageButton from '../../components/MessageButton.jsx'
+import MessageReference from '../../components/MessageReference.jsx'
 import { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
@@ -59,6 +61,7 @@ function RequestView({ initialRequest }) {
     totalPrice: request.targetPrice ?? '',
     message: '',
   })
+  const [includeReference, setIncludeReference] = useState(true)
   const [errors, setErrors] = useState({})
   const [sending, setSending] = useState(false)
   const [closing, setClosing] = useState(false)
@@ -106,6 +109,7 @@ function RequestView({ initialRequest }) {
         listingId: form.listingId,
         message: form.message,
         totalPrice: withOffer ? Number(form.totalPrice) : undefined,
+        includeReference,
       })
       navigate(`/inbox?conversation=${conversationId}`)
     } catch (error) {
@@ -129,6 +133,7 @@ function RequestView({ initialRequest }) {
         </p>
         {request.details && <p>{request.details}</p>}
         {!isOpen && <p className="request-closed">This request is closed.</p>}
+        {!isOwn && isOpen && <MessageButton participantId={request.requesterId} reference={{ type: 'item', id: request.id }}>Message requester</MessageButton>}
       </section>
 
       {isOwn && (
@@ -195,6 +200,8 @@ function RequestView({ initialRequest }) {
             {errors.message && <span className="ds-message-error" id="request-response-message-error" role="alert">{errors.message}</span>}
           </label>
 
+          {includeReference && <MessageReference reference={{ type: 'item', id: request.id, available: true, title: request.itemName, href: `/requests?request=${request.id}` }} onRemove={() => setIncludeReference(false)} />}
+
           {errors.form && <p className="ds-feedback ds-feedback--error" role="alert">{errors.form}</p>}
 
           <div className="ds-message-actions">
@@ -202,7 +209,7 @@ function RequestView({ initialRequest }) {
               {sending ? 'Sending...' : 'Send offer in chat'}
             </button>
             <button className="ds-button ds-button--secondary" type="button" disabled={sending} onClick={() => respond(false)}>
-              Message requester
+              Send message in chat
             </button>
           </div>
         </form>

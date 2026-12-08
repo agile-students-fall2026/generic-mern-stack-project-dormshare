@@ -1,3 +1,4 @@
+import { validReference } from "../services/messageReferences.js";
 import { validateMockData } from "../../shared/validateMockData.mjs";
 import { reportReasons } from "../../shared/options.mjs";
 import { isCalendarDate, isPositiveId } from "../middleware/validateRequest.js";
@@ -27,7 +28,7 @@ const fields = {
   listings: "id ownerId title category description price image rentalTerms status createdAt updatedAt",
   rentals: "id listingId ownerId borrowerId startDate endDate status totalPrice terms createdAt extensionSequence extensionRequest pickupCheck returnCheck sourceOfferId",
   conversations: "id listingId participantIds messages createdAt updatedAt",
-  messages: "id senderId type text sentAt totalPrice startDate endDate status bookingId",
+  messages: "id senderId type text sentAt totalPrice startDate endDate status bookingId reference",
   reviews: "id bookingId reviewerId reviewedUserId communicationRating itemCareRating overallRating comment createdAt",
   itemRequests: "id requesterId itemName neededBy neededUntil approximateArea targetPrice details status createdAt responses",
   quickBorrowRequests: "id requesterId itemName neededBy neededTime borrowDuration approximateArea details status createdAt",
@@ -94,7 +95,7 @@ export function prepareFixtures(input) {
   }
   for (const conversation of fixtures.conversations) {
     ensure(isPositiveId(conversation.id) && conversation.participantIds[0] !== conversation.participantIds[1] &&
-      conversation.participantIds.includes(listings.get(conversation.listingId).ownerId));
+      (conversation.listingId === null || conversation.participantIds.includes(listings.get(conversation.listingId)?.ownerId)));
     const participantKey = JSON.stringify([...conversation.participantIds].sort());
     const key = JSON.stringify([conversation.listingId, participantKey]);
     ensure(!participantKeys.has(key));
@@ -103,10 +104,16 @@ export function prepareFixtures(input) {
     for (const message of conversation.messages) {
       onlyFields(message, fields.messages);
       ensure(isPositiveId(message.id) && !messages.has(message.id) && timestamp(message.sentAt));
+      if (message.reference !== undefined) {
+        ensure(validReference(message.reference));
+        const source = message.reference.type === "listing" ? listings.get(message.reference.id) :
+          fixtures[message.reference.type === "quick" ? "quickBorrowRequests" : "itemRequests"].find((record) => record.id === message.reference.id);
+        ensure(source && conversation.participantIds.includes(source.ownerId ?? source.requesterId));
+      }
       if (message.type === "text") {
         ensure(text(message.text) && ["totalPrice", "startDate", "endDate", "status", "bookingId"].every((field) => message[field] === undefined));
       } else {
-        ensure(message.totalPrice >= 0 && dateRange(message.startDate, message.endDate) && message.text === undefined);
+        ensure(conversation.listingId !== null && message.totalPrice >= 0 && dateRange(message.startDate, message.endDate) && message.text === undefined);
         if (message.status === "accepted") {
           const booking = bookings.get(message.bookingId);
           ensure(booking && booking.listingId === conversation.listingId &&
@@ -165,7 +172,7 @@ export function prepareFixtures(input) {
     if (report.conversationId !== undefined) {
       const conversation = conversations.get(report.conversationId);
       ensure(conversation?.participantIds.includes(report.reporterId));
-      links.push(conversation.listingId);
+      if (conversation.listingId !== null) links.push(conversation.listingId);
     }
     if (report.listingId !== undefined) {
       const listing = listings.get(report.listingId);

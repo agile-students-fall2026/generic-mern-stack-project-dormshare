@@ -2,6 +2,7 @@
 // connected (#212), otherwise in the shared mock data store; see services/itemRequests.js.
 // Responding opens or continues a chat with the requester through the chat service
 // (#210), in the same transaction that records the response.
+import { publicChat } from "../services/messageReferences.js";
 import { Router } from "express";
 import { body } from "express-validator";
 import { earliestToday } from "./bookings.js";
@@ -56,6 +57,7 @@ const validateCreate = validateRequest([
 ], { message: "Invalid item request." });
 
 const validateResponse = validateRequest([
+  body("includeReference").optional().custom((value) => typeof value === "boolean").withMessage("includeReference must be a boolean."),
   bodyId("listingId").withMessage("A positive integer listingId is required."),
   body("message").optional().isString().withMessage("message must be text.").bail()
     .trim().isLength({ max: MAX_MESSAGE_LENGTH })
@@ -111,7 +113,8 @@ function canRespond(request, response, next) {
 // ignores older messages in the same chat.
 itemRequestsRouter.post("/:id/responses", canRespond, validateResponse, async (request, response) => {
   const { itemRequest, currentUserId, app } = request;
-  const { listingId, message = "", totalPrice } = request.validated.body;
+  const { listingId, message = "", totalPrice, includeReference = true } = request.validated.body;
+  const reference = includeReference ? { type: "item", id: itemRequest.id } : undefined;
   const total = totalPrice === undefined ? undefined : roundCents(totalPrice);
   if (total !== undefined && !Number.isFinite(total)) return fail(response, 400, "Offer total is too large.");
   if (!message && total === undefined) return fail(response, 400, "Send a message, an offer, or both.");
@@ -140,11 +143,11 @@ itemRequestsRouter.post("/:id/responses", canRespond, validateResponse, async (r
   // being closed meanwhile) can't leave messages the request doesn't know about.
   await request.itemRequests.transaction(async (session) => {
     const messageIds = [];
-    if (message) messageIds.push((await chats.addText(conversation, currentUserId, message, { session })).id);
+    if (message) messageIds.push((await chats.addText(conversation, currentUserId, message, { session, reference })).id);
     if (total !== undefined) {
       messageIds.push((await chats.addOffer(conversation, currentUserId, {
         totalPrice: total, startDate: itemRequest.neededBy, endDate: itemRequest.neededUntil,
-      }, { session })).id);
+      }, { session, reference })).id);
     }
     const recorded = await request.itemRequests.addResponse(itemRequest, {
       responderId: currentUserId, conversationId: conversation.id, messageIds,
@@ -155,7 +158,7 @@ itemRequestsRouter.post("/:id/responses", canRespond, validateResponse, async (r
   const [updated, chat] = await Promise.all([
     request.itemRequests.find(itemRequest.id), chats.find(conversation.id),
   ]);
-  response.status(201).json({ request: forViewer(updated, currentUserId), conversation: chat });
+  response.status(201).json({ request: forViewer(updated, currentUserId), conversation: await publicChat(app, chat) });
 });
 
 // Only the requester can close a request, and only once (even with two clicks at once).

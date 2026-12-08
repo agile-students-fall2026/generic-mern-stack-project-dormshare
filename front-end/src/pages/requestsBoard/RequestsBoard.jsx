@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import RequestCard from './RequestCard'
-import { REQUEST_TYPES, answeredRequests, boardTab, fetchBoardRequests } from '../../services/requestsBoard'
+import { REQUEST_TYPES, answeredRequests, boardTab, fetchBoardRequests, fetchReferencedQuick } from '../../services/requestsBoard'
 import './requestsBoard.css'
 import '../../styles/messages.css'
 
@@ -11,19 +11,21 @@ const TABS = [['all', 'All'], ...Object.entries(REQUEST_TYPES), ['mine', 'My req
 function RequestsBoard() {
   const [searchParams, setSearchParams] = useSearchParams()
   const type = boardTab(searchParams.get('tab'))
+  const focusedQuick = /^quick-([1-9]\d*)$/.exec(searchParams.get('focus') ?? '')?.[1]
   const [attempt, setAttempt] = useState(0)
   // The last answer from the API, tagged with the tab and attempt it was for.
   const [result, setResult] = useState(null)
-  const key = `${type}:${attempt}`
+  const key = `${type}:${attempt}:${focusedQuick ?? ''}`
 
   useEffect(() => {
     let current = true
-    fetchBoardRequests(type === 'answered' ? 'mine' : type).then(
+    const load = focusedQuick ? fetchReferencedQuick(focusedQuick) : fetchBoardRequests(type === 'answered' ? 'mine' : type)
+    load.then(
       (requests) => { if (current) setResult({ key, requests: type === 'answered' ? answeredRequests(requests) : requests }) },
       (error) => { if (current) setResult({ key, error }) },
     )
     return () => { current = false }
-  }, [type, attempt, key])
+  }, [type, attempt, key, focusedQuick])
 
   const loaded = result?.key === key ? result : null
   const requests = loaded?.requests ?? []

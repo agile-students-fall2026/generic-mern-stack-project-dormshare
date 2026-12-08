@@ -19,7 +19,7 @@ export function demoFixtures() {
     }],
     conversations: [{
       id: 1, listingId: 1, participantIds: ["owner-1", "student-2"],
-      messages: [{ id: 1, senderId: "owner-1", type: "text", text: "The lamp is available.", sentAt: "2026-10-30T09:00:00Z" }],
+      messages: [{ id: 1, senderId: "owner-1", type: "text", text: "The lamp is available.", reference: { type: "listing", id: 1 }, sentAt: "2026-10-30T09:00:00Z" }],
     }],
     reviews: [{
       id: 1, bookingId: 101, reviewerId: "student-2", reviewedUserId: "owner-1",

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setImmediate } from 'node:timers'
-import { createChatSync, createUpdateCounter, draftAfterSend, startAutoRefresh } from '../src/pages/chat/conversationState.js'
+import { createChatSync, createUpdateCounter, draftAfterSend, referenceAfterSend, startAutoRefresh } from '../src/pages/chat/conversationState.js'
 
 // Lets pending promise callbacks run, like a refresh finishing.
 const settle = () => new Promise((resolve) => setImmediate(resolve))
@@ -124,6 +124,14 @@ test('a refresh with nothing newer is still shown', async () => {
   assert.deepEqual(shown, ['Offer countered'])
 })
 
+
+test('send completion clears only the submitted reference and preserves removal or replacement', () => {
+  const sent = { type: 'quick', id: 1 }
+  const replacement = { type: 'quick', id: 2 }
+  assert.equal(referenceAfterSend(sent, sent), null)
+  assert.equal(referenceAfterSend(null, sent), null)
+  assert.equal(referenceAfterSend(replacement, sent), replacement)
+})
 test('auto-refresh checks every 3 seconds by default', async (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] })
   let calls = 0
@@ -277,4 +285,3 @@ test('restarting after a stop (React StrictMode) refreshes again, but never appl
   assert.equal(await sync.refresh(), true, 'a new refresh works after start()')
   assert.deepEqual(state.cache, { messages: [1, 2, 3] })
 })
-

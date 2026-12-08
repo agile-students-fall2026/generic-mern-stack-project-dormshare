@@ -7,6 +7,7 @@ import { atlasDatabaseName, connectDatabase } from "../database/connection.js";
 import { createIdAllocator, reserveIds } from "../database/allocateId.js";
 import { counterSchema } from "../models/counter.js";
 import { conversationSchema, messageSchema } from "../models/conversation.js";
+import { quickBorrowRequestSchema } from "../models/quickBorrowRequest.js";
 import { listingSchema } from "../models/listing.js";
 import { userSchema } from "../models/user.js";
 import { createTestApp as createApp, fixtureToken } from "../test/helpers/app.js";
@@ -20,7 +21,7 @@ loadEnvironment({ directory: fileURLToPath(new URL("../", import.meta.url)) });
 describe("Atlas conversation persistence (#210, explicit opt-in)", function () {
   this.timeout(60000);
   const prefix = `test210_${randomUUID().replaceAll("-", "")}`;
-  const names = ["users", "listings", "counters", "conversations", "messages"];
+  const names = ["users", "listings", "counters", "conversations", "messages", "quickBorrowRequests"];
   const created = [];
   // Only the rental and item request data still comes from the shared store.
   const data = { ...mockData(), conversations: [] };
@@ -37,6 +38,7 @@ describe("Atlas conversation persistence (#210, explicit opt-in)", function () {
 
   async function start() {
     models = {
+      QuickBorrowRequest: connection.model("Quick253", quickBorrowRequestSchema, `${prefix}_quickBorrowRequests`),
       User: connection.model("User210", userSchema, `${prefix}_users`),
       Listing: connection.model("Listing210", listingSchema, `${prefix}_listings`),
       Conversation: connection.model("Conversation210", conversationSchema, `${prefix}_conversations`),
@@ -241,4 +243,40 @@ describe("Atlas conversation persistence (#210, explicit opt-in)", function () {
     assert.equal(await models.Conversation.countDocuments({ participantIds: "missing-student" }), 0);
     assert.deepEqual(data.itemRequests.at(-1).responses, []);
   });
+
+  it("persists direct chats and request cards, reuses concurrent starts and reads after a fresh backend (#253)", async () => {
+    await models.QuickBorrowRequest.create({
+      id: 253, requesterId: "student-2", itemName: "Atlas charger", neededBy: "2099-01-01",
+      borrowDuration: "Two hours", approximateArea: "Library", details: "Isolated test", createdAt: new Date().toISOString(),
+    });
+    const reference = { type: "quick", id: 253 };
+    const opens = await Promise.all(Array.from({ length: 3 }, () => as("owner-1", "POST", "/conversations", {
+      participantId: "student-2", reference,
+    })));
+    assert.deepEqual(opens.map((result) => result.status).sort(), [200, 200, 201]);
+    assert.equal(new Set(opens.map((result) => result.body.id)).size, 1);
+    const direct = opens[0].body;
+    assert.equal(direct.listingId, null);
+    assert.deepEqual(direct.messages, []);
+    assert.equal(await models.Conversation.countDocuments({ listingId: null }), 1);
+    const sent = await as("owner-1", "POST", `/conversations/${direct.id}/messages`, { text: "I have one", reference });
+    assert.equal(sent.status, 201);
+    assert.equal(sent.body.reference.title, "Atlas charger");
+    assert.deepEqual((await models.Message.findOne({ id: sent.body.id }).lean()).reference, reference);
+    await server.close();
+    await connection.close();
+    connection = await connectDatabase({ uri });
+    await start();
+    const read = await as("student-2", "GET", `/conversations/${direct.id}`);
+    assert.deepEqual(read.body.messages[0], sent.body);
+    assert.equal((await as("student-3", "GET", `/conversations/${direct.id}`)).status, 403);
+    assert.equal((await as("student-3", "POST", `/conversations/${direct.id}/messages`, { text: "No", reference })).status, 403);
+    await models.QuickBorrowRequest.deleteOne({ id: 253 });
+    const unavailable = await as("student-2", "GET", `/conversations/${direct.id}`);
+    assert.deepEqual(unavailable.body.messages[0].reference, { ...reference, available: false });
+    assert.equal(unavailable.body.messages[0].text, "I have one");
+    assert.equal((await as("owner-1", "POST", `/conversations/${direct.id}/messages`, { text: "Again", reference })).status, 409);
+    assert.equal(await models.Message.countDocuments({ conversationId: direct.id }), 1);
+  });
+
 });

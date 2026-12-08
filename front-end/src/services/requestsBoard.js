@@ -21,3 +21,11 @@ export const BOARD_TABS = ['all', ...Object.keys(REQUEST_TYPES), 'mine', 'answer
 export const boardTab = (value) => (BOARD_TABS.includes(value) ? value : 'all')
 
 export const answeredRequests = (requests) => requests.filter((request) => request.responses?.length)
+
+
+// A sent card must work for its requester as well as another student. Each API
+// still applies its normal viewer rules; only the requested public card is shown.
+export async function fetchReferencedQuick(id) {
+  const [mine, others] = await Promise.all([fetchBoardRequests('mine'), fetchBoardRequests('quick')])
+  return [...mine, ...others].filter((request) => request.type === 'quick' && String(request.id) === String(id))
+}

@@ -6,7 +6,7 @@ import { createTestApp as createApp, fixtureToken } from '../../back-end/test/he
 import { startTestServer } from '../../back-end/test/helpers/server.js'
 import { ApiError } from '../src/services/api.js'
 import { createQuickBorrowRequest } from '../src/services/quickBorrow.js'
-import { answeredRequests, boardTab, fetchBoardRequests } from '../src/services/requestsBoard.js'
+import { answeredRequests, boardTab, fetchBoardRequests, fetchReferencedQuick } from '../src/services/requestsBoard.js'
 import { mockResponse } from './fixtures.js'
 
 // Runs the front-end services against the real Express routes. The current user is owner-1.
@@ -44,6 +44,19 @@ describe('Quick Borrow and requests board API integration (#114)', () => {
     setCurrentUserId(null)
     globalThis.fetch = nativeFetch
     await server.close()
+  })
+
+  it('resolves a referenced Quick Borrow card for either participant without showing unrelated requests', async () => {
+    assert.deepEqual((await fetchReferencedQuick(1)).map((item) => item.itemName), ['USB-C phone charger'])
+    try {
+      setCurrentUserId('student-2')
+      setSessionToken(await fixtureToken(app, 'student-2'))
+      assert.deepEqual((await fetchReferencedQuick(1)).map((item) => item.itemName), ['USB-C phone charger'])
+      assert.deepEqual(await fetchReferencedQuick(999), [])
+    } finally {
+      setCurrentUserId('owner-1')
+      setSessionToken(await fixtureToken(app, 'owner-1'))
+    }
   })
 
   describe('posting a quick borrow request', () => {

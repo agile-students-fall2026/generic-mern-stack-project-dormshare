@@ -42,10 +42,12 @@ function mockChats(store) {
     async findBetween(listingId, pair) {
       const data = await load();
       return data.conversations.find((conversation) =>
-        conversation.listingId === listingId && samePair(conversation.participantIds, pair)) ?? null;
+        (conversation.listingId ?? null) === listingId && samePair(conversation.participantIds, pair)) ?? null;
     },
-    async create({ listingId, participantIds }) {
+    async create({ listingId = null, participantIds }) {
       const data = await load();
+      const existing = data.conversations.find((item) => (item.listingId ?? null) === listingId && samePair(item.participantIds, participantIds));
+      if (existing) return { conversation: existing, created: false };
       const conversation = {
         id: Math.max(0, ...data.conversations.map((item) => item.id)) + 1,
         listingId,
@@ -55,21 +57,21 @@ function mockChats(store) {
       data.conversations.push(conversation);
       return { conversation, created: true };
     },
-    async addText(conversation, senderId, text) {
+    async addText(conversation, senderId, text, { reference } = {}) {
       const data = await load();
-      const message = { id: nextMessageId(data.conversations), senderId, type: "text", text, sentAt: now() };
+      const message = { id: nextMessageId(data.conversations), senderId, type: "text", text, sentAt: now(), ...(reference ? { reference } : {}) };
       conversation.messages.push(message);
       return message;
     },
     // A new offer replaces any offer that is still waiting for an answer.
-    async addOffer(conversation, senderId, { totalPrice, startDate, endDate }) {
+    async addOffer(conversation, senderId, { totalPrice, startDate, endDate }, { reference } = {}) {
       const data = await load();
       for (const message of conversation.messages) {
         if (message.type === "offer" && message.status === "pending") message.status = "countered";
       }
       const offer = {
         id: nextMessageId(data.conversations), senderId, type: "offer",
-        totalPrice, startDate, endDate, status: "pending", sentAt: now(),
+        totalPrice, startDate, endDate, status: "pending", sentAt: now(), ...(reference ? { reference } : {}),
       };
       conversation.messages.push(offer);
       return offer;
@@ -133,7 +135,7 @@ function databaseChats({ connection, models, allocateId }) {
     countFor: (userId) => Conversation.countDocuments({ participantIds: userId }),
     find: (id) => one({ id }),
     findBetween: (listingId, pair) => one({ listingId, participantKey: participantKey(pair) }),
-    async create({ listingId, participantIds }) {
+    async create({ listingId = null, participantIds }) {
       try {
         const conversation = await Conversation.create({ id: await allocateId("conversation"), listingId, participantIds });
         return {
@@ -147,13 +149,13 @@ function databaseChats({ connection, models, allocateId }) {
         return { conversation: existing, created: false };
       }
     },
-    addText: (conversation, senderId, text, { session } = {}) =>
-      addMessage(conversation, { senderId, type: "text", text }, session),
+    addText: (conversation, senderId, text, { session, reference } = {}) =>
+      addMessage(conversation, { senderId, type: "text", text, ...(reference ? { reference } : {}) }, session),
     // Countering the pending offer and adding the new one happen in one transaction,
     // so a failure can't leave the chat with no pending offer. Updating the
     // conversation first makes two offers sent at the same moment conflict, and the
     // retried one then counters the other, so only one offer stays pending.
-    async addOffer(conversation, senderId, { totalPrice, startDate, endDate }, { session: callerSession } = {}) {
+    async addOffer(conversation, senderId, { totalPrice, startDate, endDate }, { session: callerSession, reference } = {}) {
       const send = async (session) => {
         await Conversation.updateOne({ id: conversation.id }, { $set: { updatedAt: new Date() } }, { session });
         await Message.updateMany(
@@ -163,7 +165,7 @@ function databaseChats({ connection, models, allocateId }) {
         );
         const [created] = await Message.create([{
           id: await allocateId("message", { session }), conversationId: conversation.id, senderId,
-          type: "offer", totalPrice, startDate, endDate, status: "pending", sentAt: now(),
+          type: "offer", totalPrice, startDate, endDate, status: "pending", sentAt: now(), ...(reference ? { reference } : {}),
         }], { session });
         return publicMessage(created.toObject());
       };

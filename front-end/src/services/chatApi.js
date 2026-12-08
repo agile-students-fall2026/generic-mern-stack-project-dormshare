@@ -6,6 +6,7 @@ import { api } from './api.js'
 import { cacheConversation, cacheConversations, cacheRentals, getConversations } from './mockDataService.js'
 
 const path = (id) => `/conversations/${encodeURIComponent(id)}`
+const sourceIdentity = (reference) => reference ? { type: reference.type, id: reference.id } : undefined
 const sameId = (a, b) => String(a) === String(b)
 
 // After a successful change, reload the conversation to pick up side effects. If only
@@ -42,23 +43,31 @@ export const loadConversations = () => api('/conversations')
 
 // Opens (or reopens) the chat with another student about a listing, so "Message owner"
 // and "Message borrower" buttons land in a real conversation. Text is optional.
-export async function startConversation({ listingId, participantId, text }) {
+export async function startConversation({ listingId, participantId, text, reference }) {
   return cacheConversation(await api('/conversations', {
     method: 'POST',
-    body: { listingId: Number(listingId), participantId, text },
+    body: { ...(listingId == null ? {} : { listingId: Number(listingId) }), participantId, text, reference: sourceIdentity(reference) },
   }))
 }
 
 // The routes below return only the new or changed message, which is also what
 // reloadAfterChange applies locally if the reload fails.
-export async function sendChatMessage(id, text) {
-  const message = await api(`${path(id)}/messages`, { method: 'POST', body: { text } })
+export async function fetchChatParticipants(id) {
+  return api(`${path(id)}/participants`)
+}
+
+export async function fetchMessageReference(id, reference) {
+  return api(`${path(id)}/reference`, { method: 'POST', body: { reference: sourceIdentity(reference) } })
+}
+
+export async function sendChatMessage(id, text, reference) {
+  const message = await api(`${path(id)}/messages`, { method: 'POST', body: { text, reference: sourceIdentity(reference) } })
   return reloadAfterChange(id, (conversation) => ({ ...conversation, messages: [...conversation.messages, message] }))
 }
 
 // A new offer marks any pending offer as countered, matching the server.
-export async function sendChatOffer(id, { totalPrice, startDate, endDate }) {
-  const offer = await api(`${path(id)}/offers`, { method: 'POST', body: { totalPrice, startDate, endDate } })
+export async function sendChatOffer(id, { totalPrice, startDate, endDate }, reference) {
+  const offer = await api(`${path(id)}/offers`, { method: 'POST', body: { totalPrice, startDate, endDate, reference: sourceIdentity(reference) } })
   return reloadAfterChange(id, (conversation) => ({
     ...conversation,
     messages: [

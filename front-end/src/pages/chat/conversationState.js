@@ -4,6 +4,9 @@
 // second message typed while the first was sending is kept.
 export const draftAfterSend = (currentDraft, sentDraft) => (currentDraft === sentDraft ? '' : currentDraft)
 
+// Removing/changing a reference while a send is pending must survive its result.
+export const referenceAfterSend = (currentReference, sentReference) => (currentReference === sentReference ? null : currentReference)
+
 // How often open chats and the Messages list check the server for new messages and
 // offer changes. 3 seconds keeps replies feeling quick while each open tab only sends
 // one small request at a time, and none while the tab is hidden.
@@ -101,4 +104,3 @@ export function createChatSync({ load, apply }) {
     },
   }
 }
-
