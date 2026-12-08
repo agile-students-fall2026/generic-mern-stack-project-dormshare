@@ -88,16 +88,16 @@ Sent cards have no removal control and persist with message identity in Atlas.
   and booking entry points, direct item-request entry, failed-send retention and
   removal surviving another failed retry. A second demo participant read the sent
   card and opened their own referenced request successfully.
-- The standalone browser regression `front-end/test/browser/message-references.mjs`
-  also specifies delayed failure/retry and item-response-form checks. Its automated
-  launch was blocked in this environment; do not claim that script passed.
-- Atlas conversation and seed suites were attempted but failed during connection
-  setup, before their cases ran. The added Atlas case covers concurrent direct
-  starts, stored identity, reconnect/fresh backend reads, participant isolation and
-  deleted-source history using randomly named test collections. An additional
-  Atlas item-request case checks direct response/message links and rollback when
-  closing concurrently. Run locally with
-  the private `TEST_MONGODB_URI` before marking this ready.
+- The product owner executed the standalone browser regression on functional
+  commit `8aff76e`; both 1280px and 390px runs passed. The supplied output confirms
+  recipient selection, no auto-send, keyboard removal, delayed failure/retry,
+  reload/history, source isolation, listing/booking/item actions and receiver
+  visibility. The local tracked application and script matched that commit.
+- The product owner confirmed the local Atlas run working after the rollback fix
+  on `8aff76e`. No exact passing count was supplied, so none is claimed. The agent's
+  own Atlas connection remains unavailable; live success is attributed to the
+  product owner's run. Isolated cases cover direct-chat concurrency, reconnect,
+  participant isolation, safe history and response/close transaction consistency.
 - Integrate and rerun after #250 merges; this branch deliberately does not pull
   unapproved polling work into master or claim combined polling verification.
   Complete #199's coordinated development-database seed-twice check afterward.
@@ -128,5 +128,5 @@ the original 409 and commits no messages; a transient failure retries and commit
 only the successful attempt. Plain object session fakes do not exercise this path
 because Mongoose clones them rather than sharing the real session's tracking map.
 
-The deterministic Atlas close-before-write case remains the live regression gate.
-Rerun the local Atlas suite on this fix before marking the draft ready.
+The product owner subsequently confirmed the local Atlas run working on this
+fix. Integration after #250 and teammate review remain required before merge.
