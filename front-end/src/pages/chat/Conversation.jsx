@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import OfferForm from './OfferForm'
 import MessageReference from '../../components/MessageReference.jsx'
-import { createUpdateCounter, draftAfterSend, referenceAfterSend } from './conversationState'
+import { createChatSync, draftAfterSend, referenceAfterSend } from './conversationState'
+import { useAutoRefresh } from './useAutoRefresh'
 import { CURRENT_USER_ID, formatDate, getListing } from '../../services/bookings'
 import ListingImage from '../../components/ListingImage.jsx'
 import { formatSentAt, getLatestOffer, getOtherParticipant, getPendingOffer } from '../../services/chat'
 import {
-  acceptChatOffer, declineChatOffer, fetchChatParticipants, fetchConversation, sendChatMessage, sendChatOffer,
+  acceptChatOffer, declineChatOffer, fetchChatParticipants, fetchConversation, loadConversation, sendChatMessage, sendChatOffer,
 } from '../../services/chatApi'
+import { cacheConversation } from '../../services/mockDataService'
 
 const OFFER_STATUS_LABELS = {
   pending: 'Waiting for reply',
@@ -32,20 +34,24 @@ function Conversation({ conversationId, initialReference }) {
     return () => { current = false }
   }, [conversationId, attempt])
 
-  if (result?.conversation) return <ConversationView initialConversation={result.conversation} initialReference={initialReference} participants={result.participants} />
+  // A chat switch starts a fresh view and timer after its own data loads.
+  const loaded = result?.conversation && String(result.conversation.id) !== String(conversationId) ? null : result
+  if (loaded?.conversation) {
+    return <ConversationView key={loaded.conversation.id} initialConversation={loaded.conversation} initialReference={initialReference} participants={loaded.participants} />
+  }
 
-  const notFound = result?.error && [403, 404].includes(result.error.status)
+  const notFound = loaded?.error && [403, 404].includes(loaded.error.status)
   return (
     <main className="ds-page ds-messages chat-page">
       <h1 className="ds-heading">Conversation</h1>
-      {!result ? (
+      {!loaded ? (
         <p className="ds-feedback" role="status">Loading conversation...</p>
       ) : notFound ? (
         <p className="ds-feedback">Conversation not found.</p>
       ) : (
         <>
           <p className="ds-feedback ds-feedback--error" role="alert">
-            Could not load this conversation. {result.error.message}
+            Could not load this conversation. {loaded.error.message}
           </p>
           <button type="button" className="ds-button ds-button--secondary" onClick={() => {
             setResult(null)
@@ -76,15 +82,24 @@ function ConversationView({ initialConversation, initialReference, participants 
   const [offerFormOpen, setOfferFormOpen] = useState(false)
   const [pending, setPending] = useState(false)
   const [actionError, setActionError] = useState(null)
-  const [updates] = useState(createUpdateCounter)
-
-  // Every change to the conversation goes through here, so a slower, older refresh
-  // can tell it has been overtaken.
+  // Keeps this chat in step with the server. A refresh is skipped while any of your
+  // own changes (message, offer, accept, decline) is saving, and its result is shown
+  // and cached only if nothing newer came first, so it can't roll anything back.
+  const [sync] = useState(() => createChatSync({
+    load: () => loadConversation(initialConversation.id),
+    apply: (next) => setConversation(cacheConversation(next)),
+  }))
   const showConversation = (next) => {
-    if (!active.current) return
-    updates.next()
-    setConversation(next)
+    if (active.current) sync.show(next)
   }
+  // Leaving the chat stops it, so a refresh still in flight can't write to the cache.
+  useEffect(() => {
+    sync.start()
+    return () => sync.stop()
+  }, [sync])
+
+  // Picks up messages and offer changes from the other student.
+  useAutoRefresh(() => sync.refresh())
 
   const listing = getListing(conversation.listingId)
   const other = getOtherParticipant(conversation, CURRENT_USER_ID)
@@ -105,16 +120,12 @@ function ConversationView({ initialConversation, initialReference, participants 
     setPending(true)
     setActionError(null)
     try {
-      await action()
+      await sync.save(action)
       return true
     } catch (error) {
       if (!active.current) return false
       setActionError(error)
-      const refresh = updates.next()
-      fetchConversation(conversation.id).then(
-        (fresh) => { if (active.current && updates.isLatest(refresh)) setConversation(fresh) },
-        () => {},
-      )
+      sync.refresh().catch(() => {})
       return false
     } finally {
       saving.current = false
@@ -138,13 +149,14 @@ function ConversationView({ initialConversation, initialReference, participants 
   }
 
   // Rejects on failure so the offer form can show the message and keep its values.
+  // Counts as saving, so refreshes pause until the offer is saved or fails.
   const handleOffer = async (offer) => {
     if (saving.current) throw new Error('Please wait for the current message to finish.')
     saving.current = true
     setPending(true)
     const sentReference = reference
     try {
-      showConversation(await sendChatOffer(conversation.id, offer, sentReference))
+      await sync.save(async () => showConversation(await sendChatOffer(conversation.id, offer, sentReference)))
       if (active.current) {
         setReference((current) => referenceAfterSend(current, sentReference))
         consumeEntryReference()

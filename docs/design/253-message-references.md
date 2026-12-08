@@ -98,9 +98,19 @@ Sent cards have no removal control and persist with message identity in Atlas.
   own Atlas connection remains unavailable; live success is attributed to the
   product owner's run. Isolated cases cover direct-chat concurrency, reconnect,
   participant isolation, safe history and response/close transaction consistency.
-- Integrate and rerun after #250 merges; this branch deliberately does not pull
-  unapproved polling work into master or claim combined polling verification.
-  Complete #199's coordinated development-database seed-twice check afterward.
+- Integrated master `07d63c0` after #250 merged. Resolved the shared conversation,
+  inbox, synchronization-helper and test conflicts, preserving source-specific
+  draft isolation, removable cards, chosen participant names and polling guards.
+  Messages and offers both pause polling while saving; leaving a chat invalidates
+  pending refreshes before they can update the shared cache.
+- Combined validation: 785 backend tests and 260 frontend tests pass, along with
+  frontend lint and the production build. A real Express/service/cache regression
+  confirms a delayed poll cannot erase a newly sent Quick Borrow reference from
+  either the screen or cache, and subsequent polling still works.
+- The live Atlas and desktop/mobile browser results above predate this integration;
+  they are not claimed as new runs on the combined branch. Repeat the standalone
+  browser regression locally before merge. Complete #199's coordinated
+  development-database seed-twice check afterward.
 
 No live application database was seeded, private settings changed, or real email
 sent during this work. Leave #253 open until review and outstanding verification
@@ -129,4 +139,5 @@ only the successful attempt. Plain object session fakes do not exercise this pat
 because Mongoose clones them rather than sharing the real session's tracking map.
 
 The product owner subsequently confirmed the local Atlas run working on this
-fix. Integration after #250 and teammate review remain required before merge.
+fix. Integration after #250 is complete; a combined browser rerun and teammate
+review remain before merge.

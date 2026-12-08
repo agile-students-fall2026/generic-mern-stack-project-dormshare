@@ -36,6 +36,11 @@ export async function fetchConversation(id) {
   return cacheConversation(await api(path(id)))
 }
 
+// Loads without touching the shared cache. Auto-refresh (#176) uses these and caches the
+// result itself, only once it knows nothing newer has been shown meanwhile.
+export const loadConversation = (id) => api(path(id))
+export const loadConversations = () => api('/conversations')
+
 // Opens (or reopens) the chat with another student about a listing, so "Message owner"
 // and "Message borrower" buttons land in a real conversation. Text is optional.
 export async function startConversation({ listingId, participantId, text, reference }) {

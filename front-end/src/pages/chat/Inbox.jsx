@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import Conversation from './Conversation'
+import { useAutoRefresh } from './useAutoRefresh'
 import { CURRENT_USER_ID, formatDate, getListing } from '../../services/bookings'
 import ListingImage from '../../components/ListingImage.jsx'
 import { formatSentAt, getLastMessage, getOtherParticipant } from '../../services/chat'
-import { fetchConversations } from '../../services/chatApi'
+import { fetchConversations, loadConversations } from '../../services/chatApi'
+import { cacheConversations } from '../../services/mockDataService'
 import '../../styles/messages.css'
 import './chat.css'
 
@@ -42,6 +44,24 @@ function ConversationList() {
     )
     return () => { current = false }
   }, [attempt])
+
+  // Whether the list is still on screen. A refresh that finishes after you opened a
+  // chat must not overwrite the shared cache with its older copy.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+
+  // Shows new conversations and replies without reloading. Only refreshes a list that
+  // loaded; a failed refresh keeps the list on screen instead of showing an error.
+  useAutoRefresh(async () => {
+    if (!result?.conversations) return
+    const fresh = await loadConversations()
+    if (!mounted.current) return
+    const conversations = cacheConversations(fresh)
+    setResult((current) => (current?.conversations ? { conversations } : current))
+  })
 
   return (
     <main className="ds-page ds-messages chat-page">

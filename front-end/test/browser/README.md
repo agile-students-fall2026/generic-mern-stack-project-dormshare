@@ -36,5 +36,5 @@ needed. For manual checks with a connected browser, run
 `REFERENCE_UI_ONLY=1 node front-end/test/browser/message-references.mjs`, open the
 printed loopback URL and use the demo accounts. Ctrl+C closes both fixture servers.
 The product owner verified the complete standalone script at 1280px and 390px
-on functional commit `8aff76e`. Results and the remaining #250 integration gate
-are recorded in the #253 design.
+on functional commit `8aff76e`. After integrating #250, rerun this command on
+the updated branch. Combined unit/integration results are recorded in the #253 design.
