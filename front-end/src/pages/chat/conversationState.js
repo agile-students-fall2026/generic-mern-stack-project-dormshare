@@ -61,9 +61,14 @@ export function createUpdateCounter() {
 // - refresh() loads the chat and applies it only if nothing newer was shown and no
 //   change started in the meantime, so a slow refresh can never roll back the screen
 //   or the cache.
+// - stop() is called when the chat closes. A refresh still waiting for the server
+//   then never applies, so a page you left can't overwrite newer cached messages.
+//   start() turns refreshing back on (React's StrictMode mounts, cleans up and
+//   mounts again in development); a refresh begun before stop() still never applies.
 export function createChatSync({ load, apply }) {
   let version = 0
   let saving = 0
+  let stopped = false
   return {
     get saving() { return saving > 0 },
     async save(work) {
@@ -80,12 +85,19 @@ export function createChatSync({ load, apply }) {
       apply(chat)
     },
     async refresh() {
-      if (saving > 0) return false
+      if (stopped || saving > 0) return false
       const check = ++version
       const fresh = await load()
-      if (check !== version || saving > 0) return false
+      if (stopped || check !== version || saving > 0) return false
       apply(fresh)
       return true
+    },
+    start() {
+      stopped = false
+    },
+    stop() {
+      stopped = true
+      version += 1
     },
   }
 }

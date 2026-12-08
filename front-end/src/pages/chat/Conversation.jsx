@@ -80,6 +80,11 @@ function ConversationView({ initialConversation }) {
     apply: (next) => setConversation(cacheConversation(next)),
   }))
   const showConversation = (next) => sync.show(next)
+  // Leaving the chat stops it, so a refresh still in flight can't write to the cache.
+  useEffect(() => {
+    sync.start()
+    return () => sync.stop()
+  }, [sync])
 
   // Picks up messages and offer changes from the other student.
   useAutoRefresh(() => sync.refresh())

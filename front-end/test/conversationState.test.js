@@ -240,3 +240,41 @@ test('a failed offer still reaches the form, and refreshing resumes afterwards',
   assert.deepEqual(state.cache, { messages: [1, 9] })
 })
 
+test('a refresh still in flight when the chat closes never changes the cache', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const slow = deferred()
+  const { state, sync } = chatHarness(() => slow.promise)
+  const autoRefresh = startAutoRefresh(() => sync.refresh(), { interval: 3000 })
+
+  t.mock.timers.tick(3000)
+  await settle()
+  assert.equal(state.loads, 1, 'a refresh is waiting for the server')
+
+  // The chat closes (cleanup), then another page caches newer messages.
+  autoRefresh.stop()
+  sync.stop()
+  state.cache = { messages: [1, 2] }
+
+  slow.resolve({ messages: [1] })
+  await settle()
+  assert.deepEqual(state.cache, { messages: [1, 2] }, 'the closed chat did not roll the cache back')
+  assert.equal(await sync.refresh(), false, 'and it never refreshes again')
+  assert.equal(state.loads, 1)
+})
+
+test('restarting after a stop (React StrictMode) refreshes again, but never applies the old refresh', async () => {
+  const slow = deferred()
+  let next = () => slow.promise
+  const { state, sync } = chatHarness(() => next())
+
+  const old = sync.refresh()
+  sync.stop()
+  sync.start()
+  slow.resolve({ messages: [1] })
+  assert.equal(await old, false, 'the refresh from before the stop is dropped')
+
+  next = async () => ({ messages: [1, 2, 3] })
+  assert.equal(await sync.refresh(), true, 'a new refresh works after start()')
+  assert.deepEqual(state.cache, { messages: [1, 2, 3] })
+})
+
