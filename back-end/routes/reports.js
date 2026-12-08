@@ -71,14 +71,14 @@ reportsRouter.post("/", async (request, response) => {
 
   // Every reference must agree on one listing, so a moderator sees a consistent report.
   const linkedListingIds = [rental?.listingId, conversation?.listingId, hasId(listingId) ? listingId : undefined]
-    .filter((id) => id !== undefined);
+    .filter((id) => id != null);
   if (!linkedListingIds.every((id) => sameId(id, linkedListingIds[0]))) {
     return response.status(400).json({ error: "Invalid report details." });
   }
 
   // A listing reached through the reporter's own rental or conversation is always
   // allowed. One reported directly must be published or the reporter's own.
-  const viaRecord = rental?.listingId ?? conversation?.listingId;
+  const viaRecord = rental?.listingId ?? conversation?.listingId ?? undefined;
   const targetId = viaRecord ?? (hasId(listingId) ? listingId : undefined);
   const listing = targetId === undefined ? undefined : Report
     ? await database.models.Listing.findOne({

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import Conversation from './Conversation'
 import { CURRENT_USER_ID, formatDate, getListing } from '../../services/bookings'
 import ListingImage from '../../components/ListingImage.jsx'
@@ -19,11 +19,12 @@ function previewText(message) {
 
 // Messages list (prototype m18). /inbox?conversation=<id> opens one conversation (m19).
 function Inbox() {
+  const location = useLocation()
   const [searchParams] = useSearchParams()
   const conversationId = searchParams.get('conversation')
 
   if (conversationId) {
-    return <Conversation key={conversationId} conversationId={conversationId} />
+    return <Conversation key={`${conversationId}:${location.state?.entryId ?? 'messages'}`} conversationId={conversationId} initialReference={location.state?.draftReference ?? null} />
   }
   return <ConversationList />
 }
@@ -66,10 +67,10 @@ function ConversationList() {
           const last = getLastMessage(c)
           return (
             <Link key={c.id} to={`/inbox?conversation=${c.id}`} className="ds-message-surface chat-card chat-row">
-              <ListingImage listingId={c.listingId} alt={listing?.title ?? ''} />
+              {c.listingId != null && <ListingImage listingId={c.listingId} alt={listing?.title ?? ''} />}
               <div className="chat-row-text">
                 <h2>{other?.name ?? 'Student'}</h2>
-                <p className="chat-item-title">{listing?.title ?? 'Listing unavailable'}</p>
+                <p className="chat-item-title">{c.listingId == null ? 'Direct conversation' : listing?.title ?? 'Listing unavailable'}</p>
                 {last && <p>{previewText(last)}</p>}
                 {last && <span className="chat-time">{formatSentAt(last.sentAt)}</span>}
               </div>

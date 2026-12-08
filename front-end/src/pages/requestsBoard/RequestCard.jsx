@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import MessageButton from '../../components/MessageButton.jsx'
 import { formatMoney, getListing } from '../../services/bookings'
 import { getLatestResponse } from '../../services/itemRequests'
 import { CURRENT_USER_ID, getUser } from '../../services/mockDataService'
@@ -65,7 +66,7 @@ function RequestCard({ request }) {
   const requester = isItem ? getUser(request.requesterId) : null
 
   return (
-    <article className="ds-message-surface request-board-card">
+    <article id={`${request.type}-${request.id}`} className="ds-message-surface request-board-card">
       <div>
         <h2>{request.itemName}</h2>
         {requester && <p>Posted by {requester.name}</p>}
@@ -79,7 +80,7 @@ function RequestCard({ request }) {
             View request / offer an item
           </Link>
         ) : (
-          !isOwnRequest && <Link to="/inbox" className="ds-button ds-button--secondary">Open inbox</Link>
+          !isOwnRequest && <MessageButton participantId={request.requesterId} reference={{ type: 'quick', id: request.id }}>Message requester</MessageButton>
         )}
       </div>
       <span className="ds-status">{REQUEST_TYPES[request.type]}</span>

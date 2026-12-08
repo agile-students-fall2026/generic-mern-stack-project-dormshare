@@ -8,7 +8,7 @@ import { getBooking } from '../src/services/bookings.js'
 import { fetchBooking } from '../src/services/bookingsApi.js'
 import { getConversation } from '../src/services/chat.js'
 import {
-  acceptChatOffer, declineChatOffer, fetchConversation, fetchConversations, sendChatMessage, sendChatOffer,
+  acceptChatOffer, declineChatOffer, fetchChatParticipants, fetchMessageReference, fetchConversation, fetchConversations, sendChatMessage, sendChatOffer,
   startConversation,
 } from '../src/services/chatApi.js'
 import { getItemRequest, sendItemRequestResponse } from '../src/services/itemRequests.js'
@@ -180,10 +180,37 @@ describe('Chat and offer API integration (#104)', () => {
     const conversation = await fetchConversation(conversationId)
     assert.deepEqual(conversation.participantIds, ['owner-1', 'student-2'])
     assert.deepEqual(conversation.messages.map((message) => message.type), ['text', 'offer'])
-    assert.deepEqual(stored(conversationId), conversation)
+    assert.deepEqual(stored(conversationId).messages.map((message) => message.reference), [{ type: 'item', id: 1 }, { type: 'item', id: 1 }])
+    assert.ok(conversation.messages.every((message) => message.reference?.available && message.reference.title === 'Rice cooker'))
     assert.deepEqual(getItemRequest(1).responses, [
       { responderId: 'owner-1', conversationId, messageIds: conversation.messages.map((message) => message.id) },
     ])
+  })
+
+  it('opens a direct Quick Borrow chat and requests the authoritative draft card without sending', async () => {
+    const reference = { type: 'quick', id: 1 }
+    const chat = await startConversation({ participantId: 'student-2', reference })
+    assert.equal(chat.listingId, null)
+    assert.deepEqual(chat.messages, [])
+    assert.equal((await startConversation({ participantId: 'student-2', reference })).id, chat.id)
+    const card = await fetchMessageReference(chat.id, reference)
+    assert.equal(card.title, 'USB-C phone charger')
+    assert.equal(card.href, '/requests-board?focus=quick-1#quick-1')
+    assert.deepEqual((await fetchChatParticipants(chat.id)).map((student) => Object.keys(student).sort()), [['id', 'name'], ['id', 'name']])
+  })
+
+  it('sends source identity from a preview, reads its resolved history and allows a reply after removing the card', async () => {
+    const chat = await startConversation({ participantId: 'student-2', reference: { type: 'quick', id: 1 } })
+    const card = await fetchMessageReference(chat.id, { type: 'quick', id: 1 })
+    const sent = await sendChatMessage(chat.id, 'I have one', card)
+    assert.deepEqual(sent.messages[0].reference, card)
+    assert.deepEqual(stored(chat.id).messages[0].reference, { type: 'quick', id: 1 })
+    const reply = await sendChatMessage(chat.id, 'Text only')
+    assert.equal(reply.messages[1].reference, undefined)
+    data.quickBorrowRequests = []
+    const reloaded = await fetchConversation(chat.id)
+    assert.deepEqual(reloaded.messages[0].reference, { type: 'quick', id: 1, available: false })
+    assert.equal(reloaded.messages[0].text, 'I have one')
   })
 
   it('rejects a response the server refuses', async () => {

@@ -87,8 +87,8 @@ Keep enum values in [shared/options.mjs](../../shared/options.mjs).
 | Listing / `listings` | `id`, `ownerId` → User, `title`, `category`, `description`, `price`, `image`, `rentalTerms`, `status`; private creation/update timestamps | `{ ownerId: 1, status: 1 }`, `{ status: 1, category: 1 }` |
 | Booking / `bookings` | `id`, `listingId` → Listing, `ownerId`/`borrowerId` → User, calendar dates, `status`, `totalPrice`, snapshotted `terms`, `createdAt`, `extensionSequence`, embedded extension/pickup/return records; optional private `sourceOfferId` → Message; private `updatedAt` | `{ ownerId: 1, status: 1 }`, `{ borrowerId: 1, status: 1 }`, `{ listingId: 1, status: 1 }` (overlap checks); partial unique numeric `sourceOfferId` |
 | BookingLock / `bookingLocks` | Private, internal only: `_id` is the listing ID (Number), `version` counter. Confirming a request, approving an extension and accepting an offer (#211) bump it inside a transaction so date-holding changes for one listing run one at a time (#208) | Built-in unique `_id` |
-| Conversation / `conversations` | `id`, `listingId` → Listing, exactly two distinct `participantIds` → User, private canonical `participantKey`, timestamps | Unique `{ listingId: 1, participantKey: 1 }`; `{ participantIds: 1, updatedAt: -1 }` |
-| Message / `messages` | `id`, `conversationId` → Conversation, `senderId` → User, `type`, `sentAt`; text or offer fields below | `{ conversationId: 1, id: 1 }` |
+| Conversation / `conversations` | `id`, nullable `listingId` → Listing (`null` for a direct chat), exactly two distinct `participantIds` → User, private canonical `participantKey`, timestamps | Unique `{ listingId: 1, participantKey: 1 }`; `{ participantIds: 1, updatedAt: -1 }` |
+| Message / `messages` | `id`, `conversationId` → Conversation, `senderId` → User, `type`, `sentAt`; optional `reference: { type, id }`; text or offer fields below | `{ conversationId: 1, id: 1 }` |
 | ItemRequest / `itemRequests` | `id`, `requesterId` → User, `itemName`, date range, `approximateArea`, nullable `targetPrice`, `details`, `status`, `createdAt`, embedded response references | `{ status: 1, createdAt: -1 }`, `{ requesterId: 1, createdAt: -1 }` |
 | QuickBorrowRequest / `quickBorrowRequests` | `id`, `requesterId` → User, `itemName`, `neededBy`, `neededTime`, `borrowDuration`, `approximateArea`, `details`, `status`, `createdAt` | `{ requesterId: 1, createdAt: -1 }`, `{ createdAt: -1 }` |
 | Review / `reviews` | `id`, `bookingId` → Booking, `reviewerId`/`reviewedUserId` → User, three ratings, `comment`, `createdAt` | Unique `{ bookingId: 1, reviewerId: 1 }`; `{ reviewedUserId: 1, id: -1 }` |
@@ -156,6 +156,14 @@ from persisted bookings/reviews rather than mutable seeded totals.
 - `participantKey` is a deterministic JSON encoding of the two sorted user IDs.
   It is private and enables unique conversation creation in either direction;
   a multikey unique index on `participantIds` alone would not express this rule.
+- Direct conversations (#253) use `listingId: null` and the same unique compound
+  index, yielding one direct chat per pair alongside listing chats. No index drop
+  or ID migration is needed. Only listing chats can create rental offers.
+- Optional message references (#253) store only `{ type: "listing" | "quick" | "item",
+  id: positive Number }`. API serializers resolve current public card details, or
+  return `available: false` without titles/images/links for unavailable sources.
+  Old messages remain valid; ordinary text replies need no reference. See
+  [the #253 contract](253-message-references.md).
 - ItemRequest embeds responses `{ responderId, conversationId, messageIds }`.
   The response service checks that referenced messages belong to that conversation
   and responder. Keep the existing requester-versus-responder privacy projection.

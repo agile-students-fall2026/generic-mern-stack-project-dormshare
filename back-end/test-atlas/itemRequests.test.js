@@ -227,4 +227,34 @@ describe("Atlas item request persistence (#212, explicit opt-in)", function () {
       assert.equal(await models.Message.countDocuments(), messagesBefore, "a refused response leaves no messages behind");
     }
   });
+  it("records direct item-reference replies atomically, including a simultaneous close (#253)", async () => {
+    const { body: request } = await as("student-2", "POST", "/item-requests", details({ itemName: "Direct request" }));
+    const reference = { type: "item", id: request.id };
+    const { status, body: chat } = await as("owner-1", "POST", "/conversations", { participantId: "student-2", reference });
+    assert.equal(status, 201);
+    assert.equal(chat.listingId, null);
+    assert.deepEqual(chat.messages, []);
+    const sent = await as("owner-1", "POST", `/conversations/${chat.id}/messages`, { text: "I can help", reference });
+    assert.equal(sent.status, 201);
+    const stored = await assertResponsesMatchMessages(request.id);
+    assert.deepEqual(stored.responses[0].messageIds, [sent.body.id]);
+    const before = await models.Message.countDocuments();
+    const [reply, close] = await Promise.all([
+      as("owner-1", "POST", `/conversations/${chat.id}/messages`, { text: "One more", reference }),
+      as("student-2", "PATCH", `/item-requests/${request.id}/close`),
+    ]);
+    assert.equal(close.status, 200);
+    const after = await assertResponsesMatchMessages(request.id);
+    if (reply.status === 201) {
+      assert.equal(after.responses[0].messageIds.length, 2);
+      assert.equal(await models.Message.countDocuments(), before + 1);
+    } else {
+      assert.equal(reply.status, 409);
+      assert.equal(after.responses[0].messageIds.length, 1);
+      assert.equal(await models.Message.countDocuments(), before);
+    }
+    const history = await as("student-2", "GET", `/conversations/${chat.id}`);
+    assert.deepEqual(history.body.messages[0].reference, { ...reference, available: false });
+    assert.equal(history.body.messages[0].text, "I can help");
+  });
 });

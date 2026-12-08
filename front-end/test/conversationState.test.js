@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createUpdateCounter, draftAfterSend } from '../src/pages/chat/conversationState.js'
+import { createUpdateCounter, draftAfterSend, referenceAfterSend } from '../src/pages/chat/conversationState.js'
 
 test('clears the message box when it still holds the sent message', () => {
   assert.equal(draftAfterSend('On my way.', 'On my way.'), '')
@@ -49,4 +49,13 @@ test('a refresh with nothing newer is still shown', async () => {
     if (updates.isLatest(refresh)) shown = messages
   })
   assert.deepEqual(shown, ['Offer countered'])
+})
+
+
+test('send completion clears only the submitted reference and preserves removal or replacement', () => {
+  const sent = { type: 'quick', id: 1 }
+  const replacement = { type: 'quick', id: 2 }
+  assert.equal(referenceAfterSend(sent, sent), null)
+  assert.equal(referenceAfterSend(null, sent), null)
+  assert.equal(referenceAfterSend(replacement, sent), replacement)
 })

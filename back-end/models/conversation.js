@@ -26,7 +26,9 @@ const hide = (...keys) => ({ transform(_document, value) {
 
 export const conversationSchema = new Schema({
   id: { ...positiveId, required: true, unique: true, immutable: true },
-  listingId: { ...positiveId, required: true, immutable: true },
+  // null identifies a direct chat. The existing unique compound index also
+  // enforces one direct chat per pair; no index drop or data rewrite is needed.
+  listingId: { ...positiveId, validate: (value) => value == null || Number.isSafeInteger(value), default: null, immutable: true },
   participantIds: {
     type: [userId], required: true, immutable: true,
     validate: { validator: (ids) => ids.length === 2 && ids[0] !== ids[1], message: "A conversation needs two different students." },
@@ -49,6 +51,10 @@ export const messageSchema = new Schema({
   senderId: { ...userId, immutable: true },
   type: { type: String, required: true, enum: ["text", "offer"], immutable: true },
   text: { type: String, trim: true, maxlength: MAX_TEXT, required: function () { return this.type === "text"; } },
+  reference: { type: new Schema({
+    type: { type: String, enum: ["listing", "quick", "item"], required: true },
+    id: { ...positiveId, required: true },
+  }, { _id: false, strict: "throw" }), immutable: true },
   totalPrice: { type: Number, min: 0, validate: Number.isFinite, required: isOffer },
   startDate: { ...calendarDate, required: isOffer },
   endDate: { ...calendarDate, required: isOffer },

@@ -38,14 +38,17 @@ export function validateMockData(data) {
   )
 
   const validConversations = conversations.every((conversation) =>
-    Number.isSafeInteger(conversation?.id) && listingIds.has(conversation.listingId) &&
-    Array.isArray(conversation.participantIds) && conversation.participantIds.length === 2 &&
+    Number.isSafeInteger(conversation?.id) && (conversation.listingId === null || (Number.isSafeInteger(conversation.listingId) && conversation.listingId > 0)) &&
+    Array.isArray(conversation.participantIds) && conversation.participantIds.length === 2 && conversation.participantIds[0] !== conversation.participantIds[1] &&
     conversation.participantIds.every((id) => userIds.has(id)) &&
     Array.isArray(conversation.messages) &&
     conversation.messages.every((message) =>
       Number.isSafeInteger(message?.id) &&
       conversation.participantIds.includes(message.senderId) &&
       typeof message.sentAt === 'string' &&
+      (message.reference === undefined || (['listing', 'quick', 'item'].includes(message.reference?.type) &&
+        Number.isSafeInteger(message.reference.id) && message.reference.id > 0 &&
+        (message.reference.available === undefined || typeof message.reference.available === 'boolean'))) &&
       (message.type === 'text'
         ? typeof message.text === 'string'
         : message.type === 'offer' && Number.isFinite(message.totalPrice) &&

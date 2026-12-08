@@ -3,6 +3,7 @@
 // current user may see are sent (#219). The in-memory store is only read without
 // the database (unit tests); the running server never loads it.
 import { Router } from "express";
+import { publicChat } from "../services/messageReferences.js";
 import { chatStore } from "../services/conversations.js";
 import { itemRequestForViewer, itemRequestStore } from "../services/itemRequests.js";
 import { reviewStore } from "../services/reviews.js";
@@ -56,7 +57,7 @@ mockDataRouter.get("/mock-data", async (request, response) => {
     rentalsFor(app, userId, shared),
     userId ? chatStore(app).forUser(userId) : [],
   ]);
-  const referencedListings = new Set([...bookings, ...conversations].map((item) => item.listingId));
+  const referencedListings = new Set([...bookings, ...conversations].map((item) => item.listingId).filter((id) => id != null));
   const listings = await listingsFor(app, userId, referencedListings, shared);
   // A booking whose listing is missing would make the whole bootstrap invalid.
   const listingOwners = new Map(listings.map((listing) => [listing.id, listing.ownerId]));
@@ -94,7 +95,7 @@ mockDataRouter.get("/mock-data", async (request, response) => {
       name: publicDisplayName(user),
       ...(user.completedRentals == null ? {} : { completedRentals: user.completedRentals }),
     })),
-    listings, rentals, conversations, itemRequests,
+    listings, rentals, conversations: await Promise.all(conversations.map((chat) => publicChat(app, chat))), itemRequests,
     reviews: reviews.filter((review) => matchesBooking(review, rentalsById)),
   });
 });

@@ -40,6 +40,12 @@ describe("Conversation and Message models (#210)", () => {
       assert.deepEqual(first.toJSON(), { id: 1, listingId: 2, participantIds: ["student-2", "owner-1"] });
     });
 
+    it("accepts a direct chat with null listingId using the existing pair index", async () => {
+      const direct = new Conversation({ id: 7, participantIds: ["owner-1", "student-2"] });
+      await direct.validate();
+      assert.equal(direct.listingId, null);
+    });
+
     it("needs exactly two different students and positive integer IDs", async () => {
       await invalid(new Conversation({ id: 1, listingId: 2, participantIds: ["owner-1"] }), "participantIds");
       await invalid(new Conversation({ id: 1, listingId: 2, participantIds: ["owner-1", "owner-1"] }), "participantIds");
@@ -71,6 +77,15 @@ describe("Conversation and Message models (#210)", () => {
       const stored = new Message({ ...offer, status: "accepted", bookingId: 7 });
       await stored.validate();
       assert.equal(Object.hasOwn(stored.toJSON(), "conversationId"), false);
+    });
+
+    it("stores a typed reference without client-supplied presentation fields", async () => {
+      const stored = new Message({ ...text, reference: { type: "quick", id: 7 } });
+      await stored.validate();
+      assert.deepEqual(stored.toJSON().reference, { type: "quick", id: 7 });
+      await invalid(new Message({ ...text, reference: { type: "private", id: 1 } }), "reference.type");
+      await invalid(new Message({ ...text, reference: { type: "item", id: -1 } }), "reference.id");
+      await invalid(new Message({ ...text, reference: { type: "item", id: 1, title: "Forged" } }), "reference");
     });
 
     it("rejects missing or mixed fields", async () => {

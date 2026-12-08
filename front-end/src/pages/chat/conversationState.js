@@ -4,6 +4,9 @@
 // second message typed while the first was sending is kept.
 export const draftAfterSend = (currentDraft, sentDraft) => (currentDraft === sentDraft ? '' : currentDraft)
 
+// Removing/changing a reference while a send is pending must survive its result.
+export const referenceAfterSend = (currentReference, sentReference) => (currentReference === sentReference ? null : currentReference)
+
 // Hands out increasing numbers, one per update to the conversation. A slow response
 // checks isLatest() before showing itself, so it can't replace a newer update.
 export function createUpdateCounter() {

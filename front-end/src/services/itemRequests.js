@@ -72,11 +72,11 @@ export async function closeItemRequest(id) {
 // Responds through the back-end (#105), which creates or continues the chat on the
 // server so the chat pages can open it (#104). Pass totalPrice to include an offer for
 // the requested dates. Resolves to the conversation ID; rejects with an ApiError.
-export async function sendItemRequestResponse(requestId, { listingId, message = '', totalPrice }) {
+export async function sendItemRequestResponse(requestId, { listingId, message = '', totalPrice, includeReference = true }) {
   const { request, conversation } = await api(`/item-requests/${encodeURIComponent(requestId)}/responses`, {
     method: 'POST',
     // A <select> gives the listing ID as text, but the route needs a number.
-    body: { listingId: Number(listingId), message, totalPrice },
+    body: { listingId: Number(listingId), message, totalPrice, includeReference },
   })
   cacheConversation(conversation)
   // The bootstrap only holds your own requests and ones you answered before (#219),

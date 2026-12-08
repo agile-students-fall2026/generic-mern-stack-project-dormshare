@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import OfferForm from './OfferForm'
-import { createUpdateCounter, draftAfterSend } from './conversationState'
+import MessageReference from '../../components/MessageReference.jsx'
+import { createUpdateCounter, draftAfterSend, referenceAfterSend } from './conversationState'
 import { CURRENT_USER_ID, formatDate, getListing } from '../../services/bookings'
 import ListingImage from '../../components/ListingImage.jsx'
 import { formatSentAt, getLatestOffer, getOtherParticipant, getPendingOffer } from '../../services/chat'
 import {
-  acceptChatOffer, declineChatOffer, fetchConversation, sendChatMessage, sendChatOffer,
+  acceptChatOffer, declineChatOffer, fetchChatParticipants, fetchConversation, sendChatMessage, sendChatOffer,
 } from '../../services/chatApi'
 
 const OFFER_STATUS_LABELS = {
@@ -18,20 +19,20 @@ const OFFER_STATUS_LABELS = {
 
 // One conversation with messages and rental offers (prototype m19, offer dialog m20).
 // Loads from the API (#104); unknown and other people's conversations show as not found.
-function Conversation({ conversationId }) {
+function Conversation({ conversationId, initialReference }) {
   const [result, setResult] = useState(null)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let current = true
-    fetchConversation(conversationId).then(
-      (conversation) => { if (current) setResult({ conversation }) },
+    Promise.all([fetchConversation(conversationId), fetchChatParticipants(conversationId)]).then(
+      ([conversation, participants]) => { if (current) setResult({ conversation, participants }) },
       (error) => { if (current) setResult({ error }) },
     )
     return () => { current = false }
   }, [conversationId, attempt])
 
-  if (result?.conversation) return <ConversationView initialConversation={result.conversation} />
+  if (result?.conversation) return <ConversationView initialConversation={result.conversation} initialReference={initialReference} participants={result.participants} />
 
   const notFound = result?.error && [403, 404].includes(result.error.status)
   return (
@@ -57,10 +58,21 @@ function Conversation({ conversationId }) {
   )
 }
 
-function ConversationView({ initialConversation }) {
+function ConversationView({ initialConversation, initialReference, participants }) {
   const navigate = useNavigate()
+  const location = useLocation()
+  const active = useRef(false)
+  const saving = useRef(false)
+  useEffect(() => {
+    active.current = true
+    return () => { active.current = false }
+  }, [])
   const [conversation, setConversation] = useState(initialConversation)
   const [draft, setDraft] = useState('')
+  const [reference, setReference] = useState(initialReference ?? null)
+  const consumeEntryReference = () => navigate(`${location.pathname}${location.search}`, {
+    replace: true, state: { ...location.state, draftReference: null },
+  })
   const [offerFormOpen, setOfferFormOpen] = useState(false)
   const [pending, setPending] = useState(false)
   const [actionError, setActionError] = useState(null)
@@ -69,6 +81,7 @@ function ConversationView({ initialConversation }) {
   // Every change to the conversation goes through here, so a slower, older refresh
   // can tell it has been overtaken.
   const showConversation = (next) => {
+    if (!active.current) return
     updates.next()
     setConversation(next)
   }
@@ -76,7 +89,8 @@ function ConversationView({ initialConversation }) {
   const listing = getListing(conversation.listingId)
   const other = getOtherParticipant(conversation, CURRENT_USER_ID)
   // Students who signed up after the app loaded aren't in the cached user list yet.
-  const otherName = other?.name ?? 'Student'
+  const otherId = conversation.participantIds.find((id) => id !== CURRENT_USER_ID)
+  const otherName = participants.find((student) => student.id === otherId)?.name ?? other?.name ?? 'Student'
   const pendingOffer = getPendingOffer(conversation)
   const latestOffer = getLatestOffer(conversation)
   const canRespond = pendingOffer && pendingOffer.senderId !== CURRENT_USER_ID
@@ -86,22 +100,25 @@ function ConversationView({ initialConversation }) {
   // the other student already answered or countered stops showing as pending. That
   // reload is shown only if nothing newer (such as a successful retry) came first.
   const run = async (action) => {
-    if (pending) return false
+    if (saving.current) return false
+    saving.current = true
     setPending(true)
     setActionError(null)
     try {
       await action()
       return true
     } catch (error) {
+      if (!active.current) return false
       setActionError(error)
       const refresh = updates.next()
       fetchConversation(conversation.id).then(
-        (fresh) => { if (updates.isLatest(refresh)) setConversation(fresh) },
+        (fresh) => { if (active.current && updates.isLatest(refresh)) setConversation(fresh) },
         () => {},
       )
       return false
     } finally {
-      setPending(false)
+      saving.current = false
+      if (active.current) setPending(false)
     }
   }
 
@@ -110,20 +127,38 @@ function ConversationView({ initialConversation }) {
     const sentDraft = draft
     const text = sentDraft.trim()
     if (!text) return
-    const sent = await run(async () => showConversation(await sendChatMessage(conversation.id, text)))
+    const sentReference = reference
+    const sent = await run(async () => showConversation(await sendChatMessage(conversation.id, text, sentReference)))
     // Keep anything typed while the message was sending.
-    if (sent) setDraft((current) => draftAfterSend(current, sentDraft))
+    if (sent && active.current) {
+      setDraft((current) => draftAfterSend(current, sentDraft))
+      setReference((current) => referenceAfterSend(current, sentReference))
+      consumeEntryReference()
+    }
   }
 
   // Rejects on failure so the offer form can show the message and keep its values.
   const handleOffer = async (offer) => {
-    showConversation(await sendChatOffer(conversation.id, offer))
-    setOfferFormOpen(false)
+    if (saving.current) throw new Error('Please wait for the current message to finish.')
+    saving.current = true
+    setPending(true)
+    const sentReference = reference
+    try {
+      showConversation(await sendChatOffer(conversation.id, offer, sentReference))
+      if (active.current) {
+        setReference((current) => referenceAfterSend(current, sentReference))
+        consumeEntryReference()
+        setOfferFormOpen(false)
+      }
+    } finally {
+      saving.current = false
+      if (active.current) setPending(false)
+    }
   }
 
   const handleAccept = () => run(async () => {
     const booking = await acceptChatOffer(conversation.id, pendingOffer.id)
-    navigate(`/bookings/${booking.id}`)
+    if (active.current) navigate(`/bookings/${booking.id}`)
   })
 
   const handleDecline = () => run(async () => {
@@ -136,10 +171,10 @@ function ConversationView({ initialConversation }) {
       <h1 className="ds-heading">Conversation</h1>
 
       <div className="ds-message-surface chat-card chat-row">
-        <ListingImage listingId={conversation.listingId} alt={listing?.title ?? ''} />
+        {conversation.listingId != null && <ListingImage listingId={conversation.listingId} alt={listing?.title ?? ''} />}
         <div className="chat-row-text">
           <h2>{otherName}</h2>
-          <p className="chat-item-title">{listing?.title ?? 'Listing unavailable'}</p>
+          <p className="chat-item-title">{conversation.listingId == null ? 'Direct conversation' : listing?.title ?? 'Listing unavailable'}</p>
           <p className="chat-time">
             {other?.completedRentals != null && <>{other.completedRentals} completed rentals · </>}
             {listing && <>${listing.price}/day</>}
@@ -152,6 +187,7 @@ function ConversationView({ initialConversation }) {
           const mine = m.senderId === CURRENT_USER_ID
           return (
             <li key={m.id} className={mine ? 'chat-message chat-message--mine' : 'chat-message'}>
+              {m.reference && <MessageReference reference={m.reference} />}
               {m.type === 'offer' ? (
                 <div className={`ds-message-surface chat-offer chat-offer--${m.status}`}>
                   <h3>Rental offer · ${m.totalPrice} total</h3>
@@ -182,7 +218,7 @@ function ConversationView({ initialConversation }) {
             {pending ? 'Saving...' : 'Accept and view booking'}
           </button>
         )}
-        <button type="button" className="ds-button ds-button--secondary" disabled={pending} onClick={(e) => {
+        <button type="button" className="ds-button ds-button--secondary" disabled={pending || conversation.listingId == null} onClick={(e) => {
           e.currentTarget.focus()
           setOfferFormOpen(true)
         }}>
@@ -200,7 +236,10 @@ function ConversationView({ initialConversation }) {
         )}
       </div>
 
+      {conversation.listingId == null && <p className="ds-message-meta">To make a rental offer, open a chat from the item's listing.</p>}
+
       <form className="chat-send" onSubmit={handleSend}>
+        {reference && <MessageReference reference={reference} onRemove={() => { setReference(null); consumeEntryReference() }} />}
         <label htmlFor="chat-message">Message</label>
         <div className="chat-send-row">
           <input

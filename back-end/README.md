@@ -502,6 +502,8 @@ Frontend integration remains in #97 and #100.
 | GET | `/api/conversations` | Current user's conversations, newest message first |
 | POST | `/api/conversations` | Started (201) or existing (200) conversation |
 | GET | `/api/conversations/:id` | One conversation with all its messages |
+| GET | `/api/conversations/:id/participants` | The two public `{ id, name }` directory records |
+| POST | `/api/conversations/:id/reference` | Resolved draft source card; sends nothing |
 | POST | `/api/conversations/:id/messages` | Created text message, status 201 |
 | POST | `/api/conversations/:id/offers` | Created pending offer, status 201 |
 | POST | `/api/conversations/:id/offers/:messageId/accept` | `{ offer, booking }` with a confirmed booking, status 201 |
@@ -513,7 +515,7 @@ otherwise the route returns 400. The server sets the message `id`, `senderId`,
 unique across all conversations.
 
 Unknown conversations return 404. Conversations the current user is not part of
-return 403. Messages stay in the shared store until restart.
+return 403. Runtime messages persist in Atlas. The fixture-test store is in memory.
 
 Offers accept `{ "totalPrice": 18, "startDate": "2026-12-01", "endDate": "2026-12-04" }`.
 `totalPrice` must be a number of 0 or more and is rounded to cents. Dates follow
@@ -538,6 +540,25 @@ yourself or invalid input returns 400, and an unknown listing or student returns
 
 Message and offer creation lives in `services/conversations.js`, shared with item
 request responses, so both create messages the same way.
+
+### Direct chats and reference cards (#253)
+
+Omit `listingId` and pass `{ "participantId": "student-2", "reference":
+{ "type": "quick", "id": 1 } }` to open/reuse a direct chat with that request's
+actual requester. `item` requests work the same way. Direct chats have
+`listingId: null` and cannot create rental offers. Opening a source button does
+not send a message; the legacy optional first `text` remains API-compatible.
+
+Text/offer requests may include `reference: { type, id }`, where type is `listing`,
+`quick` or `item` and id is a positive safe integer JSON number. The server checks
+source ownership and availability; supplied presentation/private fields are
+rejected. Only identity is stored. Reads resolve title/link/image while available,
+or `{ type, id, available: false }` without those details otherwise. The draft
+preview endpoint accepts the same identity and may return that unavailable state.
+
+Item-response submissions add JSON boolean `includeReference` (default true).
+Set false when removing the draft card. Ordinary text replies omit `reference`.
+See [the #253 design and verification gates](../docs/design/253-message-references.md).
 
 ## Item request routes (#105)
 

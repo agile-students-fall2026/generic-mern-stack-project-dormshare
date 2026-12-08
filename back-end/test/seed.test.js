@@ -199,6 +199,22 @@ describe("Insert-only seed orchestration", () => {
     assert.deepEqual(stores, before);
   });
 
+  it("seeds a direct chat and its request reference twice through real schemas without overwriting later messages", async () => {
+    useProductionSchemas();
+    const fixtures = demoFixtures();
+    fixtures.conversations.push({ id: 2, listingId: null, participantIds: ["owner-1", "student-2"], messages: [{
+      id: 2, senderId: "owner-1", type: "text", text: "I have a charger", sentAt: "2026-11-04T10:00:00Z", reference: { type: "quick", id: 1 },
+    }] });
+    const first = await seed(fixtures);
+    assert.equal(first.conversations.inserted, 2);
+    assert.deepEqual(stores.get("Message")[1].reference, { type: "quick", id: 1 });
+    stores.get("Message").push({ id: 3, conversationId: 2, senderId: "student-2", type: "text", text: "Later activity", sentAt: "2026-11-04T11:00:00Z" });
+    const before = structuredClone(new Map([...stores].filter(([name]) => name !== "Counter")));
+    assert.ok(Object.values(await seed(fixtures)).every(({ inserted }) => inserted === 0));
+    assert.deepEqual(new Map([...stores].filter(([name]) => name !== "Counter")), before);
+    assert.equal(stores.get("Counter").find((counter) => counter._id === "message").value, 3);
+  });
+
   it("rejects a closed Quick Borrow fixture through its production schema before writes", async () => {
     useProductionSchemas();
     const fixtures = demoFixtures();

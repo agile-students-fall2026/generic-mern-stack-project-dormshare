@@ -1,0 +1,107 @@
+# Quick Borrow messaging and source references (#253)
+
+Quick Borrow's message action opens the requester's chat with a removable draft
+card. Listing/booking actions attach their listing; item-request actions attach
+the request. Opening a chat sends nothing. The existing item-response form still
+submits a message/offer explicitly and offers the same removal control.
+
+## Storage and compatibility
+
+- `Conversation.listingId` is a positive Number for existing listing chats, or
+  `null` for a direct chat. Participant IDs and numeric conversation/message IDs
+  retain their existing types.
+- Keep the existing unique `{ listingId: 1, participantKey: 1 }` index. MongoDB
+  indexes the `null` value too, so it permits one direct chat per canonical pair
+  alongside that pair's existing listing chats. No index drop, collection reset,
+  ID rewrite or backfill is required. Concurrent starts recover the winning chat.
+- A direct start requires an open Quick Borrow/item request whose requester is
+  the chosen recipient, plus a real recipient account. Existing listing starts
+  retain the published-owner/booking rules. Neither kind permits self-messaging.
+- Rental offers remain listing-based. The server rejects offers in direct chats;
+  the UI directs users to the listing to make an offer.
+- Messages may store `reference: { type: "listing" | "quick" | "item", id: Number }`.
+  Store no client labels, URLs, images or account fields. Older messages need no
+  reference field and remain readable.
+- The API resolves a card on each read. Its source must belong to a participant
+  and remain published/open. Unavailable sources return just type, ID and
+  `available: false`; readable message text remains. Active cards add a title,
+  source link and supported listing image. Repeated identities within one chat
+  share a lookup during serialization.
+- Bootstrap validation accepts direct chats and historical chats whose listing
+  has disappeared. Seed validation separately requires real related fixture
+  records. Reporting a direct chat does not invent a listing reference.
+
+## API additions
+
+All paths below are relative to `/api/conversations`; existing JWT and
+participant authorization apply.
+
+| Method/path | Input or response |
+| --- | --- |
+| `POST /` | Existing listing input, or `{ participantId, reference: { type: "quick" or "item", id } }` with listingId omitted for a direct chat |
+| `GET /:id/participants` | The two public directory records `{ id, name }`, using current chosen names |
+| `POST /:id/reference` | `{ reference: { type, id } }`; returns a resolved draft card or safe unavailable state |
+| `POST /:id/messages` | Existing text input plus optional source identity |
+| `POST /:id/offers` | Existing listing-offer input plus optional source identity |
+
+Malformed/forged reference shapes return 400. Sending an unavailable or unrelated
+reference returns 409 before inserting a message. Omitting it sends text normally.
+The legacy optional first text on a conversation start remains supported; source
+buttons omit it. The preview endpoint never sends or persists a message.
+
+Item-response input adds optional JSON boolean `includeReference` (default true).
+False sends the response without a card. Messages/offers and the response links
+still share the existing transaction and requester/responder privacy rules. An
+item-reference chat message sent by the responder also records its message ID on
+the request in one transaction; the requester's reply is not a response to their
+own request. Removing the reference produces an ordinary chat reply.
+
+## Draft behavior
+
+A source action creates a new navigation entry identity. Different sources or
+recipients mount independent composer state. The server preview is only a draft:
+it is never attached automatically to ordinary replies opened from Messages.
+Removal retains text/recipient and clears the navigation attachment, including
+after reload. A successful send clears only the submitted text/reference; later
+edits or removal survive. Failures retain current state. Late opens and completed
+actions cannot navigate an unmounted source/composer back into view.
+
+Quick Borrow card links select the referenced public board card through the
+normal own/other request APIs, so its requester can open it as well as the sender.
+Sent cards have no removal control and persist with message identity in Atlas.
+
+## Verification and release gates
+
+- Backend route/model tests cover direct starts/reuse, malformed and unrelated
+  sources, participant isolation, chosen names, text-only removal, safe history,
+  direct-offer rejection, reports and item responses with/without cards.
+- Real-schema seed tests apply a direct-chat/reference fixture twice, preserve
+  later messages and allow the counter to advance above existing IDs. Fresh demo
+  fixtures include a listing reference on the existing message. Insert-only
+  reseeding deliberately does not alter older stored messages to retrofit cards.
+- Frontend service tests cover direct chat creation, source-only submission,
+  resolved history and own/other Quick Borrow links; draft helpers cover newer
+  text and reference removal/replacement during sends.
+- Connected-browser checks against synthetic Express fixtures verified desktop
+  and 390px mobile navigation, the selected recipient, no automatic send, chat
+  reuse, keyboard removal, text-only and attached sending, reload/history, listing
+  and booking entry points, direct item-request entry, failed-send retention and
+  removal surviving another failed retry. A second demo participant read the sent
+  card and opened their own referenced request successfully.
+- The standalone browser regression `front-end/test/browser/message-references.mjs`
+  also specifies delayed failure/retry and item-response-form checks. Its automated
+  launch was blocked in this environment; do not claim that script passed.
+- Atlas conversation and seed suites were attempted but failed during connection
+  setup, before their cases ran. The added Atlas case covers concurrent direct
+  starts, stored identity, reconnect/fresh backend reads, participant isolation and
+  deleted-source history using randomly named test collections. An additional
+  Atlas item-request case checks direct response/message links and rollback when
+  closing concurrently. Run locally with
+  the private `TEST_MONGODB_URI` before marking this ready.
+- Integrate and rerun after #250 merges; this branch deliberately does not pull
+  unapproved polling work into master or claim combined polling verification.
+  Complete #199's coordinated development-database seed-twice check afterward.
+
+No live application database was seeded, private settings changed, or real email
+sent during this work. Leave #253 open until review and outstanding verification
+are complete.

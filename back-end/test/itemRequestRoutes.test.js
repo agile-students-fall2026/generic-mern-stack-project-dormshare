@@ -174,7 +174,8 @@ describe("Item request routes (#105)", () => {
       expect(body.conversation.messages).to.have.length(1);
       expect(body.conversation.messages[0]).to.include({ id: 2, senderId: "owner-1", type: "text", text: "I have one." });
       expect(body.request.responses.at(-1)).to.deep.equal({ responderId: "owner-1", conversationId: 2, messageIds: [2] });
-      expect(data.conversations.at(-1)).to.deep.equal(body.conversation);
+      expect(data.conversations.at(-1).messages[0].reference).to.deep.equal({ type: "item", id: 1 });
+      expect(body.conversation.messages[0].reference).to.deep.equal({ type: "item", id: 1, available: true, title: "Desk lamp", href: "/requests?request=1" });
     });
 
     it("continues an existing conversation and adds to the earlier response", async () => {

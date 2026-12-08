@@ -18,3 +18,22 @@ PLAYWRIGHT_MODULE=/tmp/dormshare-browser/node_modules/playwright/index.mjs node 
 `PLAYWRIGHT_MODULE` can point to another installed Playwright module. `FRONTEND_ROOT` can point to a disposable combined frontend checkout. The check starts and stops its own loopback servers and browser. It does not change the normal `npm test` command or project dependencies.
 
 This is a focused regression for fully obscured keyboard focus. It does not establish physical-keyboard behavior, screen-reader support, full textarea visibility, a complete accessibility audit, or real 400% browser zoom. The broader audit evidence is recorded separately under `docs/design/`.
+
+
+## Messaging references (#253)
+
+`message-references.mjs` starts isolated React and Express fixture servers. It
+covers Quick Borrow recipient selection/reuse, keyboard removal, delayed send
+failure/retry, sent history/reload, source isolation, listing/booking/item actions
+and the other participant at desktop and 390px widths. It uses no Atlas or email.
+
+```sh
+PLAYWRIGHT_MODULE=/tmp/dormshare-browser/node_modules/playwright/index.mjs node front-end/test/browser/message-references.mjs
+```
+
+Use `BROWSER_EXECUTABLE` only when a separate supported browser executable is
+needed. For manual checks with a connected browser, run
+`REFERENCE_UI_ONLY=1 node front-end/test/browser/message-references.mjs`, open the
+printed loopback URL and use the demo accounts. Ctrl+C closes both fixture servers.
+The complete standalone script still needs an execution on a machine where browser
+launch is available; connected-browser observations are recorded in the #253 design.

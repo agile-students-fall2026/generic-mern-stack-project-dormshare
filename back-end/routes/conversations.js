@@ -1,10 +1,12 @@
 // Conversation and offer routes (#102, #104). Chats are stored in MongoDB when the
 // database is connected (#210), otherwise in the shared mock data store; see
 // services/conversations.js. Responses keep the same shape either way.
+import { HttpError } from "../errors.js";
+import { addReferencedText, publicChat, referenceBody, requireReference, resolveReference } from "../services/messageReferences.js";
 import { Router } from "express";
 import { body } from "express-validator";
 import { bookingStore, DATES_TAKEN, earliestToday } from "./bookings.js";
-import { bodyId, calendarDate, validateRequest } from "../middleware/validateRequest.js";
+import { calendarDate, validateRequest } from "../middleware/validateRequest.js";
 import { chatStore, findListing, haveBooking, MAX_MESSAGE_LENGTH, roundCents } from "../services/conversations.js";
 
 export const conversationsRouter = Router();
@@ -21,7 +23,9 @@ const messageText = (chain, requiredMessage) => chain
   .isLength({ max: MAX_MESSAGE_LENGTH }).withMessage(`Use at most ${MAX_MESSAGE_LENGTH} characters.`);
 
 const validateStart = validateRequest([
-  bodyId("listingId").withMessage("A positive integer listingId is required."),
+  body("listingId").if((_value, { req }) => req.body?.listingId !== undefined || !req.body?.reference)
+    .custom((value) => Number.isSafeInteger(value) && value > 0).withMessage("A positive integer listingId is required."),
+  referenceBody(),
   body("participantId").isString().withMessage("participantId is required.").bail()
     .trim().notEmpty().withMessage("participantId is required.").bail()
     .isLength({ max: 100 }).withMessage("participantId is too long."),
@@ -29,11 +33,13 @@ const validateStart = validateRequest([
 ], { message: "Invalid conversation details." });
 
 const validateMessage = validateRequest([
+  referenceBody(),
   messageText(body("text"), "Message text is required.")
     .bail().notEmpty().withMessage("Message text is required."),
 ], { message: "Invalid message." });
 
 const validateOffer = validateRequest([
+  referenceBody(),
   body("totalPrice").custom((value) => Number.isFinite(value) && value >= 0)
     .withMessage("totalPrice must be a number of 0 or more."),
   calendarDate("startDate"),
@@ -59,7 +65,8 @@ conversationsRouter.param("id", async (request, response, next, id) => {
 // Inbox: the current user's conversations, newest message first.
 conversationsRouter.get("/", async (request, response) => {
   const conversations = await request.chats.forUser(request.currentUserId);
-  response.json([...conversations].sort((a, b) => lastSentAt(b) - lastSentAt(a)));
+  response.json(await Promise.all([...conversations].sort((a, b) => lastSentAt(b) - lastSentAt(a))
+    .map((chat) => publicChat(request.app, chat))));
 });
 
 // Opens a chat with another student about a listing, reusing an existing one. A student
@@ -67,50 +74,70 @@ conversationsRouter.get("/", async (request, response) => {
 // the other about that listing, even if it is no longer published. Owners can't message
 // students they have no booking with. The first message is optional.
 conversationsRouter.post("/", validateStart, async (request, response) => {
-  const { listingId, participantId, text } = request.validated.body;
+  const { listingId, participantId, text, reference } = request.validated.body;
   const { currentUserId, chats, app } = request;
   if (participantId === currentUserId) {
     return response.status(400).json({ error: "You cannot message yourself." });
   }
 
-  const listing = await findListing(app, listingId);
-  if (!listing) return response.status(404).json({ error: "Listing not found." });
+  const pair = [currentUserId, participantId];
+  if (listingId === undefined) {
+    if (!["quick", "item"].includes(reference?.type)) throw new HttpError(400, "A request reference is required for a direct chat.");
+    // Direct starts must target the actual requester, never an arbitrary account.
+    await requireReference(app, reference, { participantIds: [participantId] });
+  }
+  const listing = listingId === undefined ? null : await findListing(app, listingId);
+  if (listingId !== undefined && !listing) return response.status(404).json({ error: "Listing not found." });
+  if (reference) await requireReference(app, reference, { participantIds: pair });
   // The other student must be a real account (the users collection once connected).
   if (!(await app.locals.accounts.findById(participantId))) {
     return response.status(404).json({ error: "Student not found." });
   }
 
-  const pair = [currentUserId, participantId];
-  let conversation = await chats.findBetween(listing.id, pair);
+  let conversation = await chats.findBetween(listing?.id ?? null, pair);
   let created = false;
 
   if (!conversation) {
-    const messagingOwner = listing.ownerId === participantId;
-    if (!(messagingOwner && listing.status === "published") && !(await haveBooking(app, listing.id, pair))) {
+    const messagingOwner = listing?.ownerId === participantId;
+    if (listing && !(messagingOwner && listing.status === "published") && !(await haveBooking(app, listing.id, pair))) {
       return response.status(403).json({
         error: "You can only message the owner of a published listing or someone you have a booking with.",
       });
     }
-    ({ conversation, created } = await chats.create({ listingId: listing.id, participantIds: pair }));
+    ({ conversation, created } = await chats.create({ listingId: listing?.id ?? null, participantIds: pair }));
   }
 
-  if (text) await chats.addText(conversation, currentUserId, text);
-  response.status(created ? 201 : 200).json(conversation);
+  if (text) await addReferencedText(app, chats, conversation, currentUserId, text, reference);
+  response.status(created ? 201 : 200).json(await publicChat(app, text ? await chats.find(conversation.id) : conversation));
 });
 
-conversationsRouter.get("/:id", (request, response) => {
-  response.json(request.conversation);
+conversationsRouter.get("/:id", async (request, response) => {
+  response.json(await publicChat(request.app, request.conversation));
+});
+
+conversationsRouter.get("/:id/participants", async (request, response) => {
+  response.json(await request.app.locals.accounts.directory(request.conversation.participantIds));
+});
+
+// Draft preview uses exactly the same authorization as sending a reference.
+conversationsRouter.post("/:id/reference", validateRequest([referenceBody()], { message: "Invalid reference." }), async (request, response) => {
+  const { reference } = request.validated.body;
+  if (!reference) throw new HttpError(400, "A reference is required.");
+  response.json(await resolveReference(request.app, reference, request.conversation));
 });
 
 // The server sets the ID, sender, and time. Other submitted fields are ignored.
 conversationsRouter.post("/:id/messages", validateMessage, async (request, response) => {
-  const { text } = request.validated.body;
-  const message = await request.chats.addText(request.conversation, request.currentUserId, text);
-  response.status(201).json(message);
+  const { text, reference } = request.validated.body;
+  const card = reference ? await requireReference(request.app, reference, request.conversation) : undefined;
+  const message = await addReferencedText(request.app, request.chats, request.conversation, request.currentUserId, text, reference);
+  response.status(201).json({ ...message, ...(card ? { reference: card } : {}) });
 });
 
 conversationsRouter.post("/:id/offers", validateOffer, async (request, response) => {
-  const { totalPrice, startDate, endDate } = request.validated.body;
+  if (!request.conversation.listingId) throw new HttpError(409, "Open a listing conversation to make a rental offer.");
+  const { totalPrice, startDate, endDate, reference } = request.validated.body;
+  const card = reference ? await requireReference(request.app, reference, request.conversation) : undefined;
   if (endDate <= startDate) {
     return response.status(400).json({ error: "startDate and endDate must be YYYY-MM-DD, with endDate after startDate." });
   }
@@ -123,8 +150,8 @@ conversationsRouter.post("/:id/offers", validateOffer, async (request, response)
 
   const offer = await request.chats.addOffer(request.conversation, request.currentUserId, {
     totalPrice: total, startDate, endDate,
-  });
-  response.status(201).json(offer);
+  }, { reference });
+  response.status(201).json({ ...offer, ...(card ? { reference: card } : {}) });
 });
 
 // Only the other participant can answer an offer, and only while it is pending.
