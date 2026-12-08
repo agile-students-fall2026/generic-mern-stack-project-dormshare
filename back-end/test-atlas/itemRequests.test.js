@@ -13,6 +13,7 @@ import { userSchema } from "../models/user.js";
 import { createTestApp as createApp, fixtureToken } from "../test/helpers/app.js";
 import { mockData } from "../test/fixtures.js";
 import { startTestServer } from "../test/helpers/server.js";
+import { captureSafeErrors } from "../test/helpers/safeErrorCapture.js";
 
 loadEnvironment({ directory: fileURLToPath(new URL("../", import.meta.url)) });
 
@@ -30,6 +31,7 @@ describe("Atlas item request persistence (#212, explicit opt-in)", function () {
   let app;
   let server;
   let models;
+  const observedErrors = new Map();
 
   const listing = (id, ownerId, status = "published") => ({
     id, ownerId, title: `Item ${id}`, category: "Study supplies", description: "Test item.",
@@ -51,6 +53,7 @@ describe("Atlas item request persistence (#212, explicit opt-in)", function () {
     const Counter = connection.model("Counter212", counterSchema, `${prefix}_counters`);
     await Promise.all([...Object.values(models), Counter].map((model) => model.init()));
     app = createApp({ database: { connection, models, allocateId: createIdAllocator(Counter) }, store: { load: async () => data } });
+    captureSafeErrors(app, observedErrors);
     server = await startTestServer(app);
     return Counter;
   }
@@ -87,12 +90,16 @@ describe("Atlas item request persistence (#212, explicit opt-in)", function () {
   });
 
   async function as(userId, method, path, body) {
+    observedErrors.delete(`${method}:/api${path}`);
     const response = await fetch(`${server.baseUrl}/api${path}`, {
       method,
       headers: { authorization: `Bearer ${await fixtureToken(app, userId)}`, "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    return { status: response.status, body: await response.json() };
+    return {
+      status: response.status, body: await response.json(),
+      ...(response.status >= 500 ? { diagnostic: observedErrors.get(`${method}:/api${path}`) } : {}),
+    };
   }
 
   // Every message a response points at exists, in that response's chat, from that responder.
@@ -222,11 +229,40 @@ describe("Atlas item request persistence (#212, explicit opt-in)", function () {
       assert.equal(stored.responses.length, 1);
       assert.equal(await models.Message.countDocuments(), messagesBefore + 2);
     } else {
-      assert.equal(reply.status, 409);
+      assert.equal(reply.status, 409, `Unexpected response/close race result: ${JSON.stringify(reply)}`);
       assert.equal(stored.responses.length, 0);
       assert.equal(await models.Message.countDocuments(), messagesBefore, "a refused response leaves no messages behind");
     }
   });
+  it("rolls back response messages when close commits before the response's first request write", async () => {
+    const { body: request } = await as("student-2", "POST", "/item-requests", details({ itemName: "Forced close race" }));
+    const before = await models.Message.countDocuments();
+    const Model = models.ItemRequest;
+    const update = Model.updateOne;
+    let closed = false;
+    // Messages are already in the response transaction when it first writes
+    // ItemRequest. Commit a separate close here to force the conflict/retry path
+    // instead of depending on network scheduling to exercise it.
+    Model.updateOne = function (filter, changes, options) {
+      if (filter.id !== request.id || !options?.session || closed) return update.call(this, filter, changes, options);
+      closed = true;
+      return (async () => {
+        const result = await as("student-2", "PATCH", `/item-requests/${request.id}/close`);
+        assert.equal(result.status, 200);
+        return update.call(this, filter, changes, options);
+      })();
+    };
+    try {
+      const reply = await as("owner-1", "POST", `/item-requests/${request.id}/responses`, { listingId: 1, message: "Here!", totalPrice: 4 });
+      assert.equal(closed, true);
+      assert.equal(reply.status, 409, `Unexpected forced-close result: ${JSON.stringify(reply)}`);
+      assert.equal(await models.Message.countDocuments(), before, "all attempted messages must roll back");
+      const stored = await assertResponsesMatchMessages(request.id);
+      assert.equal(stored.status, "closed");
+      assert.deepEqual(stored.responses, []);
+    } finally { Model.updateOne = update; }
+  });
+
   it("records direct item-reference replies atomically, including a simultaneous close (#253)", async () => {
     const { body: request } = await as("student-2", "POST", "/item-requests", details({ itemName: "Direct request" }));
     const reference = { type: "item", id: request.id };
@@ -249,7 +285,7 @@ describe("Atlas item request persistence (#212, explicit opt-in)", function () {
       assert.equal(after.responses[0].messageIds.length, 2);
       assert.equal(await models.Message.countDocuments(), before + 1);
     } else {
-      assert.equal(reply.status, 409);
+      assert.equal(reply.status, 409, `Unexpected direct-response/close race result: ${JSON.stringify(reply)}`);
       assert.equal(after.responses[0].messageIds.length, 1);
       assert.equal(await models.Message.countDocuments(), before);
     }

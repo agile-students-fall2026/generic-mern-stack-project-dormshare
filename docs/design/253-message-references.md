@@ -105,3 +105,15 @@ Sent cards have no removal control and persist with message identity in Atlas.
 No live application database was seeded, private settings changed, or real email
 sent during this work. Leave #253 open until review and outstanding verification
 are complete.
+
+
+### Local Atlas failure under investigation
+
+The product owner reported 135 passing and one failure on `b9d2577`: the existing
+#212 simultaneous response/close case returned 500 where a losing response must
+return 409. This is not a green Atlas verification. The fixture server now captures
+only symbolic error type/code/labels and stack file locations for unexpected 5xx
+assertions, with raw messages, URIs and request data excluded. A deterministic
+Atlas case also commits close before the response's first ItemRequest write to
+exercise transaction retry/rollback. These are test diagnostics and regression
+coverage; no production error remapping or transaction fix is claimed yet.
