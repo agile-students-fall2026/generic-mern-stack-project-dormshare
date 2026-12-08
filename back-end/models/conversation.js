@@ -51,10 +51,13 @@ export const messageSchema = new Schema({
   senderId: { ...userId, immutable: true },
   type: { type: String, required: true, enum: ["text", "offer"], immutable: true },
   text: { type: String, trim: true, maxlength: MAX_TEXT, required: function () { return this.type === "text"; } },
+  // Embedded references have no independent version field. With strict:"throw",
+  // an inherited __v makes Mongoose's transaction reset throw on rollback/retry
+  // and mask the original domain error or transient transaction label.
   reference: { type: new Schema({
     type: { type: String, enum: ["listing", "quick", "item"], required: true },
     id: { ...positiveId, required: true },
-  }, { _id: false, strict: "throw" }), immutable: true },
+  }, { _id: false, versionKey: false, strict: "throw" }), immutable: true },
   totalPrice: { type: Number, min: 0, validate: Number.isFinite, required: isOffer },
   startDate: { ...calendarDate, required: isOffer },
   endDate: { ...calendarDate, required: isOffer },
