@@ -23,6 +23,15 @@ export const getConversations = (userId) =>
 export const getOtherParticipant = (conversation, userId) =>
   getUser(conversation.participantIds.find((id) => id !== userId))
 
+// Inbox row text (#257): the item is the heading and the other student is below it,
+// so several chats with one student are told apart by item. A direct chat has no
+// item, so it keeps the student's name as the heading.
+export function getInboxRowLabels(conversation, listing, other) {
+  const name = other?.name ?? 'Student'
+  if (conversation.listingId == null) return { heading: name, subheading: 'Direct conversation' }
+  return { heading: listing?.title ?? 'Listing unavailable', subheading: name }
+}
+
 export const getPendingOffer = (conversation) =>
   conversation.messages.findLast((m) => m.type === 'offer' && m.status === 'pending')
 
