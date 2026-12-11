@@ -116,8 +116,11 @@ typings/
 # Yarn Integrity file
 .yarn-integrity
 
-# dotenv environment variables file
+# Private environment files. Only blank configuration examples may be committed.
 .env
+.env.*
+!.env.example
+!.env.production.example
 
 # next.js build output
 .next

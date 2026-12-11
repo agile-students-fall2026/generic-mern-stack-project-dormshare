@@ -58,6 +58,57 @@ disconnects return safe 503 API responses until the connection recovers.
 - Failed data loads return safe JSON errors. A missing key returns 503. An
   upstream failure or invalid response returns 502. A later request can retry.
 
+### Production configuration preflight (#265)
+
+Use [the blank production example](.env.production.example) to prepare the
+server's private `back-end/.env` or equivalent container runtime variables.
+Preserve any existing private file. Restrict its filesystem permissions to the
+account running deployment and the backend. Keep real values out of the example,
+Git, screenshots, issue comments and Docker images/build arguments.
+
+The backend and preflight both read exported environment variables first, then
+`back-end/.env.local`, then `back-end/.env`. Exported blank values also take
+precedence. Neither command automatically reads `.env.production` or the example.
+Check for an old `.env.local` before using the server's `.env`. When using Docker,
+run the preflight with the same runtime environment used to start the app.
+
+After installing backend dependencies, run:
+
+```sh
+npm --prefix back-end run config:check:production
+```
+
+The command prints only fixed check names and `OK`/`INVALID`, and exits 0 only
+when all checks pass. It reads settings without starting HTTP, connecting to
+Atlas, issuing tokens, sending mail or changing files. It checks:
+
+- `NODE_ENV=production` and an explicit `DEMO_LOGIN_ENABLED=false`.
+- An Atlas SRV URI with an explicit application database, using the existing URI
+  validator. The operator must still confirm it is the intended database.
+- A nonblank JWT signing secret of at least 32 UTF-8 bytes.
+- `RECOVERY_CONFIGURATION`: the recovery secret, Brevo API key, sender address
+  and sender display name must pass the existing configuration validators.
+- Separate JWT and recovery secrets. Generate them independently with a secure
+  random source, keep them stable across restarts, and use the same deployment
+  values on every backend connected to that environment. Do not commit them.
+- A port from 1 through 65535. If absent, the existing default is 3001. Ephemeral
+  port 0 remains available to ordinary test startup, but fails this preflight.
+
+A successful preflight confirms configuration format only. It does not prove
+Atlas connectivity/permissions, Brevo key authorization, sender verification,
+email delivery, Docker secret exclusion or that the deployed process uses these
+settings. Follow it with `npm --prefix back-end run db:check` and the deployment
+owners' live HTTPS and registered-account checks. Do not seed during preflight,
+startup or deployment. Submit any required private settings to course staff only
+through the team's private channel.
+
+Production already rejects demo sign-in and demo JWTs even if somebody sets the
+demo flag to true. The preflight additionally requires the explicit false flag.
+Reuse `test/demoLogin.test.js` and `test/jwtAuthorization.test.js` for that runtime
+behavior. On the deployed site, confirm both demo endpoints return 404, and
+confirm normal registered-account sign-in still works. Keep #265 open until the
+real server's settings and these live checks are verified.
+
 Connecting Atlas alone does not migrate the features: current feature data still
 stays in memory and resets on restart until each feature owner's migration lands.
 Only shared counters are persisted by #198. Do not present the existing mock
