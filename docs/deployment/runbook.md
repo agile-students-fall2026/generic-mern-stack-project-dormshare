@@ -4,6 +4,8 @@
 has been supplied yet.** This guide follows #259/#260. Resolve the pending runtime
 contract and replace pending entries with owner-verified instructions as their
 PRs merge. Do not treat proposed filenames or commands as an already deployed setup.
+The preparation documentation can be reviewed and merged before deployment. Keep
+#264 open until the real HTTPS URL and required evidence are added.
 
 ## Responsibilities and contract
 
@@ -122,6 +124,28 @@ prove all authentication/rental/message journeys work.
 | Production configuration, Atlas target and deployed authentication checks | Hassan / Omer | Pending live verification |
 | Listing comparison after restart and after redeployment | Sherry / Samuel | Checker prepared; live evidence pending |
 | Final submission explicitly identifies Docker, CI and CD extra credit with links | Sherry / team | Pending |
+
+## Operator evidence handoff
+
+Collect the following non-secret record for each initial deployment, restart,
+redeployment and controlled rollback. Keep the record incomplete when an operation
+has not happened; a proposed command or a local fixture PASS is not live evidence.
+
+| Field | Evidence to supply |
+| --- | --- |
+| Operation and UTC time | Initial launch, restart, redeploy or rollback; operator and completion time. |
+| Public origin | Actual verified HTTPS URL, shared with Sherry for the README. |
+| Before/after release | Actual deployed full Git SHAs and immutable image digests, supplied by Samuel/Yutong. Record the restored version separately after rollback. |
+| Pipeline | Actual CI/CD run links for the deployed commit, result, and whether a failed/superseded release was blocked. |
+| Runtime health | Container health and public HTTPS frontend/API results; verify assets and direct links. |
+| Data/configuration | Omer's non-secret confirmation of intended Atlas target; Hassan's production configuration check result. No secret values or account records. |
+| Persistence | #268 capture/comparison summaries after the coordinated restart and redeploy; retain snapshots privately. |
+| Recovery outcome | Rollout success, or failed rollout with independently verified rollback health. A recovered site must not turn a failed deployment into a success report. |
+
+If the site is unhealthy, the deployment owner first follows the reviewed rollback
+procedure. Do not recapture a failing persistence baseline, reseed to hide missing
+data, change the database target, regenerate keys or invent a manual fix in this
+runbook. Record the failure and route the implementation correction to its owner.
 
 Replace pending entries only with observed evidence and actual links; no example
 hostname or guessed workflow run is a live submission URL. Record UTC timestamps,
