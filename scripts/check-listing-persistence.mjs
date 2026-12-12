@@ -1,5 +1,5 @@
 // #268: public GET requests only; restart/deployment stays with the service owner.
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, open, realpath } from 'node:fs/promises';
 import { dirname, resolve, parse } from 'node:path';
@@ -51,7 +51,11 @@ async function snapshotPath(path) {
 async function jsonGet(origin, path) {
   let response;
   try {
-    response = await fetch(`${origin}${path}`, { method: 'GET', redirect: 'error', cache: 'no-store',
+    // Cache-control headers alone can be ignored by an intermediary. A unique
+    // query also prevents ordinary URL-keyed caches from replaying the baseline.
+    const url = new URL(path, origin);
+    url.searchParams.set('persistenceCheck', randomUUID());
+    response = await fetch(url, { method: 'GET', redirect: 'error', cache: 'no-store',
       headers: { Accept: 'application/json', 'Cache-Control': 'no-cache, no-store' }, signal: AbortSignal.timeout(10000) });
   } catch { throw new CheckError('A public API request failed or timed out; check the target and service health.'); }
   requireCheck(response.ok, 'A public API request returned a failing HTTP status; check availability and selected published records.');
@@ -121,7 +125,11 @@ export async function checkPersistence(args) {
 }
 
 if (process.argv[1] && await realpath(process.argv[1]).catch(() => null) === fileURLToPath(import.meta.url)) {
-  try { console.log(JSON.stringify(await checkPersistence(process.argv.slice(2)), null, 2)); }
+  try {
+    const args = process.argv.slice(2);
+    if (args.length === 1 && args[0] === '--help') console.log(usage);
+    else console.log(JSON.stringify(await checkPersistence(args), null, 2));
+  }
   catch (error) {
     console.error(JSON.stringify({ status: 'FAIL', error: error instanceof CheckError ? error.message : 'Persistence check failed; no raw diagnostics are printed.' }));
     process.exitCode = 1;

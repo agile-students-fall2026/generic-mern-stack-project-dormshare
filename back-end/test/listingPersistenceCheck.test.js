@@ -124,6 +124,50 @@ describe('Listing persistence evidence check (#268)', () => {
     assert.deepEqual(data, before, 'both CLI modes only read the application');
   });
 
+  it('bypasses a cached successful listing response so changed data cannot falsely pass', async () => {
+    await close();
+    const cache = new Map();
+    server = createServer((request, response) => {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      if (new URL(request.url, 'http://localhost').pathname === '/api/health') return response.end('{"status":"ok"}');
+      // Simulate an intermediary caching by full request URL, ignoring request
+      // no-cache headers. A fresh query must prevent reusing its older result.
+      if (!cache.has(request.url)) cache.set(request.url, JSON.stringify(data.listings[0]));
+      response.end(cache.get(request.url));
+    }).listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    origin = `http://127.0.0.1:${server.address().port}`;
+    await checkPersistence(args('capture'));
+    data.listings[0].title = 'Changed after restart';
+    await assert.rejects(checkPersistence(args('compare')), /Fields: title/);
+    assert.equal(cache.size, 2);
+  });
+
+  it('rejects a successful HTML fallback or a redirect without following it', async () => {
+    await close();
+    let redirect = false, followed = false;
+    server = createServer((request, response) => {
+      if (request.url.startsWith('/redirect-target')) followed = true;
+      response.writeHead(redirect ? 302 : 200, redirect
+        ? { location: '/redirect-target' } : { 'content-type': 'text/html' });
+      response.end('PRIVATE_HTML_OR_REDIRECT_BODY');
+    }).listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    origin = `http://127.0.0.1:${server.address().port}`;
+    await assert.rejects(checkPersistence(args('capture')), /non-JSON content/);
+    redirect = true;
+    await assert.rejects(checkPersistence(args('capture')), (error) => /failed or timed out/.test(error.message) && !error.message.includes('PRIVATE'));
+    assert.equal(followed, false);
+    await assert.rejects(readFile(snapshot), { code: 'ENOENT' });
+  });
+
+  it('prints CLI help successfully without needing a target or snapshot', async () => {
+    const result = await promisify(execFile)(process.execPath, [script, '--help']);
+    assert.match(result.stdout, /capture\|compare/);
+    assert.equal(result.stderr, '');
+    await assert.rejects(readFile(snapshot), { code: 'ENOENT' });
+  });
+
   it('rejects an unhealthy API without exposing its response body', async () => {
     await close();
     server = createServer((_request, response) => {

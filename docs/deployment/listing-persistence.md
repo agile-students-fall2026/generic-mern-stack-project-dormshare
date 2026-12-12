@@ -9,6 +9,10 @@ Run from a trusted operator's checkout/laptop, outside the application container
 The checker never restarts services, deploys, creates records, seeds or resets data.
 Samuel owns restart/rollout operations in #262/#272. Omer owns Atlas setup in #266.
 
+Use `node scripts/check-listing-persistence.mjs --help` for the command shape.
+The checker can be reviewed and merged before deployment; keep #268 open until
+the live restart and redeployment comparisons have been recorded.
+
 ## Before capturing
 
 1. Obtain the actual HTTPS root URL and deployed commit SHA from the service owner.
@@ -72,9 +76,10 @@ failing baseline to manufacture a PASS; first investigate with the feature owner
 ## What it establishes and its limits
 
 Each capture/comparison requires healthy JSON from `/api/health`, then performs
-fresh, non-redirecting GETs to `/api/listings/<id>`, with no-cache request headers
-and a ten-second timeout per request. Verify the production proxy does not serve
-stale cached API responses during the rehearsal.
+fresh, non-redirecting GETs to `/api/listings/<id>`, with no-cache request headers,
+a fresh random query parameter and a ten-second timeout per request. The query prevents normal URL-keyed caches from replaying
+an old successful response. Still verify the production proxy does not cache API
+responses or ignore query parameters during the rehearsal.
 
 The stable fields are `id`, `ownerId`, `title`, `category`, `description`, `price`,
 `image`, `rentalTerms` and `status`. Extra/volatile fields such as timestamps and
