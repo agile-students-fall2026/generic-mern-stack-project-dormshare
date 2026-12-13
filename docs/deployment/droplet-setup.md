@@ -107,6 +107,14 @@ Nginx upstream in #262. Use a current supported Docker Engine. The cloud
 firewall is a separate boundary. Do not rely on UFW alone to protect a
 container accidentally published on all interfaces.
 
+Use the [production runbook](runbook.md) for the team handoff. Once
+[PR #273](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/273)
+is merged, run its production configuration preflight with the same private
+runtime environment as the app before launch. It rejects `dormshare_test` and
+`dormshare_test_` prefixed database names. Omer must still confirm the intended
+production Atlas target under #266; an accepted name does not prove connectivity
+or that the correct database was selected. Keep private values out of evidence.
+
 Keep #261 open until the intended server has been provisioned and checked:
 
 - [ ] Confirm the selected plan, active credit and grading window privately.
