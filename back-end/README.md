@@ -84,7 +84,12 @@ Atlas, issuing tokens, sending mail or changing files. It checks:
 
 - `NODE_ENV=production` and an explicit `DEMO_LOGIN_ENABLED=false`.
 - An Atlas SRV URI with an explicit application database, using the existing URI
-  validator. The operator must still confirm it is the intended database.
+  validator. Production preflight rejects `dormshare_test` and every
+  `dormshare_test_` prefixed name, including case variants and URL-encoded names.
+  It reports only `MONGODB_URI: INVALID`, without printing the name or URI.
+  This guard applies only to the production preflight; ordinary development and
+  dedicated Atlas tests keep their existing behavior. The operator must still
+  confirm that any accepted database is the intended production target.
 - A nonblank JWT signing secret of at least 32 UTF-8 bytes.
 - `RECOVERY_CONFIGURATION`: the recovery secret, Brevo API key, sender address
   and sender display name must pass the existing configuration validators.

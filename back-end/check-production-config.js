@@ -13,7 +13,9 @@ const port = env.PORT === undefined ? 3001 : Number(env.PORT);
 const checks = [
   ["NODE_ENV", env.NODE_ENV === "production"],
   ["DEMO_LOGIN_ENABLED", env.DEMO_LOGIN_ENABLED === "false"],
-  ["MONGODB_URI", valid(() => atlasDatabaseName(env.MONGODB_URI?.trim()))],
+  ["MONGODB_URI", valid(() => {
+    if (/^dormshare_test(?:_|$)/i.test(atlasDatabaseName(env.MONGODB_URI?.trim()))) throw new Error();
+  })],
   ["JWT_SECRET", valid(() => createTokenService({ secret: env.JWT_SECRET }))],
   ["RECOVERY_CONFIGURATION", Boolean(recoveryConfiguration(env))],
   ["DISTINCT_SECRETS", Boolean(env.JWT_SECRET?.trim() && env.RECOVERY_SECRET?.trim() && env.JWT_SECRET !== env.RECOVERY_SECRET)],

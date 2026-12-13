@@ -46,6 +46,20 @@ describe("Offline production configuration preflight (#265)", () => {
     for (const value of Object.values(settings)) assert.equal(result.stdout.includes(value), false);
   });
 
+  it("rejects dedicated test databases without exposing the database name or URI", () => {
+    for (const database of ["dormshare_test", "dormshare_test_sprint4", "dormshare_test_sprint_4", "dormshare_test_", "DORMSHARE_TEST_PRIVATE", "%64ormshare_test"]) {
+      const result = check({ MONGODB_URI: settings.MONGODB_URI.replace("private_fixture_db", database) });
+      assert.equal(result.status, 1);
+      assert.equal(result.stdout, labels.map((name) => `${name}: ${name === "MONGODB_URI" ? "INVALID" : "OK"}\n`).join(""));
+    }
+  });
+
+  it("accepts application databases outside the reserved test-name family", () => {
+    for (const database of ["dormshare", "dormshare_production", "dormshare_testing"]) {
+      assert.equal(check({ MONGODB_URI: settings.MONGODB_URI.replace("private_fixture_db", database) }).status, 0);
+    }
+  });
+
   it("requires explicit production mode and disabled demo login", () => {
     for (const overrides of [{ NODE_ENV: "" }, { NODE_ENV: "development" }, { DEMO_LOGIN_ENABLED: "" }, { DEMO_LOGIN_ENABLED: "true" }]) {
       const result = check(overrides);
