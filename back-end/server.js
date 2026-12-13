@@ -6,7 +6,8 @@ const { startServer, installShutdownHandlers } = await import("./startServer.js"
 try {
   const runtime = await startServer();
   installShutdownHandlers(runtime);
-  console.log(`DormShare backend listening at http://127.0.0.1:${runtime.server.address().port}`);
+  const { address, port } = runtime.server.address();
+  console.log(`DormShare backend listening at http://${address}:${port}`);
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

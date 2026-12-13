@@ -117,6 +117,30 @@ describe("Backend database lifecycle", () => {
     assert.deepEqual(fixture.events, []);
   });
 
+  it("listens on loopback only unless HOST is set (#270)", async () => {
+    const runtime = await startServer(dependencies().options);
+    try {
+      assert.equal(runtime.server.address().address, "127.0.0.1");
+    } finally {
+      await runtime.close();
+    }
+    const fixture = dependencies();
+    fixture.options.env.HOST = "0.0.0.0";
+    const container = await startServer(fixture.options);
+    try {
+      assert.equal(container.server.address().address, "0.0.0.0");
+    } finally {
+      await container.close();
+    }
+  });
+
+  it("validates HOST before attempting database access (#270)", async () => {
+    const fixture = dependencies();
+    fixture.options.env.HOST = "not an address";
+    await assert.rejects(startServer(fixture.options), /HOST must/);
+    assert.deepEqual(fixture.events, []);
+  });
+
   it("handles both shutdown signals through the same idempotent runtime close", async () => {
     const fixture = dependencies();
     const runtime = await startServer(fixture.options);
