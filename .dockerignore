@@ -1,0 +1,32 @@
+# Keep secrets, local installs and build output out of the build context (#270).
+**/.env
+**/.env.*
+!**/.env.example
+**/node_modules
+**/dist
+**/coverage
+**/*.log
+.git
+.github
+.claude
+.automations
+.vscode
+.DS_Store
+**/.DS_Store
+
+# Not needed in the image.
+back-end/test
+back-end/test-atlas
+back-end/back-end
+back-end/front-end
+front-end/test
+docs
+ux-design
+mockaroo
+scripts
+/package-lock.json
+*.md
+*.png
+Dockerfile
+docker-compose.yml
+.dockerignore

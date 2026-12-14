@@ -107,6 +107,16 @@ The project will be developed as a full-stack JavaScript web application using:
 
 Additional development and deployment tooling will be documented as the project progresses.
 
+## Sprint 4 deployment
+
+Production deployment is in preparation; a live HTTPS URL has not yet been
+verified. The [production runbook](docs/deployment/runbook.md) tracks startup,
+deployment, rollback and Docker/CI/CD evidence. Persistence verification is
+tracked separately in [#268](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/issues/268).
+Pending items are not claims of a completed live deployment.
+
+For provisioning and firewall steps, see the [Droplet setup guide](docs/deployment/droplet-setup.md).
+
 ## Development Setup
 
 Use Node.js 20.19.0 or later with npm.
