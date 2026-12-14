@@ -4,7 +4,7 @@
 # copied in or passed as build arguments; they come from the server's env file at runtime.
 
 # 1. Build the Vite frontend. options.js imports ../../../shared, so keep the repo layout.
-FROM node:20-slim AS frontend
+FROM node:22-slim AS frontend
 WORKDIR /app/front-end
 COPY front-end/package.json front-end/package-lock.json ./
 RUN npm ci
@@ -13,14 +13,14 @@ COPY front-end/ ./
 RUN npm run build
 
 # 2. Install backend production dependencies only.
-FROM node:20-slim AS backend-deps
+FROM node:22-slim AS backend-deps
 WORKDIR /app/back-end
 COPY back-end/package.json back-end/package-lock.json ./
 RUN npm ci --omit=dev
 
 # 3. Runtime image. app.js resolves ../front-end/dist and ../front-end/public/listing-images
 #    relative to back-end/, so the same folders are kept here.
-FROM node:20-slim
+FROM node:22-slim
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=3001

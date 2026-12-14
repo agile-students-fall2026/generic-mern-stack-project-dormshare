@@ -4,7 +4,7 @@ React front-end for DormShare, built with [Vite](https://vite.dev/). It currentl
 
 ## Prerequisites
 
-- Node.js v20.19 or newer (check with `node -v`)
+- Node.js 22 LTS, matching `.nvmrc`, CI and Docker (check with `node -v`)
 - npm
 
 ## Setup and run

@@ -1,0 +1,127 @@
+# DormShare build and test checks (#271). Runs on every branch push and on pull
+# requests when they are opened, updated or reopened. The instructor's
+# event-logger.yml is separate and left unchanged.
+#
+# Checks use the fixture tests only: no Atlas database, no email delivery and no
+# secrets. The final "CI result" job is the single pass/fail that deployment
+# (#272) can require for the exact commit being deployed.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+# Read-only token; nothing here writes to the repository or uses secrets.
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces an older run, except on master, where
+# every commit keeps its own result for deployment.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+env:
+  # Same major version as the production image (node:22-slim, #259/#270).
+  NODE_VERSION: "22"
+
+jobs:
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Third-party actions are pinned to reviewed commits (actions/checkout v7.0.1,
+      # actions/setup-node v7.2.0).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: back-end/package-lock.json
+      # npm ci fails if package-lock.json is out of sync with package.json.
+      - name: Install backend dependencies
+        run: npm ci
+        working-directory: back-end
+      - name: Run backend tests
+        run: npm test
+        working-directory: back-end
+
+  frontend:
+    name: Frontend lint, tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            back-end/package-lock.json
+            front-end/package-lock.json
+      # Several frontend tests run against the real Express app, so the backend
+      # dependencies are installed too.
+      - name: Install backend dependencies
+        run: npm ci
+        working-directory: back-end
+      - name: Install frontend dependencies
+        run: npm ci
+        working-directory: front-end
+      - name: Lint
+        run: npm run lint
+        working-directory: front-end
+      - name: Run frontend tests
+        run: npm test
+        working-directory: front-end
+      - name: Build
+        run: npm run build
+        working-directory: front-end
+      - name: Check the build output
+        run: test -f front-end/dist/index.html
+
+  docker:
+    name: Docker image build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      # The production image from #270 must build on every run; a missing or broken
+      # Dockerfile fails this job and the CI result.
+      - name: Build the production image
+        run: docker build --tag dormshare-ci:${{ github.sha }} .
+      # The image must keep the layout app.js expects and must not contain env files.
+      - name: Check the image contents
+        run: |
+          docker run --rm --entrypoint sh dormshare-ci:${{ github.sha }} -c '
+            set -e
+            test -f back-end/server.js
+            test -d back-end/node_modules
+            test -d shared
+            test -f front-end/dist/index.html
+            test -d front-end/public/listing-images
+            if find / -xdev -name ".env" -not -path "/proc/*" 2>/dev/null | grep -q .; then
+              echo "An .env file is inside the image."; exit 1
+            fi
+            echo "Image layout OK"'
+
+  result:
+    name: CI result
+    if: always()
+    needs: [backend, frontend, docker]
+    runs-on: ubuntu-latest
+    steps:
+      - name: All checks passed
+        run: |
+          echo "backend=${{ needs.backend.result }} frontend=${{ needs.frontend.result }} docker=${{ needs.docker.result }}"
+          test "${{ needs.backend.result }}" = success
+          test "${{ needs.frontend.result }}" = success
+          test "${{ needs.docker.result }}" = success

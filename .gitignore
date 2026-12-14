@@ -39,10 +39,11 @@ Thumbs.db
 # Typical Node.js artifacts #
 #############################
 
-# Track the backend lockfile for reproducible clean installs (#254).
-# Other lockfiles retain the existing ignore policy.
+# Track the backend (#254) and frontend (#271) lockfiles so CI and Docker can do
+# reproducible clean installs with npm ci. Other lockfiles stay ignored.
 package-lock.json
 !/back-end/package-lock.json
+!/front-end/package-lock.json
 
 # Logs
 logs

@@ -19,12 +19,13 @@ The preparation documentation can be reviewed and merged before deployment. Keep
 | Atlas access and registered-account authentication checks | Omer, #266 / #267 |
 | This runbook, final README URL/evidence and listing persistence check | Sherry, #264 / #268 |
 
-The [shared proposal in #259](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/issues/259#issuecomment-7610510774)
-currently specifies:
+The contract follows the [shared proposal in #259](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/issues/259#issuecomment-7610510774),
+with the Node 22 update from [PR #278](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/278)
+replacing the original Node 20 proposal:
 
 | Setting | Proposed contract / remaining verification |
 | --- | --- |
-| Node | Node 20 proposed by Samuel and accepted by Aayan. **Unresolved:** #220 records test failures on Node 20 from `Promise.withResolvers`, with success on Node 22+. Runtime/CI owners must reconcile and verify the agreed version before merging Docker/CI; this runbook does not silently change their choice. |
+| Node | Node 22 across CI, all Docker stages and `.nvmrc`; the backend requires `>=22`. Tests use native `Promise.withResolvers`, without compatibility shims. Verify the passing CI result for the exact deployed commit. |
 | Image layout | Repo-root build context; `back-end/`, `shared/`, `front-end/dist/`, `front-end/public/listing-images/`. |
 | Startup | `node back-end/server.js`, `NODE_ENV=production`; no Vite/watch server. |
 | Compose | Root `docker-compose.yml`, service `dormshare`, restart `unless-stopped`; packaging still pending. |
