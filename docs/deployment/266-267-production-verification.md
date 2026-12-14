@@ -1,0 +1,80 @@
+# Production database and authentication verification
+
+Related issues: #266 and #267.
+
+## Atlas configuration (#266)
+
+1. Confirm the intended application database with Hassan and
+   Sherry. Do not use dormshare_test or dormshare_test_*.
+2. In Atlas Database & Network Access, allow the Droplet's
+   outbound public IP as a single-IP access-list entry.
+   Avoid unrestricted 0.0.0.0/0 access.
+3. Use a dedicated application database user with readWrite
+   access limited to the intended database.
+4. Configure MONGODB_URI in the private production runtime
+   environment, including the explicit application database name.
+   Never put the URI in Git, frontend configuration or image layers.
+5. Coordinate runtime configuration with Hassan (#265) and
+   service startup with Samuel (#262).
+
+## Connection verification
+
+From the deployed backend environment, with the same runtime
+settings used by the service, run:
+
+    npm --prefix back-end run db:check
+
+Expected output:
+
+    Successfully connected to MongoDB Atlas.
+
+The command must exit with status 0. The command checks connectivity
+using ping and does not seed, reset or modify application records.
+
+For Docker, execute the existing backend check inside the application
+container, using the service name and working directory agreed in #270.
+
+Verify that the deployed HTTPS /api/health endpoint returns HTTP 200
+with {"status":"ok"} after normal backend startup.
+
+A successful ping alone does not prove write permissions or confirm
+that the selected database is the intended one. Confirm database
+selection privately and use normal service startup and #268 for
+persistence evidence.
+
+Do not run test:atlas or db:seed against production.
+
+## Authentication verification (#267)
+
+Use a registered, email-verified test account and the deployed HTTPS
+origin. Keep credentials in private runtime environment variables.
+
+Run:
+
+    node scripts/smoke-auth.mjs
+
+The script checks public health, anonymous access rejection,
+registered sign-in, authenticated profile retrieval, protected API
+access and production demo-login restrictions.
+
+Complete these additional browser checks manually:
+
+- Open /owner-dashboard while signed out; expect sign-in redirection.
+- Sign in with the verified test account.
+- Open /owner-dashboard and /profile.
+- Reload the protected page; expect the session to remain valid.
+- Sign out and revisit a protected URL; expect sign-in redirection.
+- Using two authorized test accounts, verify that one cannot access
+  the other's private booking or report.
+
+## Verification evidence
+
+- Deployed commit/image: pending.
+- Atlas network access and intended database: pending.
+- Database connection check: pending.
+- HTTPS health check: pending.
+- Automated authentication smoke check: pending.
+- Browser session and authorization checks: pending.
+
+Record only non-secret results. Do not publish credentials, tokens,
+account details or private connection strings.
