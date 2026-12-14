@@ -119,7 +119,7 @@ For provisioning and firewall steps, see the [Droplet setup guide](docs/deployme
 
 ## Development Setup
 
-Use Node.js 20.19.0 or later with npm.
+Use Node.js 22 (LTS) or later with npm.
 
 ```bash
 git clone https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare.git dormshare

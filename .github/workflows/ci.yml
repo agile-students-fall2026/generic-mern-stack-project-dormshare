@@ -24,8 +24,8 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 env:
-  # Same major version as the production image (node:20-slim, #259/#270).
-  NODE_VERSION: "20"
+  # Same major version as the production image (node:22-slim, #259/#270).
+  NODE_VERSION: "22"
 
 jobs:
   backend:
