@@ -94,18 +94,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      # The Dockerfile arrives with #270; until then this job only reports that.
-      - name: Check for a Dockerfile
-        id: dockerfile
-        run: |
-          if [ -f Dockerfile ]; then echo "present=true" >> "$GITHUB_OUTPUT"
-          else echo "present=false" >> "$GITHUB_OUTPUT"; echo "No Dockerfile yet (#270); skipping the image build."; fi
+      # The production image from #270 must build on every run; a missing or broken
+      # Dockerfile fails this job and the CI result.
       - name: Build the production image
-        if: steps.dockerfile.outputs.present == 'true'
         run: docker build --tag dormshare-ci:${{ github.sha }} .
       # The image must keep the layout app.js expects and must not contain env files.
       - name: Check the image contents
-        if: steps.dockerfile.outputs.present == 'true'
         run: |
           docker run --rm --entrypoint sh dormshare-ci:${{ github.sha }} -c '
             set -e
