@@ -51,7 +51,7 @@ Fixture-based tests can run without a database. See the
 ### Prerequisites
 
 - Git
-- Node.js 20.19.0 or newer, with npm
+- Node.js 22 LTS, with npm (matching `.nvmrc`, CI and Docker)
 - Access to the DormShare GitHub repository
 
 ### Match your Git and GitHub usernames
@@ -109,7 +109,7 @@ To run the backend without automatic restarts, use `npm start` from `back-end/`.
 
 ### Troubleshooting
 
-- **Unsupported Node.js version:** Run `node --version` and install Node.js 20.19.0 or newer.
+- **Unsupported Node.js version:** Run `node --version` and use Node.js 22 LTS, as selected by `.nvmrc`.
 - **Port 3001 is already in use:** Stop the other backend process. To use another port, run `PORT=3002 npm run dev` on macOS or Linux. In PowerShell, run `$env:PORT=3002` and then `npm run dev`.
 - **The front end opens on a different port:** Vite selects another available port when 5173 is busy. Use the address printed in the front-end terminal.
 - **The backend health check does not respond:** Confirm the backend terminal is still running, then check the port shown in its output.
