@@ -182,6 +182,12 @@ npm --prefix front-end test
 npm --prefix front-end run lint
 ```
 
+GitHub Actions runs the same checks on every branch push and pull request
+([CI workflow](.github/workflows/ci.yml), [runs](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/workflows/ci.yml)):
+backend tests, frontend lint, tests and build, and a Docker image build. Installs use
+`npm ci` with the committed lockfiles, so a lockfile out of sync with `package.json`
+fails the run. The final "CI result" job is the one pass/fail for a commit.
+
 The backend coverage report includes `app.js`, `startServer.js`, routes, database
 helpers and models. Fixture tests do not contact Atlas; see the backend guide for
 the explicit `test:atlas` command and its isolated test database requirement.
