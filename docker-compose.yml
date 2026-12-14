@@ -1,0 +1,21 @@
+# DormShare app service (#270), using the names agreed in #259.
+# On the Droplet: DORMSHARE_IMAGE_TAG=sha-<full commit SHA> docker compose up -d
+# Locally: DORMSHARE_IMAGE_TAG=local DORMSHARE_ENV_FILE=back-end/.env docker compose up --build -d
+services:
+  dormshare:
+    image: ghcr.io/agile-students-fall2026/generic-mern-stack-project-dormshare:${DORMSHARE_IMAGE_TAG:?Set DORMSHARE_IMAGE_TAG to sha-<commit SHA>}
+    build:
+      context: .
+    container_name: dormshare
+    restart: unless-stopped
+    # Production values from #265. Never commit this file.
+    env_file:
+      - ${DORMSHARE_ENV_FILE:-/opt/dormshare/.env}
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3001"
+      DEMO_LOGIN_ENABLED: "false"
+    # Loopback only: Nginx on the host (#262) is the only way in. Ports 80/443 belong to Nginx.
+    ports:
+      - "127.0.0.1:3001:3001"

@@ -1,4 +1,5 @@
 import { once } from "node:events";
+import { isIP } from "node:net";
 import { createApp } from "./app.js";
 import { recoveryConfiguration } from "./config.js";
 import { connectDatabase } from "./database/connection.js";
@@ -9,8 +10,12 @@ export async function startServer({
   env = process.env, connect = connectDatabase, databaseFactory = createDatabase,
   appFactory = createApp, logger = console,
 } = {}) {
-  const port = Number(env.PORT ?? 3001);
+  const port = Number(env.PORT || 3001);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("PORT must be an integer from 0 to 65535.");
+  // Loopback by default so local development stays private. The Docker image sets
+  // HOST=0.0.0.0, and Compose publishes the port on the host's loopback only (#270).
+  const host = env.HOST || "127.0.0.1";
+  if (!isIP(host)) throw new Error("HOST must be an IP address, such as 127.0.0.1 or 0.0.0.0.");
   const tokens = createTokenService({ secret: env.JWT_SECRET });
   let connection;
   let server;
@@ -21,7 +26,7 @@ export async function startServer({
       database, tokens, recovery: recoveryConfiguration(env),
       demoLogin: env.DEMO_LOGIN_ENABLED === "true",
     });
-    server = app.listen(port, "127.0.0.1");
+    server = app.listen(port, host);
     await once(server, "listening");
     let closing;
     return {
@@ -48,7 +53,7 @@ export async function startServer({
   } catch {
     server?.close();
     await connection?.close().catch(() => {});
-    throw new Error("Backend startup failed. Check MONGODB_URI, Atlas access, database initialization and PORT.");
+    throw new Error("Backend startup failed. Check MONGODB_URI, Atlas access, database initialization, HOST and PORT.");
   }
 }
 
