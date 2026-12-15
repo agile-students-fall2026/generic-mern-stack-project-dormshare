@@ -3,8 +3,9 @@
 **Live app: [https://dormshare.duckdns.org](https://dormshare.duckdns.org).**
 The evidence below records release `9361f774a5cb65bf87b69420e0e2c3f6fa361a66`
 on 15 December 2026. This is a dated record; obtain fresh release metadata before
-subsequent tests. Live persistence comparisons, controlled rollback and remaining
-owner checks are pending. Keep #264/#268 open until their required evidence is complete.
+subsequent tests. Automatic deployment and controlled rollback are verified below.
+The separate restart persistence comparison and remaining owner checks are pending.
+Keep #264/#268 open until their required evidence is complete.
 
 ## Responsibilities and runtime contract
 
@@ -173,12 +174,12 @@ and observed deployment. Outstanding owner checks remain listed separately.
 | Docker implementation | [PR #277](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/277); exact running image checked by the successful Deploy run below. Yutong supplies remaining asset/direct-link evidence under #263/#270. |
 | CI implementation and deployed-commit PASS | [PR #278](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/278); [CI run 49627555262](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49627555262), completed `2026-12-15T19:32:45Z`, for `9361f774a5cb65bf87b69420e0e2c3f6fa361a66`. |
 | CD implementation and automatic live deployment | [PR #281](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/281); [Deploy run 49628515515](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49628515515), completed `2026-12-15T19:33:35Z`; not superseded. Publication, remote startup, public checks and recording the current release succeeded. |
-| Subsequent master update automatically deployed | [PR #283](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/283); [Deploy run 49635942065](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49635942065), completed `2026-12-15T20:09:51Z`, deployed `6955879fee86cbfc485b31840c7d739fd0ba4bf8`. Image identity/local health, public HTTPS checks and recording the current release succeeded; not superseded. This rollout preceded the #268 listing baseline, so it is not that task's after-redeployment evidence. |
+| Subsequent master update automatically deployed | [Passing CI run 49635754670](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49635754670); [PR #283](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/283); [Deploy run 49635942065](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49635942065), completed `2026-12-15T20:09:51Z`, deployed `6955879fee86cbfc485b31840c7d739fd0ba4bf8`. Image identity/local health, public HTTPS checks and recording the current release succeeded; not superseded. This rollout preceded the #268 listing baseline, so it is not that task's after-redeployment evidence. |
 | HTTPS implementation | [PR #282](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/282); public HTTPS verified. Aayan supplies renewal dry-run/timer evidence under #269. |
-| CI failure and PR/push demonstrations | Remaining #271/#272 evidence: relevant PR/branch runs and a failing-test run blocked from deployment, followed by its corrected passing run. An image-publication failure is not evidence of a failed CI gate. |
-| Controlled live rollback | Pending Samuel's #272 rehearsal with prior/candidate/restored digests and public recovery checks. Rollback steps were skipped in the successful run above. |
+| Deliberately failing CI, no deployment | Commit `1d695b1aa7891ece49223fe7ff0bd98481d5c183` failed the deployment-script test and aggregate CI result in [PR run 49641260178](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49641260178) and [branch-push run 49641186856](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49641186856); no Deploy run exists for that SHA. This is feature-branch evidence, not a failed-master-CI rehearsal. The workflow also requires successful CI and a master push. Aayan supplies the remaining successful feature-push/PR and corrected-test evidence for #271. |
+| Controlled live rollback | [Deploy run 49643073432](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49643073432) failed the deliberate public check for candidate `3658002d51eb1958254379e32e11358f6ddd7999`, then restored `6955879fee86cbfc485b31840c7d739fd0ba4bf8` with matching image/local health and a passing public HTTPS check at `2026-12-15T20:46:20Z`. Candidate recording was skipped; GHCR logout followed recovery. The job correctly remained failed. |
 | Production configuration, Atlas and authentication | Hassan/Omer supply live #265/#266/#267 results for the intended database and registered verified accounts, signup/resend/recovery and disabled demo login. Trusted proxy/client-IP handling remains an owner follow-up noted in the Nginx guide. |
-| Listing persistence | [Checker and procedure](listing-persistence.md) merged via [PR #275](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/275). Live comparison after **both restart and redeployment** remains pending under #268. |
+| Listing persistence | [Checker and procedure](listing-persistence.md) merged via [PR #275](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/275). One selected listing matched its `20:13:05Z` baseline after the later `b6301d5` redeployment; comparison passed at `2026-12-15T21:06:36Z`. A separately coordinated container-restart comparison and the full #268 evidence record remain pending. |
 
 Published image repository:
 `ghcr.io/agile-students-fall2026/generic-mern-stack-project-dormshare`
@@ -193,7 +194,27 @@ observer's local Git HEAD does not establish what is running remotely.
 The subsequent master update `6955879fee86cbfc485b31840c7d739fd0ba4bf8` was
 recorded as current at `2026-12-15T20:09:47Z`, with digest
 `sha256:1aedabf37afed44eefc1a2f2de5897ab4dd29e25e8a1bfb73c790c1b498a690c`.
-Its rollback steps were also skipped; it does not establish controlled rollback.
+Its rollback steps were skipped. The later controlled rehearsal supplies rollback
+evidence:
+
+| Release | Full commit | Immutable image digest |
+| --- | --- | --- |
+| Prior/restored | `6955879fee86cbfc485b31840c7d739fd0ba4bf8` | `sha256:1aedabf37afed44eefc1a2f2de5897ab4dd29e25e8a1bfb73c790c1b498a690c` |
+| Deliberately failed candidate, PR #286 | `3658002d51eb1958254379e32e11358f6ddd7999` | `sha256:72cd6a3abbe9033ddd1b9714c14e768daf70d5699195aa0631218e269ddfe4d2` |
+| Successful revert deployment, PR #287 | `b6301d5f54b84595e8f8fabaa9a47fe242b06cb4` | `sha256:82d1186a6770968dfdf377f2746b78dbd60550ae230f579ff3dae5bf715005bc` |
+
+After the intentional failure was reverted, [Deploy run 49645761416](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49645761416)
+started the revert release, passed local/image and public HTTPS checks, and
+recorded it as current at `2026-12-15T20:58:41Z`; the run completed successfully at
+`20:58:44Z`. This deployment occurred after the #268 baseline and supports its
+after-redeployment comparison. It does not establish a separate restart test.
+
+Samuel's [operator handoff comment](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/284#issuecomment-7749645682)
+links these runs and confirms the earlier Droplet state. The results above were
+cross-checked against Actions job outcomes and actual restore/public-check output,
+rather than command text echoed in logs. The failed branch/PR CI run demonstrates
+CI rejecting its deliberate test failure and no deployment for that commit; the
+successful-master-CI condition is additionally enforced in the reviewed workflow.
 
 ## Persistence and operator handoff
 
