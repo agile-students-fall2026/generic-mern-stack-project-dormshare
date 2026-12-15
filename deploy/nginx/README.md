@@ -3,7 +3,7 @@
 [dormshare.conf](dormshare.conf) is the host Nginx site for DormShare. It proxies all public
 traffic on ports 80/443 to the app container on `127.0.0.1:3001`
 ([docker-compose.yml](../../docker-compose.yml) publishes that port on loopback only).
-HTTPS and the DuckDNS hostname are #269; the app image and rollout are #270 and #272.
+HTTPS on `dormshare.duckdns.org` is #269; the app image and rollout are #270 and #272.
 
 ## Install on the Droplet
 
@@ -25,22 +25,41 @@ sudo nginx -t && sudo systemctl reload nginx
 `server_tokens off;` and the `upstream` block sit at the top level of the file, so
 it must be included from `sites-enabled` (inside Nginx's `http` context), as above.
 
+## HTTPS and renewal (#269)
+
+`dormshare.duckdns.org` points at the Droplet. The config expects the Let's Encrypt
+certificate to exist, so on a fresh server get it first, while a plain port 80 site
+with `server_name dormshare.duckdns.org;` is active, then install this file:
+
+```bash
+sudo apt-get install -y certbot python3-certbot-nginx
+sudo certbot certonly --nginx -d dormshare.duckdns.org -m <email> --agree-tos -n \
+  --deploy-hook "systemctl reload nginx"
+sudo certbot renew --dry-run          # renewal works through the HTTP redirect
+systemctl list-timers certbot.timer   # automatic renewal is scheduled
+```
+
+`certonly` never edits this file, so the reviewed copy in the repo stays the source
+of truth. Port 80 only redirects to HTTPS; the redirect is inside `location /` so
+certbot's exact-match challenge location still answers during renewal.
+
 ## Check it
 
 With the container running (`docker ps` shows `dormshare` healthy):
 
 ```bash
-curl -si http://127.0.0.1:3001/api/health          # the app directly, on the Droplet
-curl -si http://127.0.0.1/api/health               # through Nginx, same JSON
-curl -si http://<droplet-ip>/api/health            # from another machine, same JSON
-curl -sI http://<droplet-ip>:3001/                 # from another machine: must NOT connect
+curl -si http://127.0.0.1:3001/api/health                 # the app directly, on the Droplet
+curl -si https://dormshare.duckdns.org/api/health         # through Nginx over HTTPS, same JSON
+curl -sI http://dormshare.duckdns.org/browse              # 301 to https://dormshare.duckdns.org/browse
+curl -sI http://174.138.61.144:3001/                      # from another machine: must NOT connect
 ```
 
 Direct visits to `/inbox` and `/browse` should return the app's HTML, and a missing
 asset or unknown `/api/...` path should not return the HTML page as a success. Nginx
 proxies every path unchanged, so Yutong verifies that fallback behavior in Express.
 
-Public HTTPS checks, the DuckDNS hostname and certificate renewal are Aayan's #269.
+`deploy/public-check.sh https://dormshare.duckdns.org` runs the same public HTTPS checks
+the deployment uses.
 Do not record environment values or `docker inspect` output as evidence; record only
 the non-secret results listed in the runbook's operator evidence handoff.
 
@@ -53,4 +72,3 @@ the non-secret results listed in the runbook's operator evidence handoff.
   change for a separate PR.
 - The default request body limit (1 MB) is used. Raise `client_max_body_size` only if
   the app starts accepting larger uploads.
-- Replace `server_name _;` with the real hostname when #269 provides it.
