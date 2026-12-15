@@ -17,6 +17,10 @@ Related issues: #266 and #267.
 5. Coordinate runtime configuration with Hassan (#265) and
    service startup with Samuel (#262).
 
+The [live Atlas evidence record](266-production-atlas-evidence.md) documents the
+observed production database/user and Droplet entry, the existing connection-check
+evidence, and a temporary project-wide network exception the owner chose to retain until expiry.
+
 ## Connection verification
 
 From the deployed backend environment, with the same runtime
@@ -31,8 +35,12 @@ Expected output:
 The command must exit with status 0. The command checks connectivity
 using ping and does not seed, reset or modify application records.
 
-For Docker, execute the existing backend check inside the application
-container, using the service name and working directory agreed in #270.
+For the deployed Compose container, execute:
+
+    sudo -n docker exec dormshare npm --prefix back-end run db:check
+
+This uses the container's injected runtime environment. It does not load the
+operator's local development `.env` or require printing production settings.
 
 Verify that the deployed HTTPS /api/health endpoint returns HTTP 200
 with {"status":"ok"} after normal backend startup.
@@ -78,8 +86,8 @@ Complete these additional browser checks manually:
 ## Verification evidence
 
 - Deployed commit/image: pending.
-- Atlas network access and intended database: pending.
-- Database connection check: pending.
+- Atlas database/user and Droplet entry: observed; owner-approved temporary global entry retained until scheduled expiry; follow-up pending. See the linked #266 evidence record.
+- Database connection check: passed in Hassan's #265 operator verification; source and repeatable invocation in the #266 evidence record.
 - HTTPS health check: pending.
 - Automated authentication smoke check: pending.
 - Browser session and authorization checks: pending.
