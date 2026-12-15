@@ -2,18 +2,21 @@
 # passed for a push to master, and deploys that exact commit. Feature branches and
 # pull requests never deploy. The instructor's event-logger.yml is untouched.
 #
-# Flow: publish the image to GHCR as sha-<full commit SHA>, SSH to the Droplet, start
-# that release through deploy/release.sh, check health locally and over the public URL,
-# and restore the previous release if any check fails. A failed rollout is reported as
-# a failed run even when the rollback succeeds.
+# Flow: publish the image to GHCR (tag sha-<full commit SHA>) and record its immutable
+# digest, SSH to the Droplet, start that exact digest through deploy/release.sh, check
+# health locally and over public HTTPS, and restore the previous release (also by digest)
+# if any check fails. A failed rollout is reported as a failed run even when the rollback
+# succeeds. The Droplet stays logged in to GHCR until every deploy, verification and
+# rollback operation has finished.
 #
 # Repository secrets (never printed, never in the image):
 #   DROPLET_HOST         Droplet IP address or hostname
-#   DROPLET_USER         deployment user (needs passwordless `sudo docker`, agreed with Hassan)
+#   DROPLET_USER         dedicated deployment user; it only needs passwordless `sudo docker`
 #   DROPLET_SSH_KEY      private half of a dedicated deploy key, nothing else uses it
 #   DROPLET_KNOWN_HOSTS  the Droplet's verified host key line(s), from `ssh-keyscan`
 # Repository variable:
-#   DEPLOY_PUBLIC_URL    verified public origin, for example https://name.duckdns.org
+#   DEPLOY_PUBLIC_URL    verified public HTTPS origin, for example https://name.duckdns.org
+#                        (no path, and http:// is rejected)
 name: Deploy
 
 on:
@@ -61,6 +64,12 @@ jobs:
             echo "superseded=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: steps.current.outputs.superseded == 'false'
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
       - name: Require the deployment settings
         if: steps.current.outputs.superseded == 'false'
         env:
@@ -76,12 +85,8 @@ jobs:
           [ -n "$KNOWN" ] || missing="$missing DROPLET_KNOWN_HOSTS"
           [ -n "$PUBLIC_URL" ] || missing="$missing DEPLOY_PUBLIC_URL(variable)"
           if [ -n "$missing" ]; then echo "Missing:$missing"; exit 1; fi
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: steps.current.outputs.superseded == 'false'
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
-          persist-credentials: false
+          # Public verification must be over HTTPS; an http:// or path-bearing URL is rejected.
+          bash deploy/public-check.sh --validate "$PUBLIC_URL"
 
       - name: Build and publish the image
         if: steps.current.outputs.superseded == 'false'
@@ -95,7 +100,9 @@ jobs:
             --label "org.opencontainers.image.revision=${RELEASE_SHA}" \
             --tag "${image}:sha-${RELEASE_SHA}" .
           docker push "${image}:sha-${RELEASE_SHA}"
-          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "${image}:sha-${RELEASE_SHA}")
+          reference=$(docker inspect --format '{{index .RepoDigests 0}}' "${image}:sha-${RELEASE_SHA}")
+          digest="${reference#*@}"
+          if ! [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then echo "Could not read the pushed image digest."; exit 1; fi
           echo "IMAGE_DIGEST=${digest}" >> "$GITHUB_ENV"
           docker logout ghcr.io
 
@@ -111,34 +118,30 @@ jobs:
           printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
           chmod 644 ~/.ssh/known_hosts
 
-      - name: Deploy on the Droplet
-        id: deploy
+      # The Droplet stays logged in to GHCR until the "Log out" step at the very end, so a
+      # rollback can still pull the previous private image. The token goes over stdin only.
+      - name: Let the Droplet pull from GHCR
+        id: login
         if: steps.current.outputs.superseded == 'false'
         env:
           HOST: ${{ secrets.DROPLET_HOST }}
           USER_NAME: ${{ secrets.DROPLET_USER }}
           REGISTRY_TOKEN: ${{ github.token }}
         run: |
-          ssh_cmd() { ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$USER_NAME@$HOST" "$@"; }
-          # Let the Droplet pull the image for this run only; the token is sent over
-          # stdin, never placed on a command line, and removed again afterwards.
-          printf '%s' "$REGISTRY_TOKEN" | ssh_cmd "sudo -n docker login ghcr.io -u '$GITHUB_ACTOR' --password-stdin"
-          trap 'ssh_cmd "sudo -n docker logout ghcr.io" || true' EXIT
-          ssh_cmd "bash -s -- deploy $RELEASE_SHA" < deploy/release.sh
+          printf '%s' "$REGISTRY_TOKEN" | ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$USER_NAME@$HOST" "sudo -n docker login ghcr.io -u '$GITHUB_ACTOR' --password-stdin"
 
-      - name: Check the public site
+      - name: Deploy on the Droplet
+        id: deploy
         if: steps.current.outputs.superseded == 'false'
+        env:
+          HOST: ${{ secrets.DROPLET_HOST }}
+          USER_NAME: ${{ secrets.DROPLET_USER }}
         run: |
-          check() {
-            for _ in $(seq 1 15); do
-              curl -fsS --max-time 10 "$1" >/dev/null && return 0
-              sleep 4
-            done
-            echo "Failed: $1"; return 1
-          }
-          check "${PUBLIC_URL}/api/health" &&
-          check "${PUBLIC_URL}/" &&
-          check "${PUBLIC_URL}/inbox"
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$USER_NAME@$HOST" "bash -s -- deploy $RELEASE_SHA $IMAGE_DIGEST" < deploy/release.sh
+
+      - name: Check the public site over HTTPS
+        if: steps.current.outputs.superseded == 'false'
+        run: bash deploy/public-check.sh "$PUBLIC_URL"
 
       - name: Record the release as current
         if: steps.current.outputs.superseded == 'false'
@@ -148,17 +151,42 @@ jobs:
         run: |
           ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$USER_NAME@$HOST" "bash -s -- commit" < deploy/release.sh
 
-      # release.sh already restores the previous release when the Droplet's own health
-      # check fails. This step covers a failure after that, such as the public checks.
-      - name: Roll back after a failed rollout
+      # The Droplet ran the new release but a later check failed: restore the previous
+      # release by digest, then verify the restored site over HTTPS. The run still fails.
+      - name: Roll back after a failed verification
         if: failure() && steps.deploy.conclusion == 'success'
         env:
           HOST: ${{ secrets.DROPLET_HOST }}
           USER_NAME: ${{ secrets.DROPLET_USER }}
         run: |
-          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$USER_NAME@$HOST" "bash -s -- rollback" < deploy/release.sh || true
-          echo "The rollout FAILED. The previous release was restored if one existed; check its health."
+          rc=0
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$USER_NAME@$HOST" "bash -s -- rollback" < deploy/release.sh || rc=$?
+          if [ "$rc" = "10" ] && bash deploy/public-check.sh "$PUBLIC_URL"; then
+            echo "ROLLOUT FAILED. The previous release was restored and its public site verified."
+          else
+            echo "ROLLOUT FAILED AND THE RESTORE IS NOT VERIFIED (release.sh exit ${rc}). Inspect the Droplet now."
+          fi
           exit 1
+
+      # release.sh restores the previous release itself when the Droplet-side start fails.
+      # Verify what is live over HTTPS and report the failed rollout.
+      - name: Verify the site after a failed Droplet deploy
+        if: failure() && steps.deploy.conclusion == 'failure'
+        run: |
+          if bash deploy/public-check.sh "$PUBLIC_URL"; then
+            echo "ROLLOUT FAILED. The public site responds over HTTPS; confirm which release is live."
+          else
+            echo "ROLLOUT FAILED AND THE PUBLIC SITE IS NOT VERIFIED. Inspect the Droplet now."
+          fi
+          exit 1
+
+      - name: Log the Droplet out of GHCR
+        if: always() && steps.login.conclusion != 'skipped'
+        env:
+          HOST: ${{ secrets.DROPLET_HOST }}
+          USER_NAME: ${{ secrets.DROPLET_USER }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$USER_NAME@$HOST" "sudo -n docker logout ghcr.io" || true
 
       - name: Evidence summary
         if: always()
