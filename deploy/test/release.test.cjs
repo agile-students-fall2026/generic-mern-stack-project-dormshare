@@ -55,8 +55,24 @@ esac`,
 case "$*" in *"checkout"*"$FAIL_CHECKOUT_SHA"*) [ -n "$FAIL_CHECKOUT_SHA" ] && exit 1 ;; esac
 exit 0`,
   curl: `echo "curl $*" >> "$T/calls"
-[ -n "$FAIL_URL" ] && case "$*" in *"$FAIL_URL"*) exit 22 ;; esac
-[ -n "$HEALTH_DOWN" ] && case "$*" in *127.0.0.1*) exit 22 ;; esac
+out=""; fmt=""; url=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) out=$2; shift 2 ;;
+    -w) fmt=$2; shift 2 ;;
+    --proto|--max-time) shift 2 ;;
+    -*) shift ;;
+    *) url=$1; shift ;;
+  esac
+done
+[ -n "$FAIL_URL" ] && case "$url" in *"$FAIL_URL"*) exit 7 ;; esac
+[ -n "$HEALTH_DOWN" ] && case "$url" in *127.0.0.1*) exit 22 ;; esac
+case "$url" in
+  */api/health) body=\${STUB_HEALTH_BODY:-'{"status":"ok"}'} ;;
+  *) body=\${STUB_APP_BODY:-'<!doctype html><html><head><title>DormShare</title></head><body><div id="root"></div></body></html>'} ;;
+esac
+[ -n "$out" ] && printf '%s' "$body" > "$out"
+case "$fmt" in *http_code*) printf '%s' "\${STUB_STATUS:-200}" ;; esac
 exit 0`,
   sleep: 'exit 0',
 };
@@ -216,6 +232,31 @@ test('a failing public endpoint fails the public check, using HTTPS only', t => 
   const bad = f.check(['https://dormshare.duckdns.org'], { FAIL_URL: '/inbox' });
   assert.notEqual(bad.status, 0);
   assert.match(bad.stderr, /Public check failed/);
+});
+
+test('a redirect to HTTP is not a passing public check', t => {
+  const f = fixture(t);
+  const result = f.check(['https://dormshare.duckdns.org'], { STUB_STATUS: '302' });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /last HTTP status 302/);
+  assert.doesNotMatch(result.stdout, /passed/);
+  assert.ok(f.calls().every(call => !/\s-L\s|--location/.test(call)), 'redirects are never followed');
+});
+
+test('a 200 maintenance placeholder is not a passing public check', t => {
+  const f = fixture(t);
+  const placeholder = '<html><body>Back soon</body></html>';
+  // The placeholder answers /api/health too, so it is not the {"status":"ok"} JSON.
+  const health = f.check(['https://dormshare.duckdns.org'], { STUB_HEALTH_BODY: placeholder, STUB_APP_BODY: placeholder });
+  assert.notEqual(health.status, 0);
+  assert.match(health.stderr, /api\/health \(expected api/);
+  // Healthy API but the frontend routes serve a placeholder instead of the app.
+  const app = f.check(['https://dormshare.duckdns.org'], { STUB_APP_BODY: placeholder });
+  assert.notEqual(app.status, 0);
+  assert.match(app.stderr, /expected app/);
+  // A JSON body without status "ok" fails too.
+  const down = f.check(['https://dormshare.duckdns.org'], { STUB_HEALTH_BODY: '{"status":"down"}' });
+  assert.notEqual(down.status, 0);
 });
 
 test('the workflow keeps GHCR login through rollback and deploys by digest', () => {
