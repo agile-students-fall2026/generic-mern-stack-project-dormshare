@@ -73,13 +73,13 @@ All team members participate as developers. Product Owner and Scrum Master respo
 
 ## Project Status
 
-Sprint 1 implemented the frontend workflows with mock data. Sprint 2 adds Express API routes, serves static files, and connects the frontend to the backend.
+Sprint 1 implemented frontend workflows with mock data. Sprint 2 added Express
+API routes and connected the frontend to the backend. Sprint 3 added MongoDB Atlas
+persistence and JWT authorization, building on the
+[database and API contract](docs/design/197-database-contract.md).
 
-Sprint 3 plans database persistence and JWT authorization. The
-[database and API contract](docs/design/197-database-contract.md) records the
-proposed schemas, ID conventions, feature ownership and integration boundaries
-for review before the feature migrations. It does not mean persistence is already
-implemented.
+Sprint 4 has a live Docker deployment with CI/CD. Final live verification and
+grading evidence remain in progress; see [deployment status](#sprint-4-deployment).
 
 ## UX Design
 
@@ -95,9 +95,9 @@ Development practices, team norms, local setup instructions, Git workflow, and c
 
 All development work follows a feature-branch workflow. Changes are developed on separate branches, reviewed through pull requests, and merged into `master` after review.
 
-## Planned Technology Stack
+## Technology Stack
 
-The project will be developed as a full-stack JavaScript web application using:
+The project is a full-stack JavaScript web application using:
 
 - **React** for the front end
 - **Express.js** for the back end
@@ -109,11 +109,18 @@ Additional development and deployment tooling will be documented as the project 
 
 ## Sprint 4 deployment
 
-Production deployment is in preparation; a live HTTPS URL has not yet been
-verified. The [production runbook](docs/deployment/runbook.md) tracks startup,
-deployment, rollback and Docker/CI/CD evidence. Persistence verification is
+**Live app: [https://dormshare.duckdns.org](https://dormshare.duckdns.org)**
+
+Release `9361f774a5cb65bf87b69420e0e2c3f6fa361a66` passed
+[CI](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49627555262)
+and [automatic deployment](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49628515515)
+on 15 December 2026. The deployed Docker image is pinned by immutable digest;
+public HTTPS health, frontend and `/inbox` checks passed.
+
+The [production runbook](docs/deployment/runbook.md) records startup, deployment,
+rollback, and the Docker/CI/CD extra-credit evidence with remaining verification
+items. Listing persistence after coordinated restart and redeployment remains
 tracked separately in [#268](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/issues/268).
-Pending items are not claims of a completed live deployment.
 
 For provisioning and firewall steps, see the [Droplet setup guide](docs/deployment/droplet-setup.md).
 
