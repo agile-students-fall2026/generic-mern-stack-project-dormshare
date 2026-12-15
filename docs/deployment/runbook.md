@@ -173,6 +173,7 @@ and observed deployment. Outstanding owner checks remain listed separately.
 | Docker implementation | [PR #277](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/277); exact running image checked by the successful Deploy run below. Yutong supplies remaining asset/direct-link evidence under #263/#270. |
 | CI implementation and deployed-commit PASS | [PR #278](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/278); [CI run 49627555262](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49627555262), completed `2026-12-15T19:32:45Z`, for `9361f774a5cb65bf87b69420e0e2c3f6fa361a66`. |
 | CD implementation and automatic live deployment | [PR #281](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/281); [Deploy run 49628515515](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49628515515), completed `2026-12-15T19:33:35Z`; not superseded. Publication, remote startup, public checks and recording the current release succeeded. |
+| Subsequent master update automatically deployed | [PR #283](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/283); [Deploy run 49635942065](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49635942065), completed `2026-12-15T20:09:51Z`, deployed `6955879fee86cbfc485b31840c7d739fd0ba4bf8`. Image identity/local health, public HTTPS checks and recording the current release succeeded; not superseded. This rollout preceded the #268 listing baseline, so it is not that task's after-redeployment evidence. |
 | HTTPS implementation | [PR #282](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/282); public HTTPS verified. Aayan supplies renewal dry-run/timer evidence under #269. |
 | CI failure and PR/push demonstrations | Remaining #271/#272 evidence: relevant PR/branch runs and a failing-test run blocked from deployment, followed by its corrected passing run. An image-publication failure is not evidence of a failed CI gate. |
 | Controlled live rollback | Pending Samuel's #272 rehearsal with prior/candidate/restored digests and public recovery checks. Rollback steps were skipped in the successful run above. |
@@ -188,6 +189,11 @@ Immutable digest recorded by the successful Deploy run:
 The run recorded that release as current at `2026-12-15T19:33:31Z`. Obtain fresh
 release metadata from the deployment owner/run before subsequent tests; the
 observer's local Git HEAD does not establish what is running remotely.
+
+The subsequent master update `6955879fee86cbfc485b31840c7d739fd0ba4bf8` was
+recorded as current at `2026-12-15T20:09:47Z`, with digest
+`sha256:1aedabf37afed44eefc1a2f2de5897ab4dd29e25e8a1bfb73c790c1b498a690c`.
+Its rollback steps were also skipped; it does not establish controlled rollback.
 
 ## Persistence and operator handoff
 
