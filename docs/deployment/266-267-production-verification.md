@@ -46,6 +46,10 @@ Do not run test:atlas or db:seed against production.
 
 ## Authentication verification (#267)
 
+[Live #267 evidence](267-live-auth-evidence.md) records Hassan's existing automated
+smoke-check result and Sherry's independent public API and two-account browser
+checks on the deployed app, with their respective releases and source limits.
+
 Use a registered, email-verified test account and the deployed HTTPS
 origin. Supply the following variables through the private
 process environment:
@@ -81,8 +85,8 @@ Complete these additional browser checks manually:
 - Atlas network access and intended database: pending.
 - Database connection check: pending.
 - HTTPS health check: pending.
-- Automated authentication smoke check: pending.
-- Browser session and authorization checks: pending.
+- Automated authentication smoke check: all 11 checks passed in Hassan's #265 verification window; see the linked #267 evidence for attribution and release details.
+- Browser session and authorization checks: passed, including reload/logout and a controlled report denied to a distinct verified second account; see the linked #267 evidence.
 
 Record only non-secret results. Do not publish credentials, tokens,
 account details or private connection strings.
