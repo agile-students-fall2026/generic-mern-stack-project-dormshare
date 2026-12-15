@@ -4,8 +4,9 @@
 The evidence below records release `9361f774a5cb65bf87b69420e0e2c3f6fa361a66`
 on 15 December 2026. This is a dated record; obtain fresh release metadata before
 subsequent tests. Automatic deployment and controlled rollback are verified below.
-The separate restart persistence comparison and remaining owner checks are pending.
-Keep #264/#268 open until their required evidence is complete.
+Selected listing comparisons passed after redeployment and Samuel's reported
+restart, with the operation-source limits recorded below. Remaining owner checks
+and team review are pending; keep #264/#268 open until their required evidence is complete.
 
 ## Responsibilities and runtime contract
 
@@ -179,7 +180,7 @@ and observed deployment. Outstanding owner checks remain listed separately.
 | Deliberately failing CI, no deployment | Commit `1d695b1aa7891ece49223fe7ff0bd98481d5c183` failed the deployment-script test and aggregate CI result in [PR run 49641260178](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49641260178) and [branch-push run 49641186856](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49641186856); no Deploy run exists for that SHA. This is feature-branch evidence, not a failed-master-CI rehearsal. The workflow also requires successful CI and a master push. Aayan supplies the remaining successful feature-push/PR and corrected-test evidence for #271. |
 | Controlled live rollback | [Deploy run 49643073432](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49643073432) failed the deliberate public check for candidate `3658002d51eb1958254379e32e11358f6ddd7999`, then restored `6955879fee86cbfc485b31840c7d739fd0ba4bf8` with matching image/local health and a passing public HTTPS check at `2026-12-15T20:46:20Z`. Candidate recording was skipped; GHCR logout followed recovery. The job correctly remained failed. |
 | Production configuration, Atlas and authentication | Hassan/Omer supply live #265/#266/#267 results for the intended database and registered verified accounts, signup/resend/recovery and disabled demo login. Trusted proxy/client-IP handling remains an owner follow-up noted in the Nginx guide. |
-| Listing persistence | [Checker and procedure](listing-persistence.md) merged via [PR #275](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/275). One selected listing matched its `20:13:05Z` baseline after the later `b6301d5` redeployment; comparison passed at `2026-12-15T21:06:36Z`. A separately coordinated container-restart comparison and the full #268 evidence record remain pending. |
+| Listing persistence | [Checker and procedure](listing-persistence.md) merged via [PR #275](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/275). One selected listing matched its original `2026-12-15T20:13:05Z` baseline after redeployment (`21:06:36Z`) and after Samuel reported a separate container restart (`21:23:14Z`), both on release label `b6301d5`. [PR #288](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/288) records the #268 results and provenance: restart confirmed through Sherry; exact restart time/command not supplied, with no independent host inspection. Team review remains pending. |
 
 Published image repository:
 `ghcr.io/agile-students-fall2026/generic-mern-stack-project-dormshare`
@@ -207,7 +208,8 @@ After the intentional failure was reverted, [Deploy run 49645761416](https://git
 started the revert release, passed local/image and public HTTPS checks, and
 recorded it as current at `2026-12-15T20:58:41Z`; the run completed successfully at
 `20:58:44Z`. This deployment occurred after the #268 baseline and supports its
-after-redeployment comparison. It does not establish a separate restart test.
+after-redeployment comparison. The separate operator-reported restart comparison
+is recorded in the #268 evidence PR linked above.
 
 Samuel's [operator handoff comment](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/284#issuecomment-7749645682)
 links these runs and confirms the earlier Droplet state. The results above were
