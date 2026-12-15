@@ -13,6 +13,7 @@ export const photoUrlPrefix = "/uploads/listings/";
 
 const allowedFormats = new Set(["jpeg", "png", "webp"]);
 const ownFile = /^[0-9a-f]{32}\.webp$/;
+export const isUploadedPhotoUrl = (value) => typeof value === "string" && value.startsWith(photoUrlPrefix) && ownFile.test(value.slice(photoUrlPrefix.length));
 const maxSide = 1600;
 
 export function createListingPhotos({ directory }) {

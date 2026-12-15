@@ -9,6 +9,8 @@ export default defineConfig({
     // Send /api requests to the Express back-end, so pages can use relative paths.
     proxy: {
       '/api': 'http://127.0.0.1:3001',
+      // Uploaded listing photos (#290) are served by Express, not Vite.
+      '/uploads': 'http://127.0.0.1:3001',
     },
   },
 })

@@ -4,6 +4,7 @@ import { HttpError } from "../errors.js";
 import { body } from "express-validator";
 import { isPositiveId } from "../middleware/validateRequest.js";
 import { itemRequestStore } from "./itemRequests.js";
+import { isUploadedPhotoUrl } from "./listingPhotos.js";
 
 export const validReference = (value) => value != null && typeof value === "object" && !Array.isArray(value) &&
   ["listing", "quick", "item"].includes(value.type) && isPositiveId(value.id) &&
@@ -32,7 +33,7 @@ export async function resolveReference(app, reference, conversation) {
     ? `/requests?request=${reference.id}` : `/requests-board?focus=quick-${reference.id}#quick-${reference.id}`;
   return {
     ...identity, available: true, title: reference.type === "listing" ? source.title : source.itemName, href,
-    ...(reference.type === "listing" && /^(https?:\/\/|\/listing-images\/)/.test(source.image ?? "") ? { image: source.image } : {}),
+    ...(reference.type === "listing" && (/^(https?:\/\/|\/listing-images\/)/.test(source.image ?? "") || isUploadedPhotoUrl(source.image)) ? { image: source.image } : {}),
   };
 }
 
