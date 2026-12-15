@@ -46,3 +46,9 @@ test('uploaded listing photos are used, and look-alike paths fall back to the pl
     assert.equal(listingImage(7011), placeholder)
   }
 })
+
+test('the dev server proxies uploaded photos to the back-end (#290)', async () => {
+  const { default: config } = await import('../vite.config.js')
+  assert.equal(config.server.proxy['/uploads'], 'http://127.0.0.1:3001')
+  assert.ok(config.server.proxy['/api'])
+})
