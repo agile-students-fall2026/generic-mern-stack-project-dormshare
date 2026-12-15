@@ -74,5 +74,26 @@ the non-secret results listed in the runbook's operator evidence handoff.
   this proxy is always the Docker gateway. Express needs `app.set("trust proxy", ...)`
   and a switch to `request.ip` before those limits work per client. That is an app
   change for a separate PR.
-- The default request body limit (1 MB) is used. Raise `client_max_body_size` only if
-  the app starts accepting larger uploads.
+- `client_max_body_size 6m` allows listing photo uploads (the app itself limits photos to 5 MB).
+
+## Listing photos (#290)
+
+- Formats: JPEG, PNG, WebP, up to 5 MB. The server re-encodes every photo as WebP (max 1600 px)
+  and strips metadata such as GPS.
+- Storage: files are on the Droplet disk in `/opt/dormshare/uploads/listings`, mounted into the
+  container at `/data/uploads`. They are not in Git, the image or MongoDB (only the URL path is).
+- Create the folder once, before the first deploy that includes this change:
+
+  ```bash
+  sudo mkdir -p /opt/dormshare/uploads
+  sudo chown 1000:1000 /opt/dormshare/uploads
+  ```
+
+- Photos survive `docker restart`, redeploys and rollbacks. Back up `/opt/dormshare/uploads`
+  with the rest of `/opt/dormshare`; photos can be private, so never copy them into the repo.
+- Old picsum image URLs can be replaced with the placeholder (dry run first):
+
+  ```bash
+  npm --prefix back-end run db:repair-listing-images
+  npm --prefix back-end run db:repair-listing-images -- --apply
+  ```

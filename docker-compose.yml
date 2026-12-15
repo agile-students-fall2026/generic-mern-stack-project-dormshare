@@ -16,6 +16,11 @@ services:
       HOST: 0.0.0.0
       PORT: "3001"
       DEMO_LOGIN_ENABLED: "false"
+      UPLOADS_DIR: /data/uploads
     # Loopback only: Nginx on the host (#262) is the only way in. Ports 80/443 belong to Nginx.
     ports:
       - "127.0.0.1:3001:3001"
+    # Listing photos (#290) stay on the Droplet disk, outside the image, so restarts,
+    # redeploys and rollbacks keep them. The folder must be writable by uid 1000 (user node).
+    volumes:
+      - /opt/dormshare/uploads:/data/uploads

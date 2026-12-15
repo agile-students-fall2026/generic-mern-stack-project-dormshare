@@ -30,6 +30,8 @@ COPY back-end/ back-end/
 COPY shared/ shared/
 COPY --from=frontend /app/front-end/dist front-end/dist
 COPY front-end/public/listing-images/ front-end/public/listing-images/
+# Listing photos (#290) live on the host, mounted here by docker-compose.yml.
+RUN mkdir -p /data/uploads && chown node:node /data/uploads
 USER node
 EXPOSE 3001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
