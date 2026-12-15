@@ -6,6 +6,16 @@ import { connectDatabase } from "./database/connection.js";
 import { createDatabase } from "./database/index.js";
 import { createTokenService } from "./services/tokens.js";
 
+// Number of reverse proxies in front of Express (1 for host Nginx, #262). Only a small count is
+// accepted: "true" or a wide range would let any client choose its own address.
+function parseTrustProxy(value) {
+  if (value === undefined || value === "") return false;
+  if (!/^[1-9]$/.test(value)) {
+    throw new Error("TRUST_PROXY must be the number of reverse proxies in front of Express, from 1 to 9. Leave it empty when there is none.");
+  }
+  return Number(value);
+}
+
 export async function startServer({
   env = process.env, connect = connectDatabase, databaseFactory = createDatabase,
   appFactory = createApp, logger = console,
@@ -16,6 +26,7 @@ export async function startServer({
   // HOST=0.0.0.0, and Compose publishes the port on the host's loopback only (#270).
   const host = env.HOST || "127.0.0.1";
   if (!isIP(host)) throw new Error("HOST must be an IP address, such as 127.0.0.1 or 0.0.0.0.");
+  const trustProxy = parseTrustProxy(env.TRUST_PROXY);
   const tokens = createTokenService({ secret: env.JWT_SECRET });
   let connection;
   let server;
@@ -24,7 +35,7 @@ export async function startServer({
     const database = await databaseFactory(connection);
     const app = appFactory({
       database, tokens, recovery: recoveryConfiguration(env),
-      demoLogin: env.DEMO_LOGIN_ENABLED === "true",
+      demoLogin: env.DEMO_LOGIN_ENABLED === "true", trustProxy,
     });
     server = app.listen(port, host);
     await once(server, "listening");
