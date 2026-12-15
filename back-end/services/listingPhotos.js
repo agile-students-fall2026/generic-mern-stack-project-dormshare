@@ -1,0 +1,68 @@
+import { randomBytes } from "node:crypto";
+import { mkdir, unlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import sharp from "sharp";
+import { HttpError } from "../errors.js";
+
+// Uploaded listing photos (#290). Runtime uploads live in a configured directory outside
+// Git and outside the Docker image (a host folder mounted into the container on the
+// Droplet), so they survive restarts, redeployments and rollbacks.
+export const maxPhotoBytes = 5 * 1024 * 1024;
+export const placeholderImage = "/listing-images/placeholder.png";
+export const photoUrlPrefix = "/uploads/listings/";
+
+const allowedFormats = new Set(["jpeg", "png", "webp"]);
+const ownFile = /^[0-9a-f]{32}\.webp$/;
+const maxSide = 1600;
+
+export function createListingPhotos({ directory }) {
+  const folder = join(directory, "listings");
+
+  // Reads the actual image content, never the file name or the claimed MIME type, then
+  // re-encodes it. Re-encoding drops EXIF/GPS and any other embedded metadata, and
+  // guarantees that only a plain WebP image is ever served back.
+  async function process(buffer) {
+    let format;
+    try {
+      ({ format } = await sharp(buffer, { limitInputPixels: 40_000_000 }).metadata());
+    } catch {
+      throw new HttpError(400, "That file is not a readable image. Choose a JPEG, PNG or WebP photo.");
+    }
+    if (!allowedFormats.has(format)) {
+      throw new HttpError(415, "Photos must be JPEG, PNG or WebP images.");
+    }
+    try {
+      return await sharp(buffer, { limitInputPixels: 40_000_000 })
+        .rotate()
+        .resize({ width: maxSide, height: maxSide, fit: "inside", withoutEnlargement: true })
+        .webp({ quality: 82 })
+        .toBuffer();
+    } catch {
+      throw new HttpError(400, "That image could not be processed. Try a different photo.");
+    }
+  }
+
+  return {
+    folder,
+
+    // Stores a new photo and returns its public URL path.
+    async save(buffer) {
+      const image = await process(buffer);
+      await mkdir(folder, { recursive: true });
+      const name = `${randomBytes(16).toString("hex")}.webp`;
+      await writeFile(join(folder, name), image, { flag: "wx", mode: 0o644 });
+      return `${photoUrlPrefix}${name}`;
+    },
+
+    // Removes a stored photo. It only ever deletes files it created itself: the URL must
+    // match the exact generated name pattern, so a crafted value cannot reach other paths.
+    async remove(url) {
+      if (typeof url !== "string" || !url.startsWith(photoUrlPrefix)) return;
+      const name = url.slice(photoUrlPrefix.length);
+      if (!ownFile.test(name)) return;
+      await unlink(join(folder, name)).catch((error) => {
+        if (error.code !== "ENOENT") throw error;
+      });
+    },
+  };
+}

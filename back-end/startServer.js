@@ -24,7 +24,7 @@ export async function startServer({
     const database = await databaseFactory(connection);
     const app = appFactory({
       database, tokens, recovery: recoveryConfiguration(env),
-      demoLogin: env.DEMO_LOGIN_ENABLED === "true",
+      demoLogin: env.DEMO_LOGIN_ENABLED === "true", uploadsDir: env.UPLOADS_DIR || undefined,
     });
     server = app.listen(port, host);
     await once(server, "listening");
