@@ -31,9 +31,12 @@ const listingImages = fileURLToPath(
   new URL("../front-end/public/listing-images/", import.meta.url),
 );
 
-export function createApp({ store = createMemoryStore(), recovery, verification, demoLogin = false, database, accounts, tokens } = {}) {
+export function createApp({ store = createMemoryStore(), recovery, verification, demoLogin = false, database, accounts, tokens, trustProxy = false } = {}) {
   if (typeof tokens?.issue !== "function" || typeof tokens?.verify !== "function") throw new Error("Configure the JWT token service before creating the app.");
   const app = express();
+  // Behind exactly this many reverse proxies (host Nginx, #262), request.ip is the client
+  // address the proxy saw. Off by default so a direct client cannot spoof X-Forwarded-For.
+  if (trustProxy) app.set("trust proxy", trustProxy);
   app.locals.tokens = tokens;
   app.locals.database = database;
   app.locals.auth = { credentials: new Map() };

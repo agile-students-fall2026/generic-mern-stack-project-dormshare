@@ -16,6 +16,8 @@ services:
       HOST: 0.0.0.0
       PORT: "3001"
       DEMO_LOGIN_ENABLED: "false"
+      # One reverse proxy (host Nginx) sits in front, so request.ip is the real client (#262).
+      TRUST_PROXY: "1"
     # Loopback only: Nginx on the host (#262) is the only way in. Ports 80/443 belong to Nginx.
     ports:
       - "127.0.0.1:3001:3001"

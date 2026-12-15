@@ -12,7 +12,7 @@ export function createRecoveryRouter(recovery) {
       }
       try {
         const { email, code, resetToken, password } = request.body ?? {};
-        const result = await action({ email, code, resetToken, password, ip: request.socket.remoteAddress });
+        const result = await action({ email, code, resetToken, password, ip: request.ip });
         response.status(status).json(result);
       } catch (error) {
         if (!(error instanceof RecoveryError)) return next(error);
