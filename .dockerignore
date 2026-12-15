@@ -17,6 +17,7 @@
 # Not needed in the image.
 back-end/test
 back-end/test-atlas
+uploads
 back-end/uploads
 back-end/back-end
 back-end/front-end
