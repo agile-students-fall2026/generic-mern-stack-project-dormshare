@@ -17,8 +17,9 @@ and team review are pending; keep #264/#268 open until their required evidence i
 | Docker image, Compose service, frontend assets and direct links | Yutong, #270 / #263 |
 | Nginx, production service, deployment and rollback | Samuel, #262 / #272 |
 | HTTPS, certificates, public checks and CI | Aayan, #269 / #271 |
-| Atlas access and registered-account authentication checks | Omer, #266 / #267 |
-| Runbook, README URL/evidence and listing persistence check | Sherry, #264 / #268 |
+| Atlas access and registered-account authentication checks | Sherry, #266 / #267; Omer authored the verification tooling in PR #279 |
+| Runbook and README evidence | Omer, #264; initial runbook by Sherry |
+| Listing persistence check | Sherry, #268 |
 
 The merged implementation follows #259 with Node 22 agreed in PR #278:
 
@@ -48,7 +49,7 @@ The deployment account needs non-interactive `sudo -n docker` access.
 
 The intended Atlas database is **`dormshare_production`**, with a dedicated user
 restricted to `readWrite` on that database and network access from
-`174.138.61.144/32`. Omer/Hassan must confirm the actual runtime target and roles;
+`174.138.61.144/32`. Sherry and Hassan verify the actual runtime target and roles;
 public health alone does not establish database identity. Keep local development
 on `dormshare` and tests on the separate test database.
 
@@ -179,7 +180,7 @@ and observed deployment. Outstanding owner checks remain listed separately.
 | HTTPS implementation | [PR #282](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/282); public HTTPS verified. Aayan supplies renewal dry-run/timer evidence under #269. |
 | Deliberately failing CI, no deployment | Commit `1d695b1aa7891ece49223fe7ff0bd98481d5c183` failed the deployment-script test and aggregate CI result in [PR run 49641260178](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49641260178) and [branch-push run 49641186856](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49641186856); no Deploy run exists for that SHA. This is feature-branch evidence, not a failed-master-CI rehearsal. The workflow also requires successful CI and a master push. Aayan supplies the remaining successful feature-push/PR and corrected-test evidence for #271. |
 | Controlled live rollback | [Deploy run 49643073432](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49643073432) failed the deliberate public check for candidate `3658002d51eb1958254379e32e11358f6ddd7999`, then restored `6955879fee86cbfc485b31840c7d739fd0ba4bf8` with matching image/local health and a passing public HTTPS check at `2026-12-15T20:46:20Z`. Candidate recording was skipped; GHCR logout followed recovery. The job correctly remained failed. |
-| Production configuration, Atlas and authentication | Hassan/Omer supply live #265/#266/#267 results for the intended database and registered verified accounts, signup/resend/recovery and disabled demo login. Trusted proxy/client-IP handling remains an owner follow-up noted in the Nginx guide. |
+| Production configuration, Atlas and authentication | Hassan's [#265 evidence](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/issues/265#issuecomment-7750596515) records the configuration, connectivity, email and authentication checks. Sherry's [Atlas evidence PR #291](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/291) and [authentication evidence PR #292](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/292) document follow-up checks; consult those PRs for review status and remaining work. Trusted proxy/client-IP handling remains an owner follow-up noted in the Nginx guide. |
 | Listing persistence | [Checker and procedure](listing-persistence.md) merged via [PR #275](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/275). One selected listing matched its original `2026-12-15T20:13:05Z` baseline after redeployment (`21:06:36Z`) and after Samuel reported a separate container restart (`21:23:14Z`), both on release label `b6301d5`. [PR #288](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/288) records the #268 results and provenance: restart confirmed through Sherry; exact restart time/command not supplied, with no independent host inspection. Team review remains pending. |
 
 Published image repository:
@@ -223,7 +224,7 @@ successful-master-CI condition is additionally enforced in the reviewed workflow
 Sherry uses [the read-only #268 procedure](listing-persistence.md) against selected
 published test listings, created through a registered verified account before
 capture. Coordinate restart and redeployment with Samuel and confirm the Atlas
-target with Omer. Compare after each operation without editing the selected records
+target with Sherry. Compare after each operation without editing the selected records
 or replacing a failing baseline. Keep snapshots private and outside Git. A capture
 alone is not a persistence PASS.
 
