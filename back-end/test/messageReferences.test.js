@@ -127,6 +127,18 @@ describe("Direct chats and message references (#253)", () => {
     assert.equal((await as("owner-1", "POST", "/conversations/1/messages", { text: "Again", reference })).status, 409);
   });
 
+  it("keeps an uploaded listing photo on sent references but rejects look-alike paths (#290)", async () => {
+    const reference = { type: "listing", id: 1 };
+    data.listings[0].image = "/uploads/listings/0123456789abcdef0123456789abcdef.webp";
+    const sent = await as("owner-1", "POST", "/conversations/1/messages", { text: "The lamp", reference });
+    assert.equal(sent.body.reference.image, data.listings[0].image);
+    for (const image of ["/uploads/listings/../x.webp", "/uploads/listings/abc.webp", "/uploads/other/0123456789abcdef0123456789abcdef.webp"]) {
+      data.listings[0].image = image;
+      const again = await as("owner-1", "POST", "/conversations/1/messages", { text: "Again", reference });
+      assert.equal(again.body.reference.image, undefined, image);
+    }
+  });
+
   it("carries the item request context through message/offer responses and honors removal", async () => {
     Object.assign(data.itemRequests[0], { neededBy: "2099-01-01", neededUntil: "2099-01-02" });
     const result = await as("owner-1", "POST", "/item-requests/1/responses", { listingId: 1, message: "Mine is free", totalPrice: 0 });
