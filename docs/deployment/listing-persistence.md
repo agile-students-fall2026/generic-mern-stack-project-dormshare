@@ -104,9 +104,15 @@ The CLI's supplied release labels are recorded evidence, not remote attestation.
 - Intended database confirmed by Omer; existing activity preserved; no automatic
   seed/reset configured. Keep private snapshots and account data out of evidence.
 
-Live verification is **pending**. The local regression below restarts a synthetic
-Express fixture server on the same port, compares selected records and exercises
-failure handling. It does not contact Atlas or establish production persistence.
+Live comparisons on 15 December 2026 **passed for one selected published listing**
+after redeployment and after a separately reported container restart. See the
+[live evidence record](268-live-persistence-evidence.md) for release identifiers,
+UTC timestamps, operation sources and limits of the operator-reported restart.
+Keep #268 open until the evidence is reviewed.
+
+The local regression below restarts a synthetic Express fixture server on the same
+port, compares selected records and exercises failure handling. That regression
+does not contact Atlas or establish production persistence.
 
 ```sh
 npm --prefix back-end test -- --grep 'Listing persistence evidence'
