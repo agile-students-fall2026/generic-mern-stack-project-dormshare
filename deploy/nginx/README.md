@@ -14,6 +14,10 @@ from a reviewed checkout, for example with `scp`, and run the commands from the
 directory that holds it. No competing host application process: only the Compose
 service `dormshare` listens on 3001.
 
+On a fresh server, get the certificate first ([HTTPS and renewal](#https-and-renewal-269)
+below), because `nginx -t` fails while the certificate files this config points to are
+missing. Then install the site:
+
 ```bash
 sudo apt-get update && sudo apt-get install -y nginx
 sudo cp dormshare.conf /etc/nginx/sites-available/dormshare
