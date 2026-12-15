@@ -171,6 +171,23 @@ test('rollback pulls the previous image again, with the registry login still act
   assert.ok(!f.calls().some(call => call.includes('docker logout')), 'release.sh never logs out itself');
 });
 
+test('after an explicit rollback, a later failed deploy restores the rolled-back release', t => {
+  const f = fixture(t, { current: previous, running: DIGEST_A });
+  assert.equal(f.run(['deploy', SHA_B, DIGEST_B]).status, 0);
+  assert.equal(f.run(['commit']).status, 0);
+  assert.equal(f.deployState('current'), `${SHA_B} ${DIGEST_B}`);
+  // Explicit rollback restores A and must record A as the current release.
+  const rollback = f.run(['rollback']);
+  assert.equal(rollback.status, 10, rollback.stderr);
+  assert.equal(f.running(), `id:${DIGEST_A}`);
+  assert.equal(f.deployState('current'), `${SHA_A} ${DIGEST_A}`);
+  // Deploying C then failing must put back A, not the already rolled-back B.
+  const failed = f.run(['deploy', 'c'.repeat(40), DIGEST_C], { FAIL_UP_DIGEST: DIGEST_C });
+  assert.equal(failed.status, 10);
+  assert.equal(f.running(), `id:${DIGEST_A}`);
+  assert.equal(f.deployState('current'), `${SHA_A} ${DIGEST_A}`);
+});
+
 test('a failed restore is reported as a failed rollback', t => {
   const f = fixture(t, { current: previous, running: DIGEST_A });
   const result = f.run(['deploy', SHA_B, DIGEST_B], { FAIL_UP_DIGEST: DIGEST_B, FAIL_PULL_DIGEST: DIGEST_A });

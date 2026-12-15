@@ -87,6 +87,12 @@ rollback() {
   fi
   : > "$STATE_DIR/pending"
   if start_release "$sha" "$digest"; then
+    # Record what is actually running now, atomically, so a later failed deploy restores
+    # this verified release and not the one that was just rolled back.
+    if ! { cp "$STATE_DIR/previous" "$STATE_DIR/current.tmp" && mv -f "$STATE_DIR/current.tmp" "$STATE_DIR/current"; }; then
+      echo "ROLLBACK FAILED: restored ${sha:0:12} but could not record it as current." >&2
+      return 11
+    fi
     echo "Restored ${sha:0:12} and it is healthy. The failed release is NOT live."
     return 10
   fi
