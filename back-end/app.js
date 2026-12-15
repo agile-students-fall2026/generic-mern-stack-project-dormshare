@@ -35,9 +35,12 @@ const listingImages = fileURLToPath(
 // restarts, redeployments and rollbacks; this default is for local development only.
 const defaultUploads = fileURLToPath(new URL("../uploads/", import.meta.url));
 
-export function createApp({ store = createMemoryStore(), recovery, verification, demoLogin = false, database, accounts, tokens, uploadsDir = defaultUploads } = {}) {
+export function createApp({ store = createMemoryStore(), recovery, verification, demoLogin = false, database, accounts, tokens, trustProxy = false, uploadsDir = defaultUploads } = {}) {
   if (typeof tokens?.issue !== "function" || typeof tokens?.verify !== "function") throw new Error("Configure the JWT token service before creating the app.");
   const app = express();
+  // Behind exactly this many reverse proxies (host Nginx, #262), request.ip is the client
+  // address the proxy saw. Off by default so a direct client cannot spoof X-Forwarded-For.
+  if (trustProxy) app.set("trust proxy", trustProxy);
   app.locals.tokens = tokens;
   app.locals.listingPhotos = createListingPhotos({ directory: uploadsDir });
   app.locals.database = database;

@@ -68,7 +68,7 @@ accountRouter.post("/auth/signup", validateRequest([textRule("fullName"), emailR
   const salt = randomBytes(16).toString("hex");
   const snapshot = await request.app.locals.accounts.create(user, { salt, hash: scryptSync(password, salt, 32) });
   let result;
-  try { result = await verification.request({ email, ip: request.socket.remoteAddress }); }
+  try { result = await verification.request({ email, ip: request.ip }); }
   catch (error) { result = { delivery: "failed", retryAfterSeconds: error.retryAfter ?? 60 }; }
   response.status(201).json({ user: profile(snapshot.user), verification: {
     delivery: result.delivery === "sent" ? "sent" : "failed", retryAfterSeconds: result.retryAfterSeconds,
@@ -77,14 +77,14 @@ accountRouter.post("/auth/signup", validateRequest([textRule("fullName"), emailR
 
 accountRouter.post("/auth/verify", async (request, response) => {
   const { email, code } = request.body ?? {};
-  response.json(await request.app.locals.verification.verify({ email, code, ip: request.socket.remoteAddress }));
+  response.json(await request.app.locals.verification.verify({ email, code, ip: request.ip }));
 });
 
 accountRouter.post("/auth/resend-verification", validateRequest([emailRule()], {
   message: "Enter a valid NYU email.",
 }), async (request, response) => {
   response.status(202).json(await request.app.locals.verification.resend({
-    email: request.validated.body.email, ip: request.socket.remoteAddress,
+    email: request.validated.body.email, ip: request.ip,
   }));
 });
 

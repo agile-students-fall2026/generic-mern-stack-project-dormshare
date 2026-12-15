@@ -69,11 +69,11 @@ the non-secret results listed in the runbook's operator evidence handoff.
 
 ## Notes
 
-- Nginx forwards `X-Forwarded-For` and `X-Forwarded-Proto`. The app currently reads
-  `request.socket.remoteAddress` for recovery and verification limits, which behind
-  this proxy is always the Docker gateway. Express needs `app.set("trust proxy", ...)`
-  and a switch to `request.ip` before those limits work per client. That is an app
-  change for a separate PR.
+- Nginx forwards `X-Forwarded-For` and `X-Forwarded-Proto`. Compose sets `TRUST_PROXY=1`,
+  so Express trusts exactly this one proxy and `request.ip` is the real client address
+  that the recovery and verification limits use. Without it every user would look like
+  the Docker gateway. Leave `TRUST_PROXY` empty for local development, where nothing
+  sits in front of Express.
 - `client_max_body_size 6m` allows listing photo uploads (the app itself limits photos to 5 MB).
 
 ## Listing photos (#290)
