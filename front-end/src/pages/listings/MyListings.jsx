@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { listingCategories, listingStatuses } from '../../data/options.js'
 import ListingImage from '../../components/ListingImage.jsx'
-import { createListing, getMyListings, updateListing, updateListingStatus } from '../../services/listings.js'
+import ListingPhotoField from '../../components/ListingPhotoField.jsx'
+import { createListing, getMyListings, removeListingPhoto, updateListing, updateListingStatus, uploadListingPhoto } from '../../services/listings.js'
 import { validateListingForm } from './listingForm.js'
 import Icon from '../../components/Icon.jsx'
 import '../../styles/management.css'
 import './listings.css'
+
+const noPhotoChange = { file: null, remove: false }
 
 const emptyForm = {
   title: '',
@@ -33,6 +36,8 @@ function MyListings({ initialFormOpen = false }) {
   const [formOpen, setFormOpen] = useState(initialFormOpen)
   const [editingId, setEditingId] = useState(null)
   const [form, setForm] = useState(emptyForm)
+  const [photo, setPhoto] = useState(noPhotoChange)
+  const [savedPhoto, setSavedPhoto] = useState('')
   const [previewId, setPreviewId] = useState(null)
   const [listingSearch, setListingSearch] = useState('')
   const [listingStatus, setListingStatus] = useState('all')
@@ -72,6 +77,8 @@ function MyListings({ initialFormOpen = false }) {
     setSaveError('')
     setEditingId(null)
     setForm(emptyForm)
+    setPhoto(noPhotoChange)
+    setSavedPhoto('')
     setPreviewId(null)
     setFormOpen(true)
   }
@@ -87,6 +94,8 @@ function MyListings({ initialFormOpen = false }) {
       price: String(listing.price),
       rentalTerms: listing.rentalTerms,
     })
+    setPhoto(noPhotoChange)
+    setSavedPhoto(listing.image?.startsWith('/uploads/listings/') ? listing.image : '')
     setPreviewId(null)
     setFormOpen(true)
   }
@@ -120,15 +129,32 @@ function MyListings({ initialFormOpen = false }) {
     setPending(true)
     setSaveError('')
     try {
-      const savedListing = editingId === null
+      let savedListing = editingId === null
         ? await createListing(details)
         : await updateListing(editingId, details)
-      setListings((current) => editingId === null
+      const created = editingId === null
+      setListings((current) => created
         ? [savedListing, ...current]
         : current.map((listing) => listing.id === savedListing.id ? savedListing : listing))
+
+      // The photo is optional and sent after the details are saved. If it fails, the listing
+      // is kept, the form stays open on that saved listing, and the chosen photo can be retried.
+      try {
+        if (photo.file) savedListing = await uploadListingPhoto(savedListing.id, photo.file)
+        else if (photo.remove) savedListing = await removeListingPhoto(savedListing.id)
+        setListings((current) => current.map((listing) => listing.id === savedListing.id ? savedListing : listing))
+      } catch (photoError) {
+        setEditingId(savedListing.id)
+        setSavedPhoto(savedListing.image?.startsWith('/uploads/listings/') ? savedListing.image : '')
+        setSaveError(`The listing was saved, but the photo was not: ${photoError.message}`)
+        return
+      }
+
       setFormOpen(false)
       setEditingId(null)
       setForm(emptyForm)
+      setPhoto(noPhotoChange)
+      setSavedPhoto('')
       setFieldErrors({})
       setPreviewId(savedListing.id)
     } catch (error) {
@@ -167,6 +193,8 @@ function MyListings({ initialFormOpen = false }) {
     setFormOpen(false)
     setEditingId(null)
     setForm(emptyForm)
+    setPhoto(noPhotoChange)
+    setSavedPhoto('')
     navigate('/listings')
   }
 
@@ -297,6 +325,8 @@ function MyListings({ initialFormOpen = false }) {
             />
             {fieldErrors.rentalTerms && <span className="ds-listing-field-error" id="listing-terms-error" role="alert">{fieldErrors.rentalTerms}</span>}
           </label>
+
+          <ListingPhotoField currentImage={savedPhoto} value={photo} onChange={setPhoto} disabled={disabled} />
 
           <div className="ds-management-actions">
             <button className="ds-button ds-button--primary" type="submit" disabled={disabled}>

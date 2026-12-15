@@ -26,14 +26,20 @@ export const getIncomingRequests = (ownerId) =>
     (rental) => sameId(rental.ownerId, ownerId) && rental.status === 'requested',
   )
 
+// Photos uploaded by owners (#290) are random-named WebP files served by the back-end.
+const UPLOADED_PHOTO = /^\/uploads\/listings\/[0-9a-f]{32}\.webp$/
+
 export function listingImage(id) {
   const image = getListing(id)?.image
   if (typeof image !== 'string' || !image.trim()) return '/listing-images/placeholder.png'
 
   try {
-    if (image.startsWith('/listing-images/')) {
+    if (image.startsWith('/listing-images/') || UPLOADED_PHOTO.test(image)) {
       const local = new URL(image, 'https://dormshare.invalid')
-      if (local.origin === 'https://dormshare.invalid' && local.pathname.startsWith('/listing-images/')) return image
+      if (
+        local.origin === 'https://dormshare.invalid' &&
+        (local.pathname.startsWith('/listing-images/') || UPLOADED_PHOTO.test(local.pathname))
+      ) return image
     } else if (/^https:\/\//i.test(image)) {
       const remote = new URL(image)
       if (remote.protocol === 'https:' && !remote.username && !remote.password) return image

@@ -42,14 +42,20 @@ export async function api(path, { method = 'GET', body, token } = {}) {
     }
   }
 
+  const isUpload = typeof FormData !== 'undefined' && body instanceof FormData
+
   const options = {
     method,
-    signal: AbortSignal.timeout(15000),
+    // Photo uploads can be several MB on a slow mobile connection.
+    signal: AbortSignal.timeout(isUpload ? 60000 : 15000),
   }
 
   const headers = {}
 
-  if (body !== undefined) {
+  if (isUpload) {
+    // No Content-Type here: the browser adds multipart/form-data with its boundary.
+    options.body = body
+  } else if (body !== undefined) {
     headers['Content-Type'] = 'application/json'
     options.body = JSON.stringify(body)
   }
