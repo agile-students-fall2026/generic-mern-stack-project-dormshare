@@ -288,3 +288,9 @@ test('the workflow keeps GHCR login through rollback and deploys by digest', () 
   const deployStep = workflow.slice(step('Deploy on the Droplet'), step('Check the public site over HTTPS'));
   assert.doesNotMatch(deployStep, /logout/);
 });
+
+// TEMPORARY (#272): deliberately failing test to show that failed CI never deploys.
+// Remove this test again right after the evidence is recorded.
+test('TEMPORARY deliberate failure to demonstrate CI gating', () => {
+  assert.fail('Deliberate failure for the #272 failed-CI gating evidence.');
+});
