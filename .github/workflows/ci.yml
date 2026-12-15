@@ -113,15 +113,34 @@ jobs:
             fi
             echo "Image layout OK"'
 
+  deploy-scripts:
+    name: Deployment script tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # Stubbed Docker, sudo, git and curl: nothing here reaches a server or registry.
+      - name: Check the deployment scripts
+        run: |
+          bash -n deploy/release.sh
+          bash -n deploy/public-check.sh
+          node --test deploy/test/*.test.cjs
+
   result:
     name: CI result
     if: always()
-    needs: [backend, frontend, docker]
+    needs: [backend, frontend, docker, deploy-scripts]
     runs-on: ubuntu-latest
     steps:
       - name: All checks passed
         run: |
-          echo "backend=${{ needs.backend.result }} frontend=${{ needs.frontend.result }} docker=${{ needs.docker.result }}"
+          echo "backend=${{ needs.backend.result }} frontend=${{ needs.frontend.result }} docker=${{ needs.docker.result }} deploy-scripts=${{ needs.deploy-scripts.result }}"
           test "${{ needs.backend.result }}" = success
           test "${{ needs.frontend.result }}" = success
           test "${{ needs.docker.result }}" = success
+          test "${{ needs.deploy-scripts.result }}" = success
