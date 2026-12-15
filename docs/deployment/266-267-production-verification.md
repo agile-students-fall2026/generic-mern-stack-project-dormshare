@@ -47,7 +47,15 @@ Do not run test:atlas or db:seed against production.
 ## Authentication verification (#267)
 
 Use a registered, email-verified test account and the deployed HTTPS
-origin. Keep credentials in private runtime environment variables.
+origin. Supply the following variables through the private
+process environment:
+
+- `SMOKE_BASE_URL`: deployed HTTPS origin.
+- `SMOKE_EMAIL`: registered, verified test account email.
+- `SMOKE_PASSWORD`: test account password.
+
+The script does not automatically load an .env file. Do not commit
+or print credentials or session tokens.
 
 Run:
 

@@ -15,7 +15,9 @@ try {
   process.exit(1);
 }
 
-if (!SMOKE_EMAIL || !SMOKE_PASSWORD) {
+const expectedEmail = SMOKE_EMAIL?.trim().toLowerCase();
+
+if (!expectedEmail || !SMOKE_PASSWORD) {
   console.error("Private test credentials are required.");
   process.exit(1);
 }
@@ -70,14 +72,16 @@ await check("Demo login disabled", async () =>
 
 const session = await check("Verified account sign-in", async () => {
   const response = await request("/auth/login", {
-    body: { email: SMOKE_EMAIL, password: SMOKE_PASSWORD },
+    body: { email: expectedEmail, password: SMOKE_PASSWORD },
   });
   if (response.status !== 200) return false;
 
   const result = await response.json();
   return typeof result.token === "string" && result.token.length > 0 &&
     result.user?.emailVerified === true && !result.user.isDemo &&
-    typeof result.user.id === "string"
+    typeof result.user.id === "string" &&
+    typeof result.user.email === "string" &&
+    result.user.email.trim().toLowerCase() === expectedEmail
     ? result : false;
 });
 
@@ -87,7 +91,10 @@ if (session) {
     if (response.status !== 200) return false;
 
     const { user } = await response.json();
-    return user?.id === session.user.id && user.emailVerified === true;
+    return user?.id === session.user.id &&
+      user.emailVerified === true &&
+      typeof user.email === "string" &&
+      user.email.trim().toLowerCase() === expectedEmail;
   });
 
   for (const path of protectedPaths.slice(1)) {
