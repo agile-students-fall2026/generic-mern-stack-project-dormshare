@@ -35,11 +35,14 @@ Expected output:
 The command must exit with status 0. The command checks connectivity
 using ping and does not seed, reset or modify application records.
 
-For the deployed Compose container, execute:
+For the deployed Compose container, an administrator executes:
 
-    sudo -n docker exec dormshare npm --prefix back-end run db:check
+    sudo docker exec dormshare npm --prefix back-end run db:check
 
-This uses the container's injected runtime environment. It does not load the
+The restricted deployment account cannot run `docker exec`; do not broaden its
+permissions. An administrator may use `sudo -n` only with existing non-interactive
+authorization or a cached sudo session. This uses the container's injected runtime
+environment. It does not load the
 operator's local development `.env` or require printing production settings.
 
 Verify that the deployed HTTPS /api/health endpoint returns HTTP 200

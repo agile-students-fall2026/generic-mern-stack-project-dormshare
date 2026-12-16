@@ -41,17 +41,27 @@ to Hassan. The Atlas database/user checks above verify its existence and scoped
 role. Public health and the connection script's generic success message alone
 cannot establish which database/user the live process selected; keep the private
 runtime-target confirmation with the configuration owner, without publishing the URI.
+Hassan's [PR #291 review](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/291#pullrequestreview-6361622624)
+confirms privately that the running container's URI selects this documented production
+database; only a matching/not-matching result was emitted. This is the configuration
+owner's confirmation, not an independent inspection of private settings by Sherry.
 [The #268 record](268-live-persistence-evidence.md) separately covers one selected
 listing surviving restart and redeployment.
 
 ## Repeatable operator check
 
-From the Droplet, run the existing command **inside the running container**, so
-it uses the same injected runtime environment as the service:
+An administrator such as Hassan runs the existing command on the Droplet
+**inside the running container**, using the same injected runtime environment
+as the service. The restricted `dormshare-deploy` account cannot run `docker exec`;
+do not broaden its permissions for this check:
 
 ```sh
-sudo -n docker exec dormshare npm --prefix back-end run db:check
+sudo docker exec dormshare npm --prefix back-end run db:check
 ```
+
+This administrator command permits a sudo password prompt. Use `sudo -n` only
+when the administrator already has suitable non-interactive authorization or a
+cached sudo session.
 
 Expected: exit 0 and `Successfully connected to MongoDB Atlas.` Normal
 `MongoDB disconnected.` output afterward is expected. This command performs a
