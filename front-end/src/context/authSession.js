@@ -18,9 +18,11 @@ function publicPending(value) {
   }
 }
 
+// The sign-in token lives in localStorage so it survives reloads and closing the browser until
+// the server-side token expires (three days, #307). The pending-signup record stays per tab.
 function readStoredToken() {
   try {
-    return globalThis.sessionStorage?.getItem(SESSION_TOKEN_KEY) || null
+    return globalThis.localStorage?.getItem(SESSION_TOKEN_KEY) || null
   } catch {
     return null
   }
@@ -28,8 +30,8 @@ function readStoredToken() {
 
 function saveToken(token) {
   try {
-    if (token) globalThis.sessionStorage?.setItem(SESSION_TOKEN_KEY, token)
-    else globalThis.sessionStorage?.removeItem(SESSION_TOKEN_KEY)
+    if (token) globalThis.localStorage?.setItem(SESSION_TOKEN_KEY, token)
+    else globalThis.localStorage?.removeItem(SESSION_TOKEN_KEY)
   } catch {
     // Sign-in still works in memory when storage is unavailable.
   }
