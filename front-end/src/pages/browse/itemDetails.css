@@ -49,6 +49,27 @@
   font-size: 14px;
 }
 
+.ds-item-owner-text {
+  display: grid;
+  justify-items: start;
+}
+
+/* Keeps the shared 44px tap height; only the words are underlined, not the star. */
+.ds-text-link.ds-owner-rating {
+  gap: 4px;
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.ds-owner-rating-text {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ds-owner-rating-star {
+  color: var(--ds-violet);
+}
+
 .ds-owner-icon {
   display: grid;
   place-items: center;
