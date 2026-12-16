@@ -65,6 +65,12 @@ try {
     await page.waitForURL('**/browse')
     await page.getByRole('heading', { name: 'Listings', exact: true }).waitFor()
   }
+  // Signed-in visitors are sent away from /login, so sign out before using another account.
+  async function switchAccount(page, id) {
+    await page.locator('.ds-navbar-signout').click()
+    await page.waitForURL(`${origin}/`)
+    await demo(page, id)
+  }
   const state = (page) => page.evaluate(async () => {
     const cache = await import('/src/services/mockDataService.js')
     return { id: cache.CURRENT_USER_ID, rentals: cache.getRentals(), chats: cache.getConversations() }
@@ -309,7 +315,7 @@ try {
     })
     await page.getByRole('button', { name: 'Save item: Projector', exact: true }).click()
     await started.promise
-    await demo(page, 'student-2')
+    await switchAccount(page, 'student-2')
     release.resolve()
     await finished.promise
     await navigate(page, '/renter-dashboard')
@@ -333,7 +339,7 @@ try {
     })
     await demo(page)
     await started.promise
-    await demo(page, 'student-2')
+    await switchAccount(page, 'student-2')
     release.resolve()
     await finished.promise
     await navigate(page, '/renter-dashboard')
