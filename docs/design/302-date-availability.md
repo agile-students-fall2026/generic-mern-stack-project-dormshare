@@ -68,5 +68,7 @@ npm --prefix back-end run test:atlas -- --grep 'Atlas owner availability'
 ```
 
 Atlas tests require private `TEST_MONGODB_URI` configuration and an allowed IP.
-They were added but were not run in this environment. No production settings,
-seeding, data reset or deployment is part of this change.
+The focused suite was attempted with the existing private dedicated-test
+configuration, but the Atlas connection failed before any isolated collections
+were created or assertions ran. A successful local run remains required. No
+production settings, seeding, data reset or deployment is part of this change.
