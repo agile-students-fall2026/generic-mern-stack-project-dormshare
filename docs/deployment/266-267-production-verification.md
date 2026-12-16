@@ -19,8 +19,8 @@ Related issues: #266 and #267.
 
 The [live Atlas evidence record](266-production-atlas-evidence.md) documents the
 observed production database/user and Droplet entry, existing connection-check
-evidence, the owner's early manual global-entry removal, and the remaining fresh
-administrator connection check.
+evidence, the owner's early manual global-entry removal, and the successful fresh
+administrator connection check after removal.
 
 ## Connection verification
 
@@ -90,8 +90,8 @@ Complete these additional browser checks manually:
 ## Verification evidence
 
 - Deployed commit/image: pending.
-- Atlas database/user and Droplet entry: observed. The owner removed the global entry early; the reloaded list and public checks passed. Fresh post-removal administrator connection result remains pending. See the linked #266 evidence record.
-- Database connection check: earlier #265 operator result passed; a fresh post-removal check is still required. Source and administrator invocation are in the #266 evidence record.
+- Atlas database/user and Droplet entry: observed. The owner removed the global entry early; the reloaded list and public checks passed. The fresh post-removal administrator connection check also passed; see the linked #266 evidence record.
+- Database connection check: fresh post-removal administrator check passed at 2026-12-16T01:59:47Z, exit 0. The earlier #265 result and the new operator source remain separate in the #266 evidence record.
 - HTTPS health check: pending.
 - Automated authentication smoke check: pending.
 - Browser session and authorization checks: pending.

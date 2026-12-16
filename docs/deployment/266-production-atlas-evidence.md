@@ -6,9 +6,9 @@ Sherry inspected the existing Atlas project and recorded these observations on
 this follow-up records the live verification, without replacing his contribution.
 
 **Current status:** the user removed the temporary global entry early. The
-post-removal Atlas list and public health/data reads passed. A fresh connection
-check from the Droplet is still pending; the earlier #265 ping is not reused as
-proof of this later network change.
+post-removal Atlas list, public health/data reads and a fresh administrator
+connection check from the Droplet all passed. Final documentation review/merge
+remains; the earlier #265 ping is not reused as proof of this later network change.
 
 ## Initial configuration inspection
 
@@ -101,14 +101,31 @@ These results establish the updated list state and public service/data availabil
 They do not prove a fresh MongoDB connection from the Droplet, because the running
 application may be using an existing connection pool.
 
-## Remaining fresh administrator connection check
+## Fresh administrator connection check: PASS
 
-Hassan or Samuel must run the existing in-container command above after this
-removal, recording the completion time, exit code and fixed non-secret result.
-The old #265 connection check predates removal and does not satisfy this step.
-Keep #266 and PR #291 open until that new result is recorded and reviewed. There
-is no need to wait for the original expiry time once the post-removal verification
-is complete.
+Hassan's [post-removal operator result](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/291#issuecomment-7756449374)
+records an actual new connection/ping from inside the running DormShare container
+on the Droplet, after Sherry reported the applied access-list removal:
+
+| Field | Operator-confirmed result |
+| --- | --- |
+| Completion time | `2026-12-16T01:59:47Z` (15 December, 8:59:47 p.m. New York time) |
+| Operator/access | Hassan, administrator/root SSH session; no deployment-account permission expansion |
+| Executed command | `docker exec dormshare npm --prefix back-end run db:check` (root session, so `sudo` was unnecessary) |
+| Result | PASS, exit code `0` |
+| Fixed non-secret output | `Successfully connected to MongoDB Atlas.` |
+
+Hassan did not independently inspect the Atlas console; that list-state evidence
+is Sherry's observation above. Sherry did not execute this privileged connection
+check; it is explicitly attributed to the linked administrator record. The new
+connection completed after removal, separately from the earlier #265 ping and
+public HTTP checks. No seed, reset, configuration change or credential disclosure
+was involved in the administrator check.
+
+The technical #266 verification is complete for the applied manual removal. Keep
+PR #291 open for the agreed final review/handoff, then complete issue closure after
+the evidence is accepted and merged. The original scheduled expiry is no longer
+a verification gate; no automatic-expiry behavior is claimed.
 
 No credentials, connection strings, raw driver output or account records are part
 of this evidence. No account/user-role/database changes, seeding, reset or server
