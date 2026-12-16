@@ -1,3 +1,5 @@
+import { mergeRanges, validUnavailableDates } from "../../shared/availability.mjs";
+import { bookingStore } from "./bookings.js";
 import { Router } from "express";
 import { body } from "express-validator";
 import multer from "multer";
@@ -45,6 +47,23 @@ async function loadOwnerListing(request, response, next) {
   }
   request.ownerListing = listing;
   next();
+}
+
+// A hydrated legacy document gets unavailableDates: [] from the schema default.
+// Saving that whole document can write the default over a block committed after
+// loadOwnerListing. Ordinary edits update only their own fields, and return the
+// current record, so they neither erase availability nor show an obsolete copy.
+async function updateOwnerFields(request, changes) {
+  const listing = request.ownerListing;
+  const database = request.app.locals.database;
+  if (!database) return Object.assign(listing, changes);
+  const updated = await database.models.Listing.findOneAndUpdate(
+    { id: listing.id, ownerId: request.currentUserId },
+    { $set: changes },
+    { returnDocument: "after", runValidators: true },
+  );
+  if (!updated) throw new HttpError(404, "Listing not found.");
+  return updated;
 }
 
 const receivePhoto = multer({
@@ -102,15 +121,11 @@ ownerListingsRouter.post("/", requireUser, validateDetails, async (request, resp
 });
 
 ownerListingsRouter.put("/:id", requireUser, loadOwnerListing, validateDetails, async (request, response) => {
-  Object.assign(request.ownerListing, request.validated.body);
-  if (request.app.locals.database) await request.ownerListing.save();
-  response.json(request.ownerListing);
+  response.json(await updateOwnerFields(request, request.validated.body));
 });
 
 ownerListingsRouter.patch("/:id/status", requireUser, loadOwnerListing, validateStatus, async (request, response) => {
-  request.ownerListing.status = request.validated.body.status;
-  if (request.app.locals.database) await request.ownerListing.save();
-  response.json(request.ownerListing);
+  response.json(await updateOwnerFields(request, { status: request.validated.body.status }));
 });
 
 // Photos are optional. A listing without one keeps the shared placeholder image.
@@ -120,23 +135,43 @@ ownerListingsRouter.put("/:id/photo", requireUser, loadOwnerListing, uploadPhoto
   const listing = request.ownerListing;
   const previous = listing.image;
   const url = await photos.save(request.file.buffer);
-  listing.image = url;
+  let updated;
   try {
-    if (request.app.locals.database) await listing.save();
+    updated = await updateOwnerFields(request, { image: url });
   } catch (error) {
     await photos.remove(url);
     throw error;
   }
   if (previous !== url) await photos.remove(previous);
-  response.json(listing);
+  response.json(updated);
 });
 
 ownerListingsRouter.delete("/:id/photo", requireUser, loadOwnerListing, async (request, response) => {
   const photos = request.app.locals.listingPhotos;
   const listing = request.ownerListing;
   const previous = listing.image;
-  listing.image = placeholderImage;
-  if (request.app.locals.database) await listing.save();
+  const updated = await updateOwnerFields(request, { image: placeholderImage });
   await photos.remove(previous);
-  response.json(listing);
+  response.json(updated);
 });
+
+// Use the same listing lock as confirmations, chat acceptance and extensions.
+ownerListingsRouter.put("/:id/availability", requireUser, loadOwnerListing,
+  validateRequest([body("unavailableDates").custom(validUnavailableDates)
+    .withMessage("Send up to 100 valid pickup/available-again date ranges.")], { exactBody: true }),
+  async (request, response) => {
+    const ranges = mergeRanges(request.validated.body.unavailableDates);
+    const bookings = await bookingStore(request.app);
+    const result = await bookings.holdingDates(request.ownerListing.id, async (store) => {
+      const listing = await store.findListing(request.ownerListing.id);
+      if (!listing || listing.ownerId !== request.currentUserId) return null;
+      for (const range of ranges) {
+        if (await store.hasOverlap({ listingId: listing.id, ...range, ignoreOwnerBlocks: true })) {
+          throw new HttpError(409, "Those dates overlap an existing booking. Existing rentals cannot be blocked.");
+        }
+      }
+      return store.setAvailability(listing.id, request.currentUserId, ranges);
+    });
+    if (!result) throw new HttpError(404, "Listing not found.");
+    response.json(result);
+  });

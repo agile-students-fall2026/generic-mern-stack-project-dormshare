@@ -1,0 +1,26 @@
+.ds-availability {
+  border: 1px solid var(--ds-line);
+  border-radius: var(--ds-radius);
+  padding: 12px;
+  margin-block: 16px;
+  max-width: 380px;
+  min-width: 0;
+}
+.ds-availability h3 { margin: 0 0 8px; }
+.ds-availability-note { font-size: .85rem; line-height: 1.5; }
+.ds-availability-controls, .ds-availability-month { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-block: 8px; }
+.ds-availability button { min-height: 36px; border: 1px solid var(--ds-line); border-radius: 6px; background: var(--ds-surface); color: var(--ds-ink); cursor: pointer; }
+.ds-availability button:focus-visible { outline: var(--ds-focus-ring); outline-offset: 2px; }
+.ds-availability button:disabled { cursor: not-allowed; color: #555; background: #eee; }
+.ds-availability-controls button { flex: 1; padding: 4px; }
+.ds-availability-controls button[aria-pressed="true"] { border-color: var(--ds-violet); font-weight: 700; }
+.ds-availability-month button { min-width: 36px; }
+.ds-availability-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.ds-availability-weekday { font-size: .7rem; text-align: center; padding-block: 6px; }
+.ds-availability-grid .ds-day-unavailable { background: #e2e2e2; color: #555; text-decoration: line-through; }
+.ds-availability-grid .ds-day-selected { border: 2px solid var(--ds-violet); font-weight: 700; }
+.ds-owner-availability { margin-block: 12px; }
+.ds-owner-availability summary { cursor: pointer; font-weight: 600; }
+.ds-owner-availability label { display: grid; gap: 4px; margin-block: 8px; }
+.ds-owner-availability ul { padding-inline-start: 20px; }
+.ds-owner-availability li { margin-block: 8px; }

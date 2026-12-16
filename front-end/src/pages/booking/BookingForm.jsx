@@ -1,3 +1,6 @@
+import { rangeUnavailable } from '../../../../shared/availability.mjs'
+import { AvailabilityCalendar } from '../../components/AvailabilityCalendar.jsx'
+import { useListingAvailability } from '../../hooks/useListingAvailability.js'
 import { useState } from 'react'
 import { flushSync } from 'react-dom'
 import { countDays, formatMoney, roundCents } from '../../services/bookings'
@@ -25,6 +28,7 @@ function validate({ startDate, endDate }) {
 // onSubmit receives { startDate, endDate, message } and may return a promise.
 // If it rejects, the error message is shown and the form stays filled in.
 function BookingForm({ listing, initialStart = '', initialEnd = '', onSubmit }) {
+  const availability = useListingAvailability(listing.id)
   const [form, setForm] = useState({
     // Ignore prefilled dates from the URL unless they are real dates.
     startDate: isValidDate(initialStart) ? initialStart : '',
@@ -57,6 +61,10 @@ function BookingForm({ listing, initialStart = '', initialEnd = '', onSubmit }) 
       return
     }
 
+    if (!availability.ready || rangeUnavailable(availability.ranges, form.startDate, form.endDate)) {
+      setSubmitError(new Error(availability.ready ? 'Those dates are unavailable. Choose a different range.' : 'Wait for availability or retry the check.'))
+      return
+    }
     setErrors(found)
     setSubmitting(true)
     setSubmitError(null)
@@ -64,6 +72,7 @@ function BookingForm({ listing, initialStart = '', initialEnd = '', onSubmit }) 
       await onSubmit({ startDate: form.startDate, endDate: form.endDate, message: form.message.trim() })
     } catch (error) {
       setSubmitError(error)
+      if (error.status === 409) availability.retry()
     } finally {
       setSubmitting(false)
     }
@@ -71,6 +80,8 @@ function BookingForm({ listing, initialStart = '', initialEnd = '', onSubmit }) 
 
   return (
     <form className="booking-form" onSubmit={handleSubmit} noValidate aria-busy={submitting}>
+      <AvailabilityCalendar availability={availability} startDate={form.startDate} endDate={form.endDate}
+        onChange={(dates) => { setForm((current) => ({ ...current, ...dates })); setErrors({}); setSubmitError(null) }} />
       <div className="booking-dates">
         <label htmlFor="booking-start-date">
           <span id="booking-start-date-label">Start date</span>
@@ -103,9 +114,10 @@ function BookingForm({ listing, initialStart = '', initialEnd = '', onSubmit }) 
           placeholder="e.g. For a small indoor event" />
       </label>
 
+      {isValidDate(form.startDate) && isValidDate(form.endDate) && rangeUnavailable(availability.ranges, form.startDate, form.endDate) && <p className="field-error" role="alert">Those dates are unavailable. Choose a different range.</p>}
       <p className="booking-note">Payment is arranged directly with the owner.</p>
       {submitError && <p className="field-error" role="alert">Could not send request. {submitError.message}</p>}
-      <button type="submit" className="ds-button ds-button--primary" disabled={submitting}>
+      <button type="submit" className="ds-button ds-button--primary" disabled={submitting || !availability.ready || (isValidDate(form.startDate) && isValidDate(form.endDate) && rangeUnavailable(availability.ranges, form.startDate, form.endDate))}>
         {submitting ? 'Sending...' : 'Send request'}
       </button>
     </form>

@@ -14,7 +14,7 @@ const stored = {
   id: 5, ownerId: "owner-1", title: "Projector", category: "electronics", description: "HD projector",
   price: 5, image: "/p.png", rentalTerms: "Return clean", status: "published",
 };
-const PUBLIC_KEYS = ["category", "description", "id", "image", "ownerId", "price", "rentalTerms", "status", "title"];
+const PUBLIC_KEYS = ["category", "description", "id", "image", "ownerId", "price", "rentalTerms", "status", "title", "unavailableDates"];
 
 describe("Saved item responses (#215)", () => {
   it("returns the public Listing shape for both the new save (201) and the repeat save (200), like GET", async () => {

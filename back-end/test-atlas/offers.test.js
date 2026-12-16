@@ -165,7 +165,7 @@ describe("Atlas offer acceptance (#211, explicit opt-in)", function () {
     const results = await Promise.all([accept("owner-1", first), accept("owner-1", second)]);
     assert.deepEqual(results.map((result) => result.status).sort(), [201, 409]);
     const loser = results.find((result) => result.status === 409);
-    assert.equal(loser.body.error, "Those dates overlap another confirmed booking for this listing.");
+    assert.equal(loser.body.error, "Those dates are unavailable for this listing.");
     const statuses = [await storedOffer(first.offerId), await storedOffer(second.offerId)].map((offer) => offer.status).sort();
     assert.deepEqual(statuses, ["accepted", "pending"]);
     assert.equal(await models.Booking.countDocuments({ listingId: 1, startDate: { $in: [offerDates.startDate, offerDates.startDate.replace(/01$/, "02")] } }), 1);
