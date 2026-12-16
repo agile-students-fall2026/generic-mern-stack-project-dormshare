@@ -74,5 +74,29 @@ the non-secret results listed in the runbook's operator evidence handoff.
   that the recovery and verification limits use. Without it every user would look like
   the Docker gateway. Leave `TRUST_PROXY` empty for local development, where nothing
   sits in front of Express.
-- The default request body limit (1 MB) is used. Raise `client_max_body_size` only if
-  the app starts accepting larger uploads.
+- `client_max_body_size 6m` allows listing photo uploads (the app itself limits photos to 5 MB).
+
+## Listing photos (#290)
+
+- Formats: JPEG, PNG, WebP, up to 5 MB. The server re-encodes every photo as WebP (max 1600 px)
+  and strips metadata such as GPS.
+- Storage: files are on the Droplet disk in `/opt/dormshare/uploads/listings`, mounted into the
+  container at `/data/uploads`. They are not in Git, the image or MongoDB (only the URL path is).
+- Create the folder once, before the first deploy that includes this change:
+
+  ```bash
+  sudo mkdir -p /opt/dormshare/uploads
+  sudo chown 1000:1000 /opt/dormshare/uploads
+  ```
+
+- Photos survive `docker restart`, redeploys and rollbacks. Back up `/opt/dormshare/uploads`
+  with the rest of `/opt/dormshare`; photos can be private, so never copy them into the repo.
+- Old picsum image URLs can be replaced with the placeholder (dry run first):
+
+  The host does not load `/opt/dormshare/.env`, so run it inside the container, which has the
+  production environment:
+
+  ```bash
+  sudo docker exec dormshare node back-end/repair-listing-images.js
+  sudo docker exec dormshare node back-end/repair-listing-images.js --apply
+  ```

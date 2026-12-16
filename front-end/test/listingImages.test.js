@@ -31,3 +31,24 @@ test('missing or unsupported listing image sources use the placeholder', () => {
     assert.equal(listingImage(7003), placeholder)
   }
 })
+
+test('uploaded listing photos are used, and look-alike paths fall back to the placeholder', () => {
+  const photo = '/uploads/listings/0123456789abcdef0123456789abcdef.webp'
+  cacheListing({ id: 7010, image: photo })
+  assert.equal(listingImage(7010), photo)
+  for (const image of [
+    '/uploads/listings/../secret.webp',
+    '/uploads/listings/short.webp',
+    '/uploads/listings/0123456789abcdef0123456789abcdef.svg',
+    '/uploads/other/0123456789abcdef0123456789abcdef.webp',
+  ]) {
+    cacheListing({ id: 7011, image })
+    assert.equal(listingImage(7011), placeholder)
+  }
+})
+
+test('the dev server proxies uploaded photos to the back-end (#290)', async () => {
+  const { default: config } = await import('../vite.config.js')
+  assert.equal(config.server.proxy['/uploads'], 'http://127.0.0.1:3001')
+  assert.ok(config.server.proxy['/api'])
+})

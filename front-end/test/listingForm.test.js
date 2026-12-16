@@ -34,3 +34,16 @@ test('keeps free and decimal listings valid without changing form values', () =>
     assert.deepEqual(form, before)
   }
 })
+
+test('photo checks accept JPEG, PNG and WebP up to 5 MB and explain anything else', async () => {
+  const { validatePhotoFile, maxPhotoBytes } = await import('../src/pages/listings/listingForm.js')
+  assert.equal(validatePhotoFile(null), '')
+  for (const type of ['image/jpeg', 'image/png', 'image/webp']) {
+    assert.equal(validatePhotoFile({ type, size: 1000 }), '')
+  }
+  assert.equal(validatePhotoFile({ type: 'image/webp', size: maxPhotoBytes }), '')
+  assert.match(validatePhotoFile({ type: 'image/webp', size: maxPhotoBytes + 1 }), /5 MB/)
+  assert.match(validatePhotoFile({ type: 'image/gif', size: 1000 }), /JPEG, PNG or WebP/)
+  assert.match(validatePhotoFile({ type: 'image/svg+xml', size: 1000 }), /JPEG, PNG or WebP/)
+  assert.match(validatePhotoFile({ type: 'image/jpeg', size: 0 }), /empty/)
+})

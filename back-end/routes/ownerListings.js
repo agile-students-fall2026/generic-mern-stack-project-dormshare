@@ -1,5 +1,8 @@
 import { Router } from "express";
 import { body } from "express-validator";
+import multer from "multer";
+import { HttpError } from "../errors.js";
+import { maxPhotoBytes, placeholderImage } from "../services/listingPhotos.js";
 import { listingCategories, listingStatuses } from "../../shared/options.mjs";
 import { requireUser } from "../middleware/currentUser.js";
 import { isPositiveId, validateRequest } from "../middleware/validateRequest.js";
@@ -44,6 +47,25 @@ async function loadOwnerListing(request, response, next) {
   next();
 }
 
+const receivePhoto = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: maxPhotoBytes, files: 1, fields: 0, parts: 2 },
+}).single("photo");
+
+// Runs only after the owner has been identified and the listing is confirmed to be theirs,
+// so nobody else can make the server buffer an upload for a listing they do not own.
+function uploadPhoto(request, response, next) {
+  receivePhoto(request, response, (error) => {
+    if (!error) return next();
+    if (error instanceof multer.MulterError) {
+      return next(error.code === "LIMIT_FILE_SIZE"
+        ? new HttpError(413, "That photo is larger than 5 MB.")
+        : new HttpError(400, 'Send one photo in the "photo" field.'));
+    }
+    next(error);
+  });
+}
+
 // Mount before the public listing router so /mine is not treated as an item ID.
 ownerListingsRouter.get("/mine", requireUser, async (request, response) => {
   const database = request.app.locals.database;
@@ -67,7 +89,7 @@ ownerListingsRouter.post("/", requireUser, validateDetails, async (request, resp
     ...request.validated.body,
     id,
     ownerId: request.currentUserId,
-    image: `https://picsum.photos/seed/dormshare-${id}/320/240`,
+    image: placeholderImage,
     status: "draft",
   };
 
@@ -89,4 +111,32 @@ ownerListingsRouter.patch("/:id/status", requireUser, loadOwnerListing, validate
   request.ownerListing.status = request.validated.body.status;
   if (request.app.locals.database) await request.ownerListing.save();
   response.json(request.ownerListing);
+});
+
+// Photos are optional. A listing without one keeps the shared placeholder image.
+ownerListingsRouter.put("/:id/photo", requireUser, loadOwnerListing, uploadPhoto, async (request, response) => {
+  if (!request.file) throw new HttpError(400, "Choose a photo to upload.");
+  const photos = request.app.locals.listingPhotos;
+  const listing = request.ownerListing;
+  const previous = listing.image;
+  const url = await photos.save(request.file.buffer);
+  listing.image = url;
+  try {
+    if (request.app.locals.database) await listing.save();
+  } catch (error) {
+    await photos.remove(url);
+    throw error;
+  }
+  if (previous !== url) await photos.remove(previous);
+  response.json(listing);
+});
+
+ownerListingsRouter.delete("/:id/photo", requireUser, loadOwnerListing, async (request, response) => {
+  const photos = request.app.locals.listingPhotos;
+  const listing = request.ownerListing;
+  const previous = listing.image;
+  listing.image = placeholderImage;
+  if (request.app.locals.database) await listing.save();
+  await photos.remove(previous);
+  response.json(listing);
 });

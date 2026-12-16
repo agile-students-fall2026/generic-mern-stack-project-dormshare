@@ -20,3 +20,14 @@ export async function updateListing(id, details) {
 export async function updateListingStatus(id, status) {
   return cacheListing(await api(`/listings/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: { status } }))
 }
+
+// Photos are optional and sent after the listing details are saved (#290).
+export async function uploadListingPhoto(id, file) {
+  const body = new FormData()
+  body.set('photo', file)
+  return cacheListing(await api(`/listings/${encodeURIComponent(id)}/photo`, { method: 'PUT', body }))
+}
+
+export async function removeListingPhoto(id) {
+  return cacheListing(await api(`/listings/${encodeURIComponent(id)}/photo`, { method: 'DELETE' }))
+}

@@ -45,6 +45,11 @@ package-lock.json
 !/back-end/package-lock.json
 !/front-end/package-lock.json
 
+# Runtime listing photo uploads (#290); production uses a mounted folder
+# Default local folder is <repo>/uploads (back-end/app.js); back-end/uploads/ covers a custom path.
+/uploads/
+back-end/uploads/
+
 # Logs
 logs
 *.log

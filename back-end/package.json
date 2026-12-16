@@ -14,14 +14,17 @@
     "test": "mocha \"test/**/*.test.js\"",
     "test:atlas": "mocha \"test-atlas/**/*.test.js\"",
     "test:coverage": "c8 --all --include app.js --include errors.js --include \"middleware/**\" --include \"routes/**\" --include \"database/**\" --include \"models/**\" --include \"seed/**\" --include services/messageReferences.js --include services/accounts.js --include services/accountDirectory.js --include services/recovery.js --include services/persistedRecovery.js --include services/recoveryRepository.js --include services/verification.js --include services/verificationRepository.js --include services/tokens.js --include startServer.js --reporter=text mocha \"test/**/*.test.js\"",
-    "db:seed": "node seed-db.js"
+    "db:seed": "node seed-db.js",
+    "db:repair-listing-images": "node repair-listing-images.js"
   },
   "dependencies": {
     "dotenv": "^18.0.9",
     "express": "^5.3.0",
     "express-validator": "^7.3.2",
     "jose": "^6.2.19",
-    "mongoose": "^9.11.4"
+    "mongoose": "^9.11.4",
+    "multer": "^2.5.0",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "c8": "^12.0.0",

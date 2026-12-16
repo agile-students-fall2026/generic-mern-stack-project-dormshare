@@ -125,7 +125,7 @@ export function createListing(details) {
   const listing = {
     id,
     ownerId: CURRENT_USER_ID,
-    image: `https://picsum.photos/seed/dormshare-${id}/320/240`,
+    image: '/listing-images/placeholder.png',
     ...details,
     status: 'draft',
   }

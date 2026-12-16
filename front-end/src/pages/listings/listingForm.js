@@ -9,3 +9,15 @@ export function validateListingForm(form) {
   if (!form.rentalTerms.trim()) errors.rentalTerms = 'Add the rental terms.'
   return errors
 }
+
+export const photoTypes = ['image/jpeg', 'image/png', 'image/webp']
+export const maxPhotoBytes = 5 * 1024 * 1024
+
+// Quick check before uploading. The server validates the real image content again.
+export function validatePhotoFile(file) {
+  if (!file) return ''
+  if (!photoTypes.includes(file.type)) return 'Choose a JPEG, PNG or WebP photo.'
+  if (file.size > maxPhotoBytes) return 'Choose a photo smaller than 5 MB.'
+  if (file.size === 0) return 'That photo is empty. Choose another one.'
+  return ''
+}

@@ -82,7 +82,7 @@ describe("Owner listing routes (#106)", () => {
       });
       expect(response.status).to.equal(201);
       expect(response.body).to.deep.equal({
-        id: 5, ownerId: "owner-1", status: "draft", image: "https://picsum.photos/seed/dormshare-5/320/240",
+        id: 5, ownerId: "owner-1", status: "draft", image: "/listing-images/placeholder.png",
         title: "Desk fan", category: "Appliances", description: "Small fan.", price: 2.5, rentalTerms: "Return clean.",
       });
       expect(data.listings[0]).to.deep.equal(response.body);

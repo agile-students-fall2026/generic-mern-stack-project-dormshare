@@ -25,19 +25,24 @@ import { reviewsRouter } from "./routes/reviews.js";
 import { createNotificationsRouter } from "./routes/notifications.js";
 import { createAccounts } from "./services/accounts.js";
 import { createAccountDirectory } from "./services/accountDirectory.js";
+import { createListingPhotos, photoUrlPrefix } from "./services/listingPhotos.js";
 
 const frontendDist = fileURLToPath(new URL("../front-end/dist/", import.meta.url));
 const listingImages = fileURLToPath(
   new URL("../front-end/public/listing-images/", import.meta.url),
 );
+// Runtime uploads (#290). Production sets UPLOADS_DIR to a mounted host folder that survives
+// restarts, redeployments and rollbacks; this default is for local development only.
+const defaultUploads = fileURLToPath(new URL("../uploads/", import.meta.url));
 
-export function createApp({ store = createMemoryStore(), recovery, verification, demoLogin = false, database, accounts, tokens, trustProxy = false, frontendFolder = frontendDist } = {}) {
+export function createApp({ store = createMemoryStore(), recovery, verification, demoLogin = false, database, accounts, tokens, trustProxy = false, frontendFolder = frontendDist, uploadsDir = defaultUploads } = {}) {
   if (typeof tokens?.issue !== "function" || typeof tokens?.verify !== "function") throw new Error("Configure the JWT token service before creating the app.");
   const app = express();
   // Behind exactly this many reverse proxies (host Nginx, #262), request.ip is the client
   // address the proxy saw. Off by default so a direct client cannot spoof X-Forwarded-For.
   if (trustProxy) app.set("trust proxy", trustProxy);
   app.locals.tokens = tokens;
+  app.locals.listingPhotos = createListingPhotos({ directory: uploadsDir });
   app.locals.database = database;
   app.locals.auth = { credentials: new Map() };
   if (database && !database.models?.User && !accounts) throw new Error("Register the shared User model before creating the app.");
@@ -80,6 +85,11 @@ export function createApp({ store = createMemoryStore(), recovery, verification,
   app.use("/api", (_request, response) => {
     response.status(404).json({ error: "API route not found." });
   });
+  // Photos get random names, so each URL's content never changes and can be cached for a year.
+  app.use(photoUrlPrefix.slice(0, -1), express.static(app.locals.listingPhotos.folder, {
+    index: false, dotfiles: "ignore", maxAge: "365d", immutable: true,
+    setHeaders: (response) => response.set("X-Content-Type-Options", "nosniff"),
+  }), (_request, response) => { response.sendStatus(404); });
   app.use("/listing-images", express.static(listingImages), (_request, response) => {
     response.sendStatus(404);
   });
