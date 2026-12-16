@@ -28,10 +28,14 @@ function readStoredToken() {
   }
 }
 
-function saveToken(token) {
+// Storing a token always wins (a sign-in in this tab). Removing one only removes the token this
+// tab knew about, so a slow response or sign-out in an old tab cannot delete a newer session that
+// another tab stored meanwhile (#307).
+function saveToken(token, removeOnly = null) {
   try {
-    if (token) globalThis.localStorage?.setItem(SESSION_TOKEN_KEY, token)
-    else globalThis.localStorage?.removeItem(SESSION_TOKEN_KEY)
+    const storage = globalThis.localStorage
+    if (token) storage?.setItem(SESSION_TOKEN_KEY, token)
+    else if (removeOnly && storage?.getItem(SESSION_TOKEN_KEY) === removeOnly) storage.removeItem(SESSION_TOKEN_KEY)
   } catch {
     // Sign-in still works in memory when storage is unavailable.
   }
@@ -91,13 +95,14 @@ export function createAuthSession({
     onRestoration({ status, error })
   }
 
-  function installSession(nextToken, user, signInRequestId = 0) {
+  function installSession(nextToken, user, signInRequestId = 0, persist = true) {
     token = nextToken
     restorationToken = null
     loginRequestId = signInRequestId
     setSessionToken(token)
     setCurrentUserId(user.id)
-    saveToken(token)
+    // A restored token is already in storage. Rewriting it could replace a newer session.
+    if (persist) saveToken(token)
     onCurrentUser(user)
     finishRestoration()
   }
@@ -118,16 +123,46 @@ export function createAuthSession({
     finishRestoration('restoring')
     try {
       const { user } = await api('/users/me', { token: candidate })
-      if (current()) installSession(candidate, user)
+      if (!current()) return
+      // Another tab stored a different session while this one was restoring: follow it.
+      const stored = readStoredToken()
+      if (stored && stored !== candidate) {
+        syncFromStorage()
+        return
+      }
+      installSession(candidate, user, 0, false)
     } catch (error) {
       if (!current()) return
       if (error.status === 401) {
         clearSignedInSession()
+        // Only this tab's own token was removed. Anything left is another tab's newer session.
+        if (readStoredToken()) {
+          syncFromStorage()
+          return
+        }
         finishRestoration()
       } else {
         finishRestoration('error', 'Could not restore your session. Please try again.')
       }
     }
+  }
+
+  // Another tab signed in, out, or replaced the stored session. Follow it and abandon any
+  // restoration still running for the old token.
+  function syncFromStorage() {
+    const stored = readStoredToken()
+    if (stored === (token || restorationToken)) return
+    restorationRevision += 1
+    if (!stored) {
+      invalidatedThrough = ++lastRequestId
+      clearSignedInSession(false)
+      restorationToken = null
+      finishRestoration()
+      return
+    }
+    token = null
+    restorationToken = null
+    void retryRestoration()
   }
 
   function connect() {
@@ -137,9 +172,14 @@ export function createAuthSession({
       clearSignedInSession()
       finishRestoration()
     })
+    const onStorage = (event) => {
+      if (event.key === null || event.key === SESSION_TOKEN_KEY) syncFromStorage()
+    }
+    globalThis.addEventListener?.('storage', onStorage)
     void retryRestoration()
     return () => {
       unsubscribe()
+      globalThis.removeEventListener?.('storage', onStorage)
       if (revision === connectionRevision) restorationRevision += 1
     }
   }
@@ -291,6 +331,7 @@ export function createAuthSession({
   }
 
   function clearSignedInSession(removeStoredToken = true) {
+    const knownToken = token || restorationToken
     token = null
     loginRequestId = 0
 
@@ -299,7 +340,7 @@ export function createAuthSession({
     onCurrentUser(null)
     if (removeStoredToken) {
       restorationToken = null
-      saveToken(null)
+      saveToken(null, knownToken)
     }
   }
 
@@ -329,6 +370,7 @@ export function createAuthSession({
   return {
     connect,
     retryRestoration,
+    syncFromStorage,
     signUp,
     verifyEmail,
     resendVerification,

@@ -283,3 +283,83 @@ test('the sign-in token survives closing the browser and is cleared on sign out 
   reopened.actions.signOut()
   assert.equal(reopened.storage.getItem(TOKEN_KEY), null)
 })
+
+// Two tabs share localStorage but each has its own session object (#307).
+function twoTabs(t, tokenA) {
+  const a = setup(t, tokenA)
+  const b = setup(t)
+  globalThis.localStorage = a.storage
+  globalThis.sessionStorage = a.storage
+  return { a, b, storage: a.storage }
+}
+const bearer = (options) => options.headers?.Authorization
+
+test('an older tab cannot overwrite a newer session when its restoration succeeds late (#307)', async (t) => {
+  const { a, b, storage } = twoTabs(t, 'token-a')
+  const profileA = Promise.withResolvers()
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    if (path === '/api/auth/login') return Response.json({ token: 'token-b' })
+    if (path === '/api/users/me') return bearer(options) === 'Bearer token-a' ? profileA.promise : Response.json({ user: nextStudent })
+    return Response.json([])
+  })
+  const restoring = a.actions.retryRestoration()
+  await b.actions.signIn(nextStudent.email, 'synthetic-password')
+  assert.equal(storage.getItem(TOKEN_KEY), 'token-b')
+
+  profileA.resolve(Response.json({ user: student }))
+  await restoring
+  await tick()
+  await tick()
+  assert.equal(storage.getItem(TOKEN_KEY), 'token-b')
+  assert.deepEqual(a.user, nextStudent, 'the old tab follows the newer session')
+})
+
+test('an older tab cannot delete a newer session when its restoration is rejected late (#307)', async (t) => {
+  const { a, b, storage } = twoTabs(t, 'token-a')
+  const profileA = Promise.withResolvers()
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    if (path === '/api/auth/login') return Response.json({ token: 'token-b' })
+    if (path === '/api/users/me') return bearer(options) === 'Bearer token-a' ? profileA.promise : Response.json({ user: nextStudent })
+    return Response.json([])
+  })
+  const restoring = a.actions.retryRestoration()
+  await b.actions.signIn(nextStudent.email, 'synthetic-password')
+
+  profileA.resolve(Response.json({ error: 'Invalid or expired session.' }, { status: 401 }))
+  await restoring
+  await tick()
+  await tick()
+  assert.equal(storage.getItem(TOKEN_KEY), 'token-b')
+  assert.deepEqual(a.user, nextStudent)
+})
+
+test('a tab follows another tab that signs out or signs in (#307)', async (t) => {
+  const { a, storage } = twoTabs(t, 'token-a')
+  t.mock.method(globalThis, 'fetch', async (path, options) =>
+    path === '/api/users/me'
+      ? Response.json({ user: bearer(options) === 'Bearer token-b' ? nextStudent : student })
+      : Response.json([]))
+  await a.actions.retryRestoration()
+  assert.deepEqual(a.user, student)
+
+  storage.removeItem(TOKEN_KEY) // another tab signed out
+  a.actions.syncFromStorage()
+  assert.equal(a.user, null)
+  assert.equal(a.state.status, 'ready')
+
+  storage.setItem(TOKEN_KEY, 'token-b') // another tab signed in
+  a.actions.syncFromStorage()
+  await tick()
+  await tick()
+  assert.deepEqual(a.user, nextStudent)
+})
+
+test('signing out in an older tab leaves a newer tab\'s session stored (#307)', async (t) => {
+  const { a, b, storage } = twoTabs(t, 'token-a')
+  t.mock.method(globalThis, 'fetch', async (path) =>
+    path === '/api/auth/login' ? Response.json({ token: 'token-b' }) : Response.json({ user: path === '/api/users/me' ? nextStudent : [] }))
+  await a.actions.retryRestoration()
+  await b.actions.signIn(nextStudent.email, 'synthetic-password')
+  a.actions.signOut()
+  assert.equal(storage.getItem(TOKEN_KEY), 'token-b')
+})
