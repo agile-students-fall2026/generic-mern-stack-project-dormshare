@@ -95,6 +95,29 @@ try {
     }
   })
 
+  await scenario('sign-in returns to the protected page that was requested, with query and hash (#307)', async (page) => {
+    await page.goto(`${origin}/inbox?source=review#latest`)
+    await page.waitForURL('**/login')
+    await page.getByLabel('Sample user', { exact: true }).selectOption('owner-1')
+    await page.getByRole('button', { name: 'Sign in to demo', exact: true }).click()
+    await page.waitForFunction(() => location.pathname === '/inbox' && location.search === '?source=review' && location.hash === '#latest')
+  })
+
+  await scenario('the header stays neutral while a stored session is being restored (#307)', async (page) => {
+    await page.goto(`${origin}/login`)
+    await demo(page)
+    let release
+    const held = new Promise((resolve) => { release = resolve })
+    await page.route('**/api/users/me', async (route) => { await held; await route.continue() })
+    await page.goto(`${origin}/profile`)
+    await page.getByText('Restoring your session...').waitFor()
+    assert.equal(await page.getByRole('link', { name: 'DormShare', exact: true }).count(), 0)
+    assert.equal(await page.getByRole('navigation', { name: 'Desktop navigation' }).count(), 0)
+    release()
+    await page.getByRole('navigation', { name: 'Desktop navigation' }).waitFor({ state: 'attached' })
+    assert.equal(await page.getByRole('link', { name: 'DormShare', exact: true }).getAttribute('href'), '/browse')
+  })
+
   await scenario('anonymous browsing avoids saved-item requests and private routes require sign-in', async (page) => {
     const saved = []
     page.on('request', (request) => { if (new URL(request.url()).pathname === '/api/saved-items') saved.push(request.url()) })
