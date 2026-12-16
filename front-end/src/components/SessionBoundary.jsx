@@ -1,9 +1,11 @@
 import { useContext, useState } from 'react'
-import { Navigate, Outlet } from 'react-router-dom'
+import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { AuthContext } from '../context/AuthContext'
+import { returnPathOf } from '../context/returnTo.js'
 
 export default function SessionBoundary({ requireUser = false }) {
   const { currentUser, restoration, retryRestoration, signOut } = useContext(AuthContext)
+  const location = useLocation()
 
   if (restoration.status !== 'ready') {
     return (
@@ -21,7 +23,8 @@ export default function SessionBoundary({ requireUser = false }) {
     )
   }
 
-  if (requireUser && !currentUser) return <Navigate to="/login" replace />
+  // Remember the page they asked for, including its query and hash, so sign-in can return there.
+  if (requireUser && !currentUser) return <Navigate to="/login" replace state={{ from: returnPathOf(location) }} />
   return <Outlet />
 }
 
