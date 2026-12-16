@@ -13,6 +13,7 @@ const tick = () => new Promise(setImmediate)
 
 function setup(t, storedToken = null) {
   const previous = globalThis.sessionStorage
+  const previousLocal = globalThis.localStorage
   const values = new Map(storedToken ? [[TOKEN_KEY, storedToken]] : [])
   const storage = {
     getItem: (key) => values.get(key) ?? null,
@@ -20,6 +21,7 @@ function setup(t, storedToken = null) {
     removeItem: (key) => values.delete(key),
   }
   globalThis.sessionStorage = storage
+  globalThis.localStorage = storage // the sign-in token now lives in localStorage (#307)
   setSessionToken(null)
   setCurrentUserId(null)
   let user = null
@@ -35,6 +37,8 @@ function setup(t, storedToken = null) {
     setCurrentUserId(null)
     if (previous === undefined) delete globalThis.sessionStorage
     else globalThis.sessionStorage = previous
+    if (previousLocal === undefined) delete globalThis.localStorage
+    else globalThis.localStorage = previousLocal
   })
   return { actions, storage, get user() { return user }, get pending() { return pending }, get state() { return restoration } }
 }
@@ -230,7 +234,11 @@ test('active session rejection clears token and identity but preserves pending v
 test('unavailable storage still allows in-memory sign-in and sign-out', async (t) => {
   const session = setup(t)
   Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, get() { throw new Error('Storage blocked') } })
-  t.after(() => { Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, writable: true, value: undefined }) })
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('Storage blocked') } })
+  t.after(() => {
+    Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, writable: true, value: undefined })
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, writable: true, value: undefined })
+  })
   t.mock.method(globalThis, 'fetch', async (path) => Response.json(path === '/api/auth/login' ? { token: 'memory-token' } : { user: student }))
   await session.actions.retryRestoration()
   await session.actions.signIn(student.email, 'synthetic-password')
@@ -257,4 +265,144 @@ test('a temporary failure can retry an in-memory token when storage is blocked',
   failing = false
   await session.actions.retryRestoration()
   assert.deepEqual(session.user, student)
+})
+
+test('the sign-in token survives closing the browser and is cleared on sign out (#307)', async (t) => {
+  const first = setup(t)
+  t.mock.method(globalThis, 'fetch', async (path) => Response.json(path === '/api/auth/login' ? { token: 'three-day-token' } : { user: student }))
+  await first.actions.signIn(student.email, 'synthetic-password')
+  assert.equal(first.storage.getItem(TOKEN_KEY), 'three-day-token')
+
+  // Closing the browser clears per-tab sessionStorage but keeps localStorage.
+  const kept = new Map([[TOKEN_KEY, first.storage.getItem(TOKEN_KEY)]])
+  const reopened = setup(t, kept.get(TOKEN_KEY))
+  await reopened.actions.retryRestoration()
+  assert.deepEqual(reopened.user, student)
+  assert.equal(reopened.state.status, 'ready')
+
+  reopened.actions.signOut()
+  assert.equal(reopened.storage.getItem(TOKEN_KEY), null)
+})
+
+// Two tabs share localStorage but each has its own session object (#307).
+function twoTabs(t, tokenA) {
+  const a = setup(t, tokenA)
+  const b = setup(t)
+  globalThis.localStorage = a.storage
+  globalThis.sessionStorage = a.storage
+  return { a, b, storage: a.storage }
+}
+const bearer = (options) => options.headers?.Authorization
+
+test('an older tab cannot overwrite a newer session when its restoration succeeds late (#307)', async (t) => {
+  const { a, b, storage } = twoTabs(t, 'token-a')
+  const profileA = Promise.withResolvers()
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    if (path === '/api/auth/login') return Response.json({ token: 'token-b' })
+    if (path === '/api/users/me') return bearer(options) === 'Bearer token-a' ? profileA.promise : Response.json({ user: nextStudent })
+    return Response.json([])
+  })
+  const restoring = a.actions.retryRestoration()
+  await b.actions.signIn(nextStudent.email, 'synthetic-password')
+  assert.equal(storage.getItem(TOKEN_KEY), 'token-b')
+
+  profileA.resolve(Response.json({ user: student }))
+  await restoring
+  await tick()
+  await tick()
+  assert.equal(storage.getItem(TOKEN_KEY), 'token-b')
+  assert.deepEqual(a.user, nextStudent, 'the old tab follows the newer session')
+})
+
+test('an older tab cannot delete a newer session when its restoration is rejected late (#307)', async (t) => {
+  const { a, b, storage } = twoTabs(t, 'token-a')
+  const profileA = Promise.withResolvers()
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    if (path === '/api/auth/login') return Response.json({ token: 'token-b' })
+    if (path === '/api/users/me') return bearer(options) === 'Bearer token-a' ? profileA.promise : Response.json({ user: nextStudent })
+    return Response.json([])
+  })
+  const restoring = a.actions.retryRestoration()
+  await b.actions.signIn(nextStudent.email, 'synthetic-password')
+
+  profileA.resolve(Response.json({ error: 'Invalid or expired session.' }, { status: 401 }))
+  await restoring
+  await tick()
+  await tick()
+  assert.equal(storage.getItem(TOKEN_KEY), 'token-b')
+  assert.deepEqual(a.user, nextStudent)
+})
+
+test('a tab follows another tab that signs out or signs in (#307)', async (t) => {
+  const { a, storage } = twoTabs(t, 'token-a')
+  t.mock.method(globalThis, 'fetch', async (path, options) =>
+    path === '/api/users/me'
+      ? Response.json({ user: bearer(options) === 'Bearer token-b' ? nextStudent : student })
+      : Response.json([]))
+  await a.actions.retryRestoration()
+  assert.deepEqual(a.user, student)
+
+  storage.removeItem(TOKEN_KEY) // another tab signed out
+  a.actions.syncFromStorage()
+  assert.equal(a.user, null)
+  assert.equal(a.state.status, 'ready')
+
+  storage.setItem(TOKEN_KEY, 'token-b') // another tab signed in
+  a.actions.syncFromStorage()
+  await tick()
+  await tick()
+  assert.deepEqual(a.user, nextStudent)
+})
+
+test('signing out in an older tab leaves a newer tab\'s session stored (#307)', async (t) => {
+  const { a, b, storage } = twoTabs(t, 'token-a')
+  t.mock.method(globalThis, 'fetch', async (path) =>
+    path === '/api/auth/login' ? Response.json({ token: 'token-b' }) : Response.json({ user: path === '/api/users/me' ? nextStudent : [] }))
+  await a.actions.retryRestoration()
+  await b.actions.signIn(nextStudent.email, 'synthetic-password')
+  a.actions.signOut()
+  assert.equal(storage.getItem(TOKEN_KEY), 'token-b')
+})
+
+test('a sign-in started before another tab\'s session was adopted cannot replace it (#307)', async (t) => {
+  const { a, b, storage } = twoTabs(t)
+  const slowLogin = Promise.withResolvers()
+  let logins = 0
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    if (path === '/api/auth/login') return (logins += 1) === 1 ? slowLogin.promise : Response.json({ token: 'token-b' })
+    if (path === '/api/users/me') return Response.json({ user: bearer(options) === 'Bearer token-b' ? nextStudent : student })
+    return Response.json([])
+  })
+  const olderSignIn = a.actions.signIn(student.email, 'synthetic-password')
+  await tick()
+  await b.actions.signIn(nextStudent.email, 'synthetic-password')
+  a.actions.syncFromStorage() // what the storage event does in tab A
+  await tick()
+  await tick()
+  assert.deepEqual(a.user, nextStudent)
+
+  slowLogin.resolve(Response.json({ token: 'token-a' }))
+  await assert.rejects(olderSignIn, /Session changed/)
+  assert.equal(storage.getItem(TOKEN_KEY), 'token-b')
+  assert.deepEqual(a.user, nextStudent)
+})
+
+test('a password-reset cleanup captured before another tab\'s session was adopted cannot clear it (#307)', async (t) => {
+  const { a, b, storage } = twoTabs(t, 'token-a')
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    if (path === '/api/auth/login') return Response.json({ token: 'token-b' })
+    if (path === '/api/users/me') return Response.json({ user: bearer(options) === 'Bearer token-b' ? nextStudent : student })
+    return Response.json([])
+  })
+  await a.actions.retryRestoration()
+  const olderResetCleanup = a.actions.prepareResetSignOut(student.email)
+  await b.actions.signIn(nextStudent.email, 'synthetic-password')
+  a.actions.syncFromStorage()
+  await tick()
+  await tick()
+  assert.deepEqual(a.user, nextStudent)
+
+  olderResetCleanup()
+  assert.equal(storage.getItem(TOKEN_KEY), 'token-b')
+  assert.deepEqual(a.user, nextStudent)
 })

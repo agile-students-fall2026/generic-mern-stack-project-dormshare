@@ -65,6 +65,12 @@ try {
     await page.waitForURL('**/browse')
     await page.getByRole('heading', { name: 'Listings', exact: true }).waitFor()
   }
+  // Signed-in visitors are sent away from /login, so sign out before using another account.
+  async function switchAccount(page, id) {
+    await page.locator('.ds-navbar-signout').click()
+    await page.waitForURL(`${origin}/`)
+    await demo(page, id)
+  }
   const state = (page) => page.evaluate(async () => {
     const cache = await import('/src/services/mockDataService.js')
     return { id: cache.CURRENT_USER_ID, rentals: cache.getRentals(), chats: cache.getConversations() }
@@ -79,10 +85,43 @@ try {
     await page.getByRole('heading', { name: 'Profile', exact: true }).waitFor({ timeout: 5000 })
     assert.equal(new URL(page.url()).pathname, '/profile')
     assert.equal((await state(page)).id, 'owner-1')
-    assert.ok(await page.evaluate((key) => sessionStorage.getItem(key), tokenKey))
+    assert.ok(await page.evaluate((key) => localStorage.getItem(key), tokenKey))
     await page.locator('main').getByRole('button', { name: 'Sign out', exact: true }).click()
-    assert.equal(await page.evaluate((key) => sessionStorage.getItem(key), tokenKey), null)
+    assert.equal(await page.evaluate((key) => localStorage.getItem(key), tokenKey), null)
     assert.deepEqual((await state(page)).rentals, [])
+  })
+
+  await scenario('a signed-in visitor skips the landing, login and signup pages and keeps the nav bar (#307)', async (page) => {
+    await page.goto(`${origin}/login`)
+    await demo(page)
+    for (const path of ['/', '/login', '/signup']) {
+      await page.goto(`${origin}${path}`)
+      await page.waitForURL('**/browse')
+      await page.getByRole('navigation', { name: 'Desktop navigation' }).waitFor({ state: 'attached' })
+    }
+  })
+
+  await scenario('sign-in returns to the protected page that was requested, with query and hash (#307)', async (page) => {
+    await page.goto(`${origin}/inbox?source=review#latest`)
+    await page.waitForURL('**/login')
+    await page.getByLabel('Sample user', { exact: true }).selectOption('owner-1')
+    await page.getByRole('button', { name: 'Sign in to demo', exact: true }).click()
+    await page.waitForFunction(() => location.pathname === '/inbox' && location.search === '?source=review' && location.hash === '#latest')
+  })
+
+  await scenario('the header stays neutral while a stored session is being restored (#307)', async (page) => {
+    await page.goto(`${origin}/login`)
+    await demo(page)
+    let release
+    const held = new Promise((resolve) => { release = resolve })
+    await page.route('**/api/users/me', async (route) => { await held; await route.continue() })
+    await page.goto(`${origin}/profile`)
+    await page.getByText('Restoring your session...').waitFor()
+    assert.equal(await page.getByRole('link', { name: 'DormShare', exact: true }).count(), 0)
+    assert.equal(await page.getByRole('navigation', { name: 'Desktop navigation' }).count(), 0)
+    release()
+    await page.getByRole('navigation', { name: 'Desktop navigation' }).waitFor({ state: 'attached' })
+    assert.equal(await page.getByRole('link', { name: 'DormShare', exact: true }).getAttribute('href'), '/browse')
   })
 
   await scenario('anonymous browsing avoids saved-item requests and private routes require sign-in', async (page) => {
@@ -110,12 +149,12 @@ try {
   await scenario('failed restoration retains storage, supports retry and leaves recovery reachable', async (page) => {
     await page.goto(`${origin}/login`)
     await demo(page)
-    const token = await page.evaluate((key) => sessionStorage.getItem(key), tokenKey)
+    const token = await page.evaluate((key) => localStorage.getItem(key), tokenKey)
     let failing = true
     await page.route('**/api/users/me', (route) => failing ? route.fulfill({ status: 503, json: { error: 'Unavailable.' } }) : route.continue())
     await page.goto(`${origin}/profile`)
     await page.getByRole('button', { name: 'Try again', exact: true }).waitFor()
-    assert.equal(await page.evaluate((key) => sessionStorage.getItem(key), tokenKey), token)
+    assert.equal(await page.evaluate((key) => localStorage.getItem(key), tokenKey), token)
     assert.equal((await state(page)).id, null)
     await navigate(page, '/forgot-password')
     await page.getByRole('heading', { name: 'Forgot your password?', exact: true }).waitFor()
@@ -153,7 +192,7 @@ try {
     await page.goto(`${origin}/profile`)
     await page.getByRole('button', { name: 'Continue signed out', exact: true }).click()
     await page.waitForURL('**/login')
-    assert.equal(await page.evaluate((key) => sessionStorage.getItem(key), tokenKey), null)
+    assert.equal(await page.evaluate((key) => localStorage.getItem(key), tokenKey), null)
     assert.equal((await state(page)).id, null)
   })
 
@@ -168,7 +207,7 @@ try {
     await page.getByRole('button', { name: 'Save item: Projector', exact: true }).click()
     assert.equal((await rejected).status(), 401)
     await page.waitForFunction(async () => (await import('/src/services/mockDataService.js')).CURRENT_USER_ID === null)
-    assert.equal(await page.evaluate((key) => sessionStorage.getItem(key), tokenKey), null)
+    assert.equal(await page.evaluate((key) => localStorage.getItem(key), tokenKey), null)
     assert.deepEqual((await state(page)).rentals, [])
     assert.deepEqual((await state(page)).chats, [])
   })
@@ -176,11 +215,11 @@ try {
   await scenario('expired stored JWT cannot reopen a private page', async (page) => {
     await page.goto(`${origin}/login`)
     await demo(page)
-    now += 3600001
+    now += 3 * 24 * 3600 * 1000 + 1
     try {
       await page.goto(`${origin}/profile`)
       await page.waitForURL('**/login')
-      assert.equal(await page.evaluate((key) => sessionStorage.getItem(key), tokenKey), null)
+      assert.equal(await page.evaluate((key) => localStorage.getItem(key), tokenKey), null)
       assert.equal((await state(page)).id, null)
     } finally { now = Date.now() }
   })
@@ -192,11 +231,11 @@ try {
     owner.authVersion = (owner.authVersion ?? 0) + 1
     await page.goto(`${origin}/profile`)
     await page.waitForURL('**/login')
-    assert.equal(await page.evaluate((key) => sessionStorage.getItem(key), tokenKey), null)
-    await page.evaluate((key) => sessionStorage.setItem(key, 'not-a-valid-jwt'), tokenKey)
+    assert.equal(await page.evaluate((key) => localStorage.getItem(key), tokenKey), null)
+    await page.evaluate((key) => localStorage.setItem(key, 'not-a-valid-jwt'), tokenKey)
     await page.goto(`${origin}/profile`)
     await page.waitForURL('**/login')
-    assert.equal(await page.evaluate((key) => sessionStorage.getItem(key), tokenKey), null)
+    assert.equal(await page.evaluate((key) => localStorage.getItem(key), tokenKey), null)
   })
 
   await scenario('registered sign-in and direct setup refresh preserve profile navigation', async (page) => {
@@ -276,7 +315,7 @@ try {
     })
     await page.getByRole('button', { name: 'Save item: Projector', exact: true }).click()
     await started.promise
-    await demo(page, 'student-2')
+    await switchAccount(page, 'student-2')
     release.resolve()
     await finished.promise
     await navigate(page, '/renter-dashboard')
@@ -300,7 +339,7 @@ try {
     })
     await demo(page)
     await started.promise
-    await demo(page, 'student-2')
+    await switchAccount(page, 'student-2')
     release.resolve()
     await finished.promise
     await navigate(page, '/renter-dashboard')

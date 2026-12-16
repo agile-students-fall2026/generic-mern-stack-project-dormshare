@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom'
 
 import Navbar from './components/Navbar'
 import MockData from './components/MockData'
-import SessionBoundary from './components/SessionBoundary.jsx'
+import SessionBoundary, { GuestOnly } from './components/SessionBoundary.jsx'
 import SavedItemsProvider from './context/SavedItemsProvider.jsx'
 
 import Welcome from './pages/auth/Welcome'
@@ -51,11 +51,13 @@ function App() {
       <Routes>
         <Route element={<SavedItemsProvider />}>
           {/* Authentication */}
-          <Route path="/" element={<Welcome />} />
-          <Route path="/login" element={<Login />} />
+          <Route element={<SessionBoundary />}>
+            <Route path="/" element={<GuestOnly><Welcome /></GuestOnly>} />
+            <Route path="/login" element={<GuestOnly><Login /></GuestOnly>} />
+            <Route path="/signup" element={<GuestOnly><Signup /></GuestOnly>} />
+          </Route>
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
-          <Route path="/signup" element={<Signup />} />
           <Route path="/verify-email" element={<VerifyEmail />} />
           <Route element={<SessionBoundary />}>
             <Route element={<SessionBoundary requireUser />}>
