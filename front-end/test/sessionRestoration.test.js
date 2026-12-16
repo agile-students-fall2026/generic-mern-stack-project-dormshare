@@ -363,3 +363,46 @@ test('signing out in an older tab leaves a newer tab\'s session stored (#307)', 
   a.actions.signOut()
   assert.equal(storage.getItem(TOKEN_KEY), 'token-b')
 })
+
+test('a sign-in started before another tab\'s session was adopted cannot replace it (#307)', async (t) => {
+  const { a, b, storage } = twoTabs(t)
+  const slowLogin = Promise.withResolvers()
+  let logins = 0
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    if (path === '/api/auth/login') return (logins += 1) === 1 ? slowLogin.promise : Response.json({ token: 'token-b' })
+    if (path === '/api/users/me') return Response.json({ user: bearer(options) === 'Bearer token-b' ? nextStudent : student })
+    return Response.json([])
+  })
+  const olderSignIn = a.actions.signIn(student.email, 'synthetic-password')
+  await tick()
+  await b.actions.signIn(nextStudent.email, 'synthetic-password')
+  a.actions.syncFromStorage() // what the storage event does in tab A
+  await tick()
+  await tick()
+  assert.deepEqual(a.user, nextStudent)
+
+  slowLogin.resolve(Response.json({ token: 'token-a' }))
+  await assert.rejects(olderSignIn, /Session changed/)
+  assert.equal(storage.getItem(TOKEN_KEY), 'token-b')
+  assert.deepEqual(a.user, nextStudent)
+})
+
+test('a password-reset cleanup captured before another tab\'s session was adopted cannot clear it (#307)', async (t) => {
+  const { a, b, storage } = twoTabs(t, 'token-a')
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    if (path === '/api/auth/login') return Response.json({ token: 'token-b' })
+    if (path === '/api/users/me') return Response.json({ user: bearer(options) === 'Bearer token-b' ? nextStudent : student })
+    return Response.json([])
+  })
+  await a.actions.retryRestoration()
+  const olderResetCleanup = a.actions.prepareResetSignOut(student.email)
+  await b.actions.signIn(nextStudent.email, 'synthetic-password')
+  a.actions.syncFromStorage()
+  await tick()
+  await tick()
+  assert.deepEqual(a.user, nextStudent)
+
+  olderResetCleanup()
+  assert.equal(storage.getItem(TOKEN_KEY), 'token-b')
+  assert.deepEqual(a.user, nextStudent)
+})
