@@ -20,6 +20,17 @@ export function getReputation(userId) {
   return api(`/users/${encodeURIComponent(userId)}/reputation`)
 }
 
+// Short rating line for a user, e.g. "4.7 / 5 · 3 reviews" (the same "/ 5" style as the
+// reputation page). Averages show one decimal; nobody reviewed yet means no number.
+export function formatRatingSummary(reputation) {
+  const count = reputation?.reviews?.length ?? 0
+  const average = reputation?.averageRating
+  if (!count || typeof average !== 'number' || !Number.isFinite(average)) {
+    return { rated: false, text: 'No reviews yet' }
+  }
+  return { rated: true, text: `${average.toFixed(1)} / 5 · ${count} ${count === 1 ? 'review' : 'reviews'}` }
+}
+
 // Return the current signed-in user's review, or null.
 // The backend derives the reviewer from the session.
 export function getReviewForBooking(bookingId) {
