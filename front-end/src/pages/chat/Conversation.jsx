@@ -4,6 +4,7 @@ import OfferForm from './OfferForm'
 import MessageReference from '../../components/MessageReference.jsx'
 import { createChatSync, draftAfterSend, referenceAfterSend } from './conversationState'
 import { useAutoRefresh } from './useAutoRefresh'
+import { useReadMessageAlert } from './useReadMessageAlert.js'
 import { CURRENT_USER_ID, formatDate, getListing } from '../../services/bookings'
 import ListingImage from '../../components/ListingImage.jsx'
 import { formatSentAt, getLatestOffer, getOtherParticipant, getPendingOffer } from '../../services/chat'
@@ -74,6 +75,7 @@ function ConversationView({ initialConversation, initialReference, participants 
     return () => { active.current = false }
   }, [])
   const [conversation, setConversation] = useState(initialConversation)
+  useReadMessageAlert(conversation)
   const [draft, setDraft] = useState('')
   const [reference, setReference] = useState(initialReference ?? null)
   const consumeEntryReference = () => navigate(`${location.pathname}${location.search}`, {

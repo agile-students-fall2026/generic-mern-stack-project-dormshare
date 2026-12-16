@@ -11,9 +11,14 @@ import { confirmReturnRequest } from '../src/services/bookingsApi.js'
 import {
   getNotifications, getUnreadCount, markAllNotificationsRead,
   markNotificationRead, markNotificationUnread,
+  subscribeNotificationChanges,
 } from '../src/services/notifications.js'
+import { conversationAlertId, unreadCounts } from '../src/services/unreadActivity.js'
 
 test('notifications load, persist read state, and isolate users through Express', async (t) => {
+  const changes = []
+  const unsubscribe = subscribeNotificationChanges((change) => changes.push(change))
+  t.after(unsubscribe)
   const data = mockData()
   data.rentals.push({ ...data.rentals[0], id: 102, status: 'requested' })
   const app = createApp({ store: { load: async () => data } })
@@ -38,8 +43,13 @@ test('notifications load, persist read state, and isolate users through Express'
   assert.equal((await markNotificationUnread(requested.id)).isRead, false)
   assert.equal((await getNotifications()).find((item) => item.id === requested.id).isRead, false)
   assert.ok((await markAllNotificationsRead()).every((item) => item.isRead))
+  assert.equal(changes.length, 3)
+  assert.equal(changes[0].notification.isRead, true)
+  assert.equal(changes[1].notification.isRead, false)
+  assert.ok(changes[2].notifications.every((item) => item.isRead))
   assert.equal(await getUnreadCount(), 0)
   await assert.rejects(markNotificationRead('message-1-1'), { status: 404 })
+  assert.equal(changes.length, 3, 'failed writes never change the badges')
 
   data.rentals.at(-1).status = 'confirmed'
   const changed = await getNotifications()
@@ -67,6 +77,38 @@ test('notification API failures are surfaced instead of falling back to mock dat
   await assert.rejects(getNotifications(), {
     name: 'ApiError', status: 503, message: 'Notifications unavailable.',
   })
+})
+
+test('reading a loaded conversation clears only that alert, never an unseen newer reply', async (t) => {
+  const data = mockData()
+  const app = createApp({ store: { load: async () => data } })
+  const server = await startTestServer(app)
+  const nativeFetch = globalThis.fetch
+  t.after(async () => {
+    globalThis.fetch = nativeFetch
+    setSessionToken(null)
+    await server.close()
+  })
+  globalThis.fetch = (url, options) => nativeFetch(new URL(url, server.baseUrl), options)
+  setSessionToken(await fixtureToken(app, 'student-2'))
+  const loaded = structuredClone(data.conversations[0])
+  const firstId = conversationAlertId(loaded, 'student-2')
+  assert.equal(unreadCounts(await getNotifications()).messages, 1)
+  // Loading the inbox/notifications has no write side effect.
+  assert.equal(unreadCounts(await getNotifications()).messages, 1)
+  await markNotificationRead(firstId)
+  assert.equal(unreadCounts(await getNotifications()).messages, 0)
+  await markNotificationUnread(firstId)
+  setSessionToken(await fixtureToken(app, 'owner-1'))
+  await sendChatMessage(loaded.id, 'A newer reply that is not loaded yet')
+  setSessionToken(await fixtureToken(app, 'student-2'))
+  await assert.rejects(markNotificationRead(firstId), { status: 404 })
+  const fresh = await getNotifications()
+  assert.equal(unreadCounts(fresh).messages, 1)
+  const nextId = conversationAlertId(data.conversations[0], 'student-2')
+  assert.notEqual(nextId, firstId)
+  await markNotificationRead(nextId)
+  assert.equal(unreadCounts(await getNotifications()).messages, 0)
 })
 
 test('confirming a return updates server notifications', async (t) => {
