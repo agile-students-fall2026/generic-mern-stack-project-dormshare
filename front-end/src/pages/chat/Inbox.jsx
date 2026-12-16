@@ -6,7 +6,7 @@ import { CURRENT_USER_ID, formatDate, getListing } from '../../services/bookings
 import ListingImage from '../../components/ListingImage.jsx'
 import { formatSentAt, getChatAvailability, getInboxRowLabels, getLastMessage, getOtherParticipant } from '../../services/chat'
 import { fetchConversations, loadConversations } from '../../services/chatApi'
-import { cacheConversations, getItemRequests } from '../../services/mockDataService'
+import { cacheConversations } from '../../services/mockDataService'
 import '../../styles/messages.css'
 import './chat.css'
 
@@ -63,9 +63,6 @@ function ConversationList() {
     setResult((current) => (current?.conversations ? { conversations } : current))
   })
 
-  // Read once per render, not per row: each call copies every cached request.
-  const itemRequests = result?.conversations ? getItemRequests() : []
-
   return (
     <main className="ds-page ds-messages chat-page">
       <h1 className="ds-heading">Messages</h1>
@@ -89,7 +86,7 @@ function ConversationList() {
           const other = getOtherParticipant(c, CURRENT_USER_ID)
           const last = getLastMessage(c)
           const labels = getInboxRowLabels(c, listing, other)
-          const unavailable = getChatAvailability(c, listing, itemRequests)
+          const unavailable = getChatAvailability(c)
           return (
             <Link key={c.id} to={`/inbox?conversation=${c.id}`} className={`ds-message-surface chat-card chat-row${unavailable ? ' chat-row--unavailable' : ''}`}>
               {c.listingId != null && <ListingImage listingId={c.listingId} alt={listing?.title ?? ''} />}

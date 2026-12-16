@@ -32,17 +32,16 @@ export function getInboxRowLabels(conversation, listing, other) {
   return { heading: listing?.title ?? 'Listing unavailable', subheading: name }
 }
 
-// Why a chat's item is gone, or null when it is still up. A chat stays in the inbox
-// and can still be opened; the row is only marked. An owner pausing or unpublishing
-// the listing (or it no longer loading) marks it, and so does the requester closing
-// the item request this chat answered. Publishing the listing again clears the mark.
-export function getChatAvailability(conversation, listing, itemRequests = []) {
-  if (conversation.listingId == null) return null
-  if (listing?.status !== 'published') return 'Item no longer available'
-  const closedRequest = itemRequests.some((request) => request.status === 'closed' &&
-    request.responses?.some((response) => sameId(response.conversationId, conversation.id)))
-  return closedRequest ? 'Request closed' : null
+// Inbox mark for a chat whose item was taken down, or null when it is still up. The
+// server sends `availability` fresh with every inbox load and refresh, so a pause,
+// republish or closed request by the other person shows without signing in again.
+// The chat stays in the inbox and can still be opened; the row is only marked.
+const AVAILABILITY_LABELS = {
+  listing_unavailable: 'Item no longer available',
+  request_closed: 'Request closed',
 }
+
+export const getChatAvailability = (conversation) => AVAILABILITY_LABELS[conversation?.availability] ?? null
 
 export const getPendingOffer = (conversation) =>
   conversation.messages.findLast((m) => m.type === 'offer' && m.status === 'pending')

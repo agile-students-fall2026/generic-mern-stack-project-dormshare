@@ -216,6 +216,16 @@ export async function findListing(app, id) {
   return data.listings.find((listing) => listing.id === id) ?? null;
 }
 
+// Current status of each listing, read fresh for the inbox.
+export async function listingStatuses(app, ids) {
+  if (!ids.length) return new Map();
+  const Listing = app.locals.database?.models?.Listing;
+  const found = Listing
+    ? await Listing.find({ id: { $in: ids } }, { _id: 0, id: 1, status: 1 }).lean()
+    : (await app.locals.mockDataStore.load()).listings.filter((listing) => ids.includes(listing.id));
+  return new Map(found.map((listing) => [listing.id, listing.status]));
+}
+
 export async function haveBooking(app, listingId, pair) {
   const Booking = app.locals.database?.models?.Booking;
   if (Booking) {

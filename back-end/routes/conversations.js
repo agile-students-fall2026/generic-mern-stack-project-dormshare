@@ -7,7 +7,8 @@ import { Router } from "express";
 import { body } from "express-validator";
 import { bookingStore, DATES_TAKEN, earliestToday } from "./bookings.js";
 import { calendarDate, validateRequest } from "../middleware/validateRequest.js";
-import { chatStore, findListing, haveBooking, MAX_MESSAGE_LENGTH, roundCents } from "../services/conversations.js";
+import { chatStore, findListing, haveBooking, listingStatuses, MAX_MESSAGE_LENGTH, roundCents } from "../services/conversations.js";
+import { itemRequestStore } from "../services/itemRequests.js";
 
 export const conversationsRouter = Router();
 
@@ -62,11 +63,29 @@ conversationsRouter.param("id", async (request, response, next, id) => {
   next();
 });
 
-// Inbox: the current user's conversations, newest message first.
+// Whether each chat's item is still up, read fresh on every inbox load and refresh so a
+// change by the other person shows without signing in again. "listing_unavailable":
+// the listing is paused, a draft or gone. "request_closed": the chat answered an item
+// request that is now closed. Direct chats have no item, so they get null.
+async function chatAvailability(app, conversations) {
+  const listingIds = [...new Set(conversations.map((chat) => chat.listingId).filter((id) => id != null))];
+  const [statuses, closedChats] = await Promise.all([
+    listingStatuses(app, listingIds),
+    itemRequestStore(app).closedResponseChats(conversations.map((chat) => chat.id)),
+  ]);
+  return (chat) => {
+    if (chat.listingId == null) return null;
+    if (statuses.get(chat.listingId) !== "published") return "listing_unavailable";
+    return closedChats.has(String(chat.id)) ? "request_closed" : "available";
+  };
+}
+
+// Inbox: the current user's conversations, newest message first, each with its availability.
 conversationsRouter.get("/", async (request, response) => {
   const conversations = await request.chats.forUser(request.currentUserId);
+  const availability = await chatAvailability(request.app, conversations);
   response.json(await Promise.all([...conversations].sort((a, b) => lastSentAt(b) - lastSentAt(a))
-    .map((chat) => publicChat(request.app, chat))));
+    .map(async (chat) => ({ ...await publicChat(request.app, chat), availability: availability(chat) }))));
 });
 
 // Opens a chat with another student about a listing, reusing an existing one. A student

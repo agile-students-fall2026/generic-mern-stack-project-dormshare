@@ -46,7 +46,43 @@ describe("Conversation and message routes (#102)", () => {
       const { status, body } = await request("GET", "");
       expect(status).to.equal(200);
       expect(body.map((conversation) => conversation.id)).to.deep.equal([2, 1]);
-      expect(body[0]).to.deep.equal(data.conversations[1]);
+      expect(body[0]).to.deep.equal({ ...data.conversations[1], availability: "available" });
+    });
+
+    // Read fresh on every inbox load, so a change by the other person shows right away.
+    const availabilityOf = async (id) => (await request("GET", "")).body.find((chat) => chat.id === id).availability;
+
+    it("marks chats whose listing is paused, a draft or gone, and clears it once republished", async () => {
+      expect(await availabilityOf(2)).to.equal("available");
+      for (const status of ["paused", "draft"]) {
+        data.listings[0].status = status;
+        expect(await availabilityOf(2), status).to.equal("listing_unavailable");
+      }
+      data.listings[0].status = "published";
+      expect(await availabilityOf(2)).to.equal("available");
+      data.listings = [];
+      expect(await availabilityOf(2)).to.equal("listing_unavailable");
+    });
+
+    it("marks only the chat that answered a request once the requester closes it", async () => {
+      expect(await availabilityOf(1)).to.equal("available");
+      data.itemRequests[0].status = "closed";
+      expect(await availabilityOf(1)).to.equal("request_closed");
+      expect(await availabilityOf(2)).to.equal("available");
+    });
+
+    it("reports the taken-down listing first when the request is also closed", async () => {
+      data.itemRequests[0].status = "closed";
+      data.listings[0].status = "paused";
+      expect(await availabilityOf(1)).to.equal("listing_unavailable");
+    });
+
+    it("gives direct chats no availability", async () => {
+      data.conversations.push({
+        id: 4, listingId: null, participantIds: ["owner-1", "student-3"],
+        messages: [{ id: 8, senderId: "student-3", type: "text", text: "Hi", sentAt: "2026-11-07T09:00:00Z" }],
+      });
+      expect(await availabilityOf(4)).to.equal(null);
     });
 
     it("moves a conversation to the top after a new message", async () => {

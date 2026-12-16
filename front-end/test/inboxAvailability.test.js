@@ -1,50 +1,102 @@
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { after, before, beforeEach, describe, it } from 'node:test'
+import { createTestApp as createApp, fixtureToken } from '../../back-end/test/helpers/app.js'
+import { startTestServer } from '../../back-end/test/helpers/server.js'
+import { setSessionToken } from '../src/services/api.js'
 import { getChatAvailability } from '../src/services/chat.js'
+import { fetchConversations, loadConversations } from '../src/services/chatApi.js'
+import { getListing } from '../src/services/bookings.js'
+import { loadMockData, setCurrentUserId } from '../src/services/mockDataService.js'
+import { mockResponse } from './fixtures.js'
 
 // Inbox rows are marked, not removed, when their item or request is taken down.
-describe('Inbox marks for taken-down items', () => {
-  const chat = { id: 7, listingId: 4 }
-  const published = { id: 4, status: 'published' }
-  const request = (status, conversationId) => ({ id: 2, status, responses: [{ responderId: 'owner-1', conversationId }] })
-
-  it('leaves chats about published listings unmarked', () => {
-    assert.equal(getChatAvailability(chat, published, []), null)
-    assert.equal(getChatAvailability(chat, published), null)
+describe('Inbox marks for taken-down items: labels', () => {
+  it('labels the availability the server sends', () => {
+    assert.equal(getChatAvailability({ availability: 'listing_unavailable' }), 'Item no longer available')
+    assert.equal(getChatAvailability({ availability: 'request_closed' }), 'Request closed')
   })
 
-  it('marks a chat whose listing was paused or moved back to draft', () => {
-    for (const status of ['paused', 'draft']) {
-      assert.equal(getChatAvailability(chat, { ...published, status }), 'Item no longer available', status)
+  it('leaves available, direct and older cached chats unmarked', () => {
+    for (const availability of ['available', null, undefined]) {
+      assert.equal(getChatAvailability({ availability }), null, String(availability))
     }
+    assert.equal(getChatAvailability({}), null)
+    assert.equal(getChatAvailability(undefined), null)
+  })
+})
+
+// Hassan's review on #301: a change by the other person after this user signed in must
+// show on the next inbox load, even though the bootstrap cache is kept for the session.
+// Conversation 1 is about student-2's Projector (listing 2); owner-1 is the other person.
+describe('Inbox marks for taken-down items: changes by the other person after login', () => {
+  const nativeFetch = globalThis.fetch
+  let app
+  let server
+  let data
+  let ownerToken
+  let borrowerToken
+
+  const asUser = (userId, token) => { setCurrentUserId(userId); setSessionToken(token) }
+  const send = (path, token, body) => nativeFetch(new URL(`/api${path}`, server.baseUrl), {
+    method: 'PATCH', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify(body ?? {}),
+  }).then((response) => { assert.equal(response.status, 200, path) })
+  const inboxMark = async () => getChatAvailability((await fetchConversations()).find((chat) => chat.id === 1))
+
+  before(async () => {
+    data = mockResponse()
+    app = createApp({ store: { load: async () => data } })
+    ownerToken = await fixtureToken(app, 'student-2')
+    borrowerToken = await fixtureToken(app, 'owner-1')
+    server = await startTestServer(app)
+    globalThis.fetch = (url, options) => nativeFetch(new URL(url, server.baseUrl), options)
   })
 
-  it('marks a chat whose listing no longer loads', () => {
-    assert.equal(getChatAvailability(chat, undefined), 'Item no longer available')
+  beforeEach(async () => {
+    data = mockResponse()
+    // owner-1's request 2 was answered by student-2 in conversation 1.
+    data.itemRequests[1].responses = [{ responderId: 'student-2', conversationId: 1, messageIds: [2] }]
+    app.locals.mockDataStore.load = async () => data
+    asUser('owner-1', borrowerToken)
+    await loadMockData()
   })
 
-  it('clears the mark once the listing is published again', () => {
-    assert.equal(getChatAvailability(chat, { ...published, status: 'paused' }), 'Item no longer available')
-    assert.equal(getChatAvailability(chat, published), null)
+  after(async () => {
+    setSessionToken(null)
+    setCurrentUserId(null)
+    globalThis.fetch = nativeFetch
+    await server?.close()
   })
 
-  it('never marks a direct chat, which has no item', () => {
-    assert.equal(getChatAvailability({ id: 9, listingId: null }, undefined, [request('closed', 9)]), null)
+  it('marks the chat after the owner pauses the listing, though the bootstrap still says published', async () => {
+    assert.equal(await inboxMark(), null)
+    await send('/listings/2/status', ownerToken, { status: 'paused' })
+    await loadMockData()
+    assert.equal(getListing(2).status, 'published', 'the kept bootstrap copy is stale')
+    assert.equal(await inboxMark(), 'Item no longer available')
   })
 
-  it('marks a chat that answered an item request the requester closed', () => {
-    assert.equal(getChatAvailability(chat, published, [request('closed', 7)]), 'Request closed')
-    // IDs from the API may be numbers or strings.
-    assert.equal(getChatAvailability(chat, published, [request('closed', '7')]), 'Request closed')
+  it('clears the mark after the owner republishes', async () => {
+    await send('/listings/2/status', ownerToken, { status: 'paused' })
+    assert.equal(await inboxMark(), 'Item no longer available')
+    await send('/listings/2/status', ownerToken, { status: 'published' })
+    assert.equal(await inboxMark(), null)
   })
 
-  it('ignores open requests and closed requests answered in other chats', () => {
-    assert.equal(getChatAvailability(chat, published, [request('open', 7)]), null)
-    assert.equal(getChatAvailability(chat, published, [request('closed', 8)]), null)
-    assert.equal(getChatAvailability(chat, published, [{ id: 3, status: 'closed', responses: [] }]), null)
+  it('marks the chat after the requester closes the request it answered', async () => {
+    assert.equal(await inboxMark(), null)
+    await send('/item-requests/2/close', borrowerToken)
+    assert.equal(await inboxMark(), 'Request closed')
   })
 
-  it('reports the taken-down listing first when both apply', () => {
-    assert.equal(getChatAvailability(chat, { ...published, status: 'paused' }, [request('closed', 7)]), 'Item no longer available')
+  it('shows the change on the inbox auto-refresh too', async () => {
+    await send('/listings/2/status', ownerToken, { status: 'draft' })
+    const refreshed = await loadConversations()
+    assert.equal(getChatAvailability(refreshed.find((chat) => chat.id === 1)), 'Item no longer available')
+  })
+
+  it('shows the same mark to the owner who made the change', async () => {
+    await send('/listings/2/status', ownerToken, { status: 'paused' })
+    asUser('student-2', ownerToken)
+    assert.equal(await inboxMark(), 'Item no longer available')
   })
 })
