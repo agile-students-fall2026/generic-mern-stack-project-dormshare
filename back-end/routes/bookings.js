@@ -61,6 +61,19 @@ const valueAt = (object, path) => path.split(".").reduce((value, key) => value?.
 // have the field yet; null matches that in both stores.
 const extensionCycle = (rental) => rental.extensionSequence ?? null;
 
+// Keep the extension decision's time separate from later booking changes.
+const timestampTransition = (changes) => {
+  const now = new Date().toISOString();
+  const extension = changes.extensionRequest;
+  return {
+    ...changes,
+    ...(extension && ["approved", "declined"].includes(extension.status)
+      ? { extensionRequest: { ...extension, resolvedAt: now } }
+      : {}),
+    notificationEventAt: now,
+  };
+};
+
 // Fixture stores are rebuilt per request over the same data, so their per-listing
 // queues are kept per rentals array. (With persisted accounts, load() returns a new
 // wrapper object on each call, but the rentals array inside it is shared.) holdingDates() chains work for a listing onto
@@ -98,7 +111,11 @@ export function mockBookings(data) {
       return id;
     },
     async create(fields) {
-      const rental = { ...fields, id: fields.id ?? await this.newId() };
+      const rental = {
+        ...fields,
+        id: fields.id ?? await this.newId(),
+        notificationEventAt: new Date().toISOString(),
+      };
       data.rentals.push(rental);
       return rental;
     },
@@ -106,7 +123,7 @@ export function mockBookings(data) {
       const current = data.rentals.find((item) => sameId(item.id, rental.id));
       if (!current || current.status !== from) return null;
       if (!Object.entries(expected).every(([path, value]) => valueAt(current, path) === (value ?? null))) return null;
-      return Object.assign(current, changes);
+      return Object.assign(current, timestampTransition(changes));
     },
     holdingDates(listingId, work) {
       if (!fixtureQueues.has(data.rentals)) fixtureQueues.set(data.rentals, new Map());
@@ -158,12 +175,16 @@ export function databaseBookings(database, store, session = null) {
     },
     newId: () => allocateId("booking", { session }),
     async create(fields) {
-      const [booking] = await Booking.create([{ ...fields, id: fields.id ?? await allocateId("booking", { session }) }], inSession);
+      const [booking] = await Booking.create([{
+        ...fields,
+        id: fields.id ?? await allocateId("booking", { session }),
+        notificationEventAt: new Date().toISOString(),
+      }], inSession);
       return booking;
     },
     transition: (rental, from, changes, expected = {}) => Booking.findOneAndUpdate(
       { ...expected, id: rental.id, ownerId: rental.ownerId, status: from },
-      { $set: changes },
+      { $set: timestampTransition(changes) },
       { returnDocument: "after", runValidators: true, session },
     ),
     // One transaction per call. Its first write bumps the listing's lock

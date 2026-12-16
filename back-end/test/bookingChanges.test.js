@@ -125,7 +125,12 @@ describe("Extension (#95) and cancellation (#99) routes", () => {
       const { status, body } = await api("PATCH", "/303/extensions", { approve: true });
       expect(status).to.equal(200);
       expect(body).to.include({ status: "active", endDate: "2030-01-08", totalPrice: 35 });
-      expect(body.extensionRequest).to.deep.equal({ newEndDate: "2030-01-08", status: "approved" });
+      expect(body.extensionRequest).to.include({
+        newEndDate: "2030-01-08",
+        status: "approved",
+      });
+      expect(body.extensionRequest.resolvedAt)
+        .to.match(/^\d{4}-\d{2}-\d{2}T.*Z$/);
     });
 
     it("declines: keeps the dates and total", async () => {

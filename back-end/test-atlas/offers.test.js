@@ -117,7 +117,8 @@ describe("Atlas offer acceptance (#211, explicit opt-in)", function () {
     assert.deepEqual(body.booking, {
       id: body.booking.id, listingId: 1, ownerId: "owner-1", borrowerId: "student-2", ...offerDates,
       status: "confirmed", terms: { pricePerDay: 5, rentalTerms: "Return clean.", message: "Terms agreed in chat." },
-      totalPrice: 12, createdAt: body.booking.createdAt, extensionRequest: null,
+      totalPrice: 12, createdAt: body.booking.createdAt,
+      notificationEventAt: body.booking.notificationEventAt, extensionRequest: null,
     });
     assert.equal(body.offer.status, "accepted");
     assert.equal(body.offer.bookingId, body.booking.id);
@@ -125,6 +126,8 @@ describe("Atlas offer acceptance (#211, explicit opt-in)", function () {
     const stored = await models.Booking.findOne({ id: body.booking.id }).lean();
     assert.equal(stored.sourceOfferId, ids.offerId);
     assert.equal(stored.status, "confirmed");
+    assert.match(body.booking.notificationEventAt, /^\d{4}-\d{2}-\d{2}T.*Z$/);
+    assert.equal(stored.notificationEventAt, body.booking.notificationEventAt);
     const answered = await storedOffer(ids.offerId);
     assert.equal(answered.status, "accepted");
     assert.equal(answered.bookingId, stored.id);

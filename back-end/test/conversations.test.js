@@ -337,9 +337,13 @@ describe("Conversation and message routes (#102)", () => {
         id: 102, listingId: 1, ownerId: "owner-1", borrowerId: "student-2",
         startDate: "2099-01-10", endDate: "2099-01-12", status: "confirmed",
         terms: { pricePerDay: 5, rentalTerms: "Return clean.", message: "Terms agreed in chat." },
-        totalPrice: 9, createdAt: body.booking.createdAt, extensionRequest: null,
+        totalPrice: 9, createdAt: body.booking.createdAt,
+        notificationEventAt: body.booking.notificationEventAt,
+        extensionRequest: null,
       });
       expect(body.booking.createdAt).to.match(/^\d{4}-\d{2}-\d{2}$/);
+      expect(body.booking.notificationEventAt)
+        .to.match(/^\d{4}-\d{2}-\d{2}T.*Z$/);
       expect(body.offer).to.include({ id: 20, status: "accepted", bookingId: 102 });
       expect(data.rentals.at(-1)).to.deep.equal(body.booking);
       expect(offer).to.deep.equal(body.offer);

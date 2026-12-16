@@ -117,18 +117,45 @@ describe("Notifications API (#101)", () => {
     expect(second.isRead).to.equal(false);
   });
 
+  it("sorts across priorities by event time and puts unknown times last", async () => {
+    const original = data.rentals[0];
+    data.rentals = [
+      {
+        ...original, id: 701, status: "requested",
+        notificationEventAt: "2026-01-01T10:00:00Z",
+      },
+      {
+        ...original, id: 702, status: "confirmed",
+        notificationEventAt: "2026-12-01T10:00:00Z",
+      },
+      {
+        ...original, id: 703, status: "requested",
+        notificationEventAt: null,
+      },
+    ];
+    data.conversations = [];
+
+    const notifications = (await request("GET", "/notifications")).body;
+    expect(notifications.map((item) => item.id)).to.deep.equal([
+      "rental-702-confirmed",
+      "rental-701-requested",
+      "rental-703-requested",
+    ]);
+    expect(notifications[2].createdAt).to.equal(null);
+  });
+
   it("sorts equal-priority events by timestamps instead of unrelated IDs", async () => {
     const original = data.rentals[0];
     data.rentals.push(
-      { ...original, id: 502, status: "requested", createdAt: "2026-01-01" },
-      { ...original, id: 501, status: "requested", createdAt: "2026-12-01" },
+      { ...original, id: 502, status: "requested", createdAt: "2026-01-01", notificationEventAt: "2026-01-01T10:00:00Z" },
+      { ...original, id: 501, status: "requested", createdAt: "2026-12-01", notificationEventAt: "2026-12-01T10:00:00Z" },
     );
 
     const owner = (await request("GET", "/notifications")).body;
     expect(owner.filter((n) => n.title === "New rental request").map((n) => n.id))
       .to.deep.equal(["rental-501-requested", "rental-502-requested"]);
     expect(owner.find((n) => n.id === "rental-501-requested").createdAt)
-      .to.equal("2026-12-01");
+      .to.equal("2026-12-01T10:00:00Z");
 
     const conversation = data.conversations[0];
     const originalMessage = conversation.messages[0];
