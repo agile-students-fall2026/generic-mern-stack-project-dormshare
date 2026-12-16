@@ -202,14 +202,12 @@ function NotificationsForUser() {
 
                   <span className="trust-meta notifications-category">
                     {notification.category}
-                    {createdLabel && (
-                      <>
-                        {' · '}
-                        <time dateTime={notification.createdAt}>
-                          {createdLabel}
-                        </time>
-                      </>
-                    )}
+                    {' · '}
+                    {createdLabel ? (
+                      <time dateTime={notification.createdAt}>
+                        {createdLabel}
+                      </time>
+                    ) : 'Date unavailable'}
                   </span>
 
                   <div className="notifications-actions">

@@ -82,13 +82,15 @@ function generate(data, userId) {
       ? `extension_requested-${rental.extensionSequence ?? 0}`
       : overdue ? `overdue-${rental.endDate}` : rental.status;
     if (event) add(`rental-${rental.id}-${eventKey}`,
-      ...event.slice(0, 3), "Rental", event[3], rental.createdAt ?? null);
+      ...event.slice(0, 3), "Rental", event[3],
+      overdue && rental.status === "active"
+        ? null : rental.notificationEventAt ?? null);
 
     // A pending extension does not erase an overdue return reminder.
     if (overdue && rental.status === "extension_requested") {
       add(`rental-${rental.id}-overdue-${rental.endDate}`, "Return overdue",
         `${item} was due on ${formatDate(rental.endDate)}. Coordinate the return.`,
-        link, "Rental", 6, rental.endDate);
+        link, "Rental", 6, null);
     }
 
     const outcome = rental.extensionRequest?.status;
@@ -101,7 +103,7 @@ function generate(data, userId) {
         approved ? "Extension approved" : "Extension declined",
         approved ? `Your extension for ${item} was approved. New return date: ${formatDate(end)}.`
           : `Your extension request for ${item} was declined.`,
-        `${link}/extension`, "Rental", 5, rental.createdAt ?? null);
+        `${link}/extension`, "Rental", 5, rental.extensionRequest.resolvedAt ?? null);
     }
   }
 
@@ -117,11 +119,19 @@ function generate(data, userId) {
       `/inbox?conversation=${conversation.id}`, "Message", 4, last.sentAt);
   }
 
-  const time = (value) => Date.parse(value) || 0;
-  return notifications.sort((a, b) =>
-    b.priority - a.priority ||
-    time(b.createdAt) - time(a.createdAt) ||
-    a.id.localeCompare(b.id));
+  // Unknown times are last; equal timestamps use a stable ID tie-breaker.
+  const time = (value) => {
+    if (typeof value !== "string" || !value.includes("T")) return null;
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+  return notifications.sort((a, b) => {
+    const aTime = time(a.createdAt);
+    const bTime = time(b.createdAt);
+    if (aTime === null && bTime !== null) return 1;
+    if (aTime !== null && bTime === null) return -1;
+    return (bTime ?? 0) - (aTime ?? 0) || a.id.localeCompare(b.id);
+  });
 }
 
 export function createNotificationsRouter() {

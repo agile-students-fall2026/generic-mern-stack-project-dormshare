@@ -132,6 +132,32 @@ describe("Atlas bootstrap from the database (#219, explicit opt-in)", function (
   }
   const ids = (items) => items.map((item) => item.id).sort((a, b) => a - b);
 
+  it("retains a notification event timestamp when a booking is reloaded", async () => {
+    const timestamp = "2026-12-16T10:15:30.000Z";
+
+    await models.Booking.create({
+      ...booking(97, 11, "owner-1", "student-2", "requested"),
+      notificationEventAt: timestamp,
+    });
+
+    const reloaded = await models.Booking.findOne({ id: 97 });
+    assert.equal(reloaded.toJSON().notificationEventAt, timestamp);
+
+    const response = await fetch(`${server.baseUrl}/api/notifications`, {
+      headers: {
+        authorization: `Bearer ${await fixtureToken(app, "owner-1")}`,
+      },
+    });
+    assert.equal(response.status, 200);
+    const notifications = await response.json();
+    const notification = notifications.find(
+      (item) => item.id === "rental-97-requested"
+    );
+    assert.equal(notification?.createdAt, timestamp);
+
+    await models.Booking.deleteOne({ id: 97 });
+  });
+
   it("reads bookings and listings from MongoDB, only the viewer's", async () => {
     const body = await bootstrap("student-2");
     assert.deepEqual(ids(body.rentals), [21, 22, 23], "the old shared store's rentals are not sent");

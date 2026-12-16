@@ -39,11 +39,15 @@ export const bookingSchema = new Schema({
   },
   totalPrice: { ...money, required: true },
   createdAt: { ...calendarDate, required: true, immutable: true },
+  // Time of the current notification-producing booking action.
+  notificationEventAt: { type: String, validate: isIsoTime },
   extensionSequence: { type: Number, min: 0, validate: Number.isSafeInteger },
   extensionRequest: {
     type: new Schema({
       newEndDate: { ...calendarDate, required: true },
       status: { type: String, required: true, enum: ["pending", "approved", "declined"] },
+      // Recorded once when this extension request is answered.
+      resolvedAt: { type: String, validate: isIsoTime },
     }, { _id: false }),
     default: null,
   },
