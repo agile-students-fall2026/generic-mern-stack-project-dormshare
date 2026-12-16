@@ -143,7 +143,7 @@ try {
     await page.getByLabel('Password', { exact: true }).fill(password)
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await page.waitForURL('**/setup-profile')
-    assert.ok(await page.evaluate(() => sessionStorage.getItem('dormshare-session-token')))
+    assert.ok(await page.evaluate(() => localStorage.getItem('dormshare-session-token')))
     assert.equal((await User.findOne({ email }).lean()).emailVerified, true)
   })
 
