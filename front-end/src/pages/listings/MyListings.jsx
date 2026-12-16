@@ -34,7 +34,7 @@ function MyListings({ initialFormOpen = false }) {
   const [fieldErrors, setFieldErrors] = useState({})
   const mutationPending = useRef(false)
   const formElement = useRef(null)
-  const [formReveal, setFormReveal] = useState(0)
+  const [formReveal, setFormReveal] = useState(initialFormOpen ? 1 : 0)
   const [formOpen, setFormOpen] = useState(initialFormOpen)
   const [editingId, setEditingId] = useState(null)
   const [form, setForm] = useState(emptyForm)
@@ -367,7 +367,7 @@ function MyListings({ initialFormOpen = false }) {
             <button
               className="ds-button ds-button--secondary"
               type="button"
-              onClick={() => {console.log(previewListing); startEditing(previewListing)}}
+              onClick={() => startEditing(previewListing)}
               disabled={disabled}
             >
               Edit
