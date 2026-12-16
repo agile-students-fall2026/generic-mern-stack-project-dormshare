@@ -44,6 +44,9 @@ describe('Atlas owner availability (#302, explicit opt-in)', function () {
       models[name] = connection.model(`Availability302${name}`, schema, collection);
       await models[name].init();
     }
+    // The allocator increments initialized sequences; it never upserts them.
+    // This Counter model uses only this suite's randomly named test collection.
+    await models.Counter.create({ _id: 'booking', value: 0 });
     await models.User.insertMany(['owner-1', 'student-2'].map((id) => ({ id, kind: 'demo', name: id, displayName: id, campusArea: '', emailVerified: false })));
     await models.Listing.create({ ...data.listings[0], image: '/listing-images/placeholder.png' });
     app = createTestApp({ database: { connection, models, allocateId: createIdAllocator(models.Counter) }, store: { load: async () => data } });

@@ -68,7 +68,26 @@ npm --prefix back-end run test:atlas -- --grep 'Atlas owner availability'
 ```
 
 Atlas tests require private `TEST_MONGODB_URI` configuration and an allowed IP.
-The focused suite was attempted with the existing private dedicated-test
-configuration, but the Atlas connection failed before any isolated collections
-were created or assertions ran. A successful local run remains required. No
-production settings, seeding, data reset or deployment is part of this change.
+The suite initializes the `booking` counter at zero inside its own randomly named
+Counter collection before starting the app. The allocator only increments existing
+sequences; creating an empty collection alone does not initialize a sequence.
+
+### Atlas validation record
+
+Hassan's [operator review](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/304#pullrequestreview-6364315735) records:
+
+- Unmodified `f687c85`, at `2026-12-16T03:20:44.963Z`: persistence and the four
+  stale ordinary-write paths passed; the concurrency case stopped before its race
+  because the missing counter made the first booking request return 503.
+- A temporary copy of `f687c85` with the single isolated
+  `Counter.create({ _id: 'booking', value: 0 })` initialization, at
+  `2026-12-16T03:21:40.615Z`: all three real Atlas tests passed, including the
+  owner-block/confirmation race. This was a diagnostic run by Hassan, not a run
+  of the subsequently committed head by Sherry.
+- The committed fixture now includes that initialization. A fresh run against
+  the committed revision remains required. Sherry's direct Atlas connection failed
+  before collection creation; SSH to the Droplet is also blocked in this execution
+  environment, so the operator's tunnel was not recreated or left running here.
+
+Hassan reports his isolated test collections were cleaned up and his temporary
+SSH tunnel was closed. No production data, credentials or access rules were changed.
