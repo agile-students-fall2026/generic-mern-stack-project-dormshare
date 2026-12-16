@@ -25,6 +25,13 @@ function mockItemRequests(store) {
     persistent: false,
     open: async () => getOpenItemRequests(await load()),
     all: async () => (await load()).itemRequests,
+    // Chats among these that answered a request which is now closed (inbox marks).
+    closedResponseChats: async (conversationIds) => {
+      const wanted = new Set(conversationIds.map(String));
+      return new Set((await load()).itemRequests.filter((item) => item.status === "closed")
+        .flatMap((item) => item.responses.map((reply) => String(reply.conversationId)))
+        .filter((id) => wanted.has(id)));
+    },
     // The user's own requests and the ones they responded to (the bootstrap, #219).
     visibleTo: async (userId) => (await load()).itemRequests.filter((item) =>
       String(item.requesterId) === String(userId) ||
@@ -72,6 +79,16 @@ function databaseItemRequests({ connection, models, allocateId }) {
     },
     async all() {
       return (await ItemRequest.find({}).sort({ id: 1 }).lean()).map(publicRequest);
+    },
+    async closedResponseChats(conversationIds) {
+      if (!conversationIds.length) return new Set();
+      const closed = await ItemRequest.find(
+        { status: "closed", "responses.conversationId": { $in: conversationIds } },
+        { _id: 0, "responses.conversationId": 1 },
+      ).lean();
+      const wanted = new Set(conversationIds.map(String));
+      return new Set(closed.flatMap((item) => item.responses.map((reply) => String(reply.conversationId)))
+        .filter((id) => wanted.has(id)));
     },
     async visibleTo(userId) {
       const filter = { $or: [{ requesterId: userId }, { "responses.responderId": userId }] };

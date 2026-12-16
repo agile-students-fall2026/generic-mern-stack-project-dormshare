@@ -51,8 +51,10 @@ describe('Chat and offer API integration (#104)', () => {
 
   it('loads the inbox from the server and caches it', async () => {
     const conversations = await fetchConversations()
-    assert.deepEqual(conversations, data.conversations)
-    assert.deepEqual(getConversation(1), data.conversations[0])
+    // The inbox list also says whether each chat's item is still up.
+    const expected = data.conversations.map((conversation) => ({ ...conversation, availability: 'available' }))
+    assert.deepEqual(conversations, expected)
+    assert.deepEqual(getConversation(1), expected[0])
   })
 
   it('drops cached conversations the server no longer has, such as after a restart', async () => {

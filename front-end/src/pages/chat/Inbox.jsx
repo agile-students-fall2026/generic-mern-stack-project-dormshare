@@ -4,7 +4,7 @@ import Conversation from './Conversation'
 import { useAutoRefresh } from './useAutoRefresh'
 import { CURRENT_USER_ID, formatDate, getListing } from '../../services/bookings'
 import ListingImage from '../../components/ListingImage.jsx'
-import { formatSentAt, getInboxRowLabels, getLastMessage, getOtherParticipant } from '../../services/chat'
+import { formatSentAt, getChatAvailability, getInboxRowLabels, getLastMessage, getOtherParticipant } from '../../services/chat'
 import { fetchConversations, loadConversations } from '../../services/chatApi'
 import { cacheConversations } from '../../services/mockDataService'
 import '../../styles/messages.css'
@@ -86,12 +86,14 @@ function ConversationList() {
           const other = getOtherParticipant(c, CURRENT_USER_ID)
           const last = getLastMessage(c)
           const labels = getInboxRowLabels(c, listing, other)
+          const unavailable = getChatAvailability(c)
           return (
-            <Link key={c.id} to={`/inbox?conversation=${c.id}`} className="ds-message-surface chat-card chat-row">
+            <Link key={c.id} to={`/inbox?conversation=${c.id}`} className={`ds-message-surface chat-card chat-row${unavailable ? ' chat-row--unavailable' : ''}`}>
               {c.listingId != null && <ListingImage listingId={c.listingId} alt={listing?.title ?? ''} />}
               <div className="chat-row-text">
                 <h2>{labels.heading}</h2>
                 <p className="chat-item-title">{labels.subheading}</p>
+                {unavailable && <span className="ds-status chat-unavailable">{unavailable}</span>}
                 {last && <p>{previewText(last)}</p>}
                 {last && <span className="chat-time">{formatSentAt(last.sentAt)}</span>}
               </div>
