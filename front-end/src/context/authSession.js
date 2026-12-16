@@ -90,6 +90,9 @@ export function createAuthSession({
   let restorationRevision = 0
   let connectionRevision = 0
   let restorationToken = null
+  // Counts changes of the shared session made by other tabs, so work started for an older session
+  // (a pending sign-in or a password-reset cleanup) cannot replace or clear the newer one (#307).
+  let sharedSessionRevision = 0
 
   function finishRestoration(status = 'ready', error = null) {
     onRestoration({ status, error })
@@ -153,8 +156,9 @@ export function createAuthSession({
     const stored = readStoredToken()
     if (stored === (token || restorationToken)) return
     restorationRevision += 1
+    sharedSessionRevision += 1
+    invalidatedThrough = ++lastRequestId
     if (!stored) {
-      invalidatedThrough = ++lastRequestId
       clearSignedInSession(false)
       restorationToken = null
       finishRestoration()
@@ -353,9 +357,10 @@ export function createAuthSession({
 
   function prepareResetSignOut(email) {
     const startedRequestId = lastRequestId
+    const startedSharedRevision = sharedSessionRevision
 
     return () => {
-      if (loginRequestId > startedRequestId) return
+      if (loginRequestId > startedRequestId || sharedSessionRevision !== startedSharedRevision) return
 
       restorationRevision += 1
       invalidatedThrough = Math.max(invalidatedThrough, startedRequestId)
