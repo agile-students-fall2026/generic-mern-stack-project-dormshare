@@ -246,7 +246,7 @@ describe("Extension (#95) and cancellation (#99) routes", () => {
   });
 
   describe("extra days already booked (#208)", () => {
-    const taken = "The item is booked by someone else for those extra days.";
+    const taken = "The item is unavailable for those extra days.";
 
     it("refuses an extension into another confirmed booking", async () => {
       // 401 (kettle, borrowed by owner-1) ends 2030-02-03; 501 holds it from 2030-03-01.

@@ -1,3 +1,6 @@
+import { rangeUnavailable } from '../../../../shared/availability.mjs'
+import { AvailabilityCalendar } from '../../components/AvailabilityCalendar.jsx'
+import { useListingAvailability } from '../../hooks/useListingAvailability.js'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
@@ -68,6 +71,7 @@ function ItemDetailsRequest({ id }) {
 }
 
 function ListingDetails({ listing }) {
+  const availability = useListingAvailability(listing.id)
   const navigate = useNavigate()
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
@@ -111,6 +115,10 @@ function ListingDetails({ listing }) {
       return
     }
 
+    if (!availability.ready || rangeUnavailable(availability.ranges, startDate, endDate)) {
+      setError('Those dates are unavailable. Choose a different range or retry availability.')
+      return
+    }
     setError('')
 
     const query = new URLSearchParams({
@@ -175,6 +183,8 @@ function ListingDetails({ listing }) {
               </MessageButton>
               <form className="ds-rental-form" onSubmit={handleRequest}>
                 <h2>Select rental dates</h2>
+                <AvailabilityCalendar availability={availability} startDate={startDate} endDate={endDate}
+                  onChange={(dates) => { setStartDate(dates.startDate); setEndDate(dates.endDate); setError('') }} />
                 <div className="ds-date-fields">
                   <label htmlFor="rental-start">
                     Pickup date
@@ -218,8 +228,9 @@ function ListingDetails({ listing }) {
                     {(days * listing.price).toFixed(2)}
                   </p>
                 )}
+                {startDate && endDate && rangeUnavailable(availability.ranges, startDate, endDate) && <p className="ds-date-error" role="alert">Those dates are unavailable. Choose a different range.</p>}
                 {error && <p className="ds-date-error" id="rental-dates-error" role="alert">{error}</p>}
-                <button className="ds-button ds-button--primary" type="submit">Request rental</button>
+                <button className="ds-button ds-button--primary" type="submit" disabled={!availability.ready || (Boolean(startDate && endDate) && rangeUnavailable(availability.ranges, startDate, endDate))}>Request rental</button>
                 <p className="ds-rental-note">Payment is arranged directly with the owner.</p>
               </form>
               <Link className="ds-text-link ds-report-link" to={`/report?listingId=${listing.id}`}>Report this listing</Link>

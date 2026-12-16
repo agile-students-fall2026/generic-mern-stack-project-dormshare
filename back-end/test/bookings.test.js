@@ -212,7 +212,7 @@ describe("Booking routes (#91)", () => {
   });
 
   describe("double-booking (#207)", () => {
-    const taken = "Those dates overlap another confirmed booking for this listing.";
+    const taken = "Those dates are unavailable for this listing.";
     // owner-2's kettle (listing 2) is held 2030-12-10 to 2030-12-15.
     beforeEach(() => {
       data.rentals.push({

@@ -2,6 +2,7 @@
 // #207: when the shared database registers the Booking model, requests, lists and
 // owner decisions are stored in MongoDB; otherwise (fixture tests) they use the
 // shared mock data store. #208 moves extensions and cancellations over too.
+import { rangeUnavailable } from "../../shared/availability.mjs";
 import { Router } from "express";
 import { isCalendarDate } from "../middleware/validateRequest.js";
 
@@ -27,8 +28,8 @@ const isRate = (value) => Number.isFinite(value) && value >= 0;
 // another one is returned).
 export const BLOCKING_STATUSES = ["confirmed", "active", "extension_requested"];
 const overlaps = (rental, startDate, endDate) => rental.startDate < endDate && startDate < rental.endDate;
-export const DATES_TAKEN = "Those dates overlap another confirmed booking for this listing.";
-const EXTRA_DAYS_TAKEN = "The item is booked by someone else for those extra days.";
+export const DATES_TAKEN = "Those dates are unavailable for this listing.";
+const EXTRA_DAYS_TAKEN = "The item is unavailable for those extra days.";
 
 // Daily rate for a booking: the agreed rate stored on it, falling back to the
 // listing's current price like the frontend dailyRate(). Null if neither is usable.
@@ -79,7 +80,14 @@ export function mockBookings(data) {
     find: async (id) => data.rentals.find((rental) => sameId(rental.id, id)) ?? null,
     list: async (filter) => data.rentals.filter((rental) =>
       Object.entries(filter).every(([key, value]) => rental[key] === value)),
-    hasOverlap: async ({ listingId, startDate, endDate, excludeId }) => data.rentals.some((rental) =>
+    async setAvailability(listingId, ownerId, ranges) {
+      const listing = data.listings.find((item) => item.id === listingId && item.ownerId === ownerId);
+      if (!listing) return null;
+      listing.unavailableDates = ranges;
+      return listing;
+    },
+    hasOverlap: async ({ listingId, startDate, endDate, excludeId, ignoreOwnerBlocks = false }) =>
+      (!ignoreOwnerBlocks && rangeUnavailable(data.listings.find((item) => item.id === listingId)?.unavailableDates ?? [], startDate, endDate)) || data.rentals.some((rental) =>
       rental.listingId === listingId && !sameId(rental.id, excludeId) &&
       BLOCKING_STATUSES.includes(rental.status) && overlaps(rental, startDate, endDate)),
     // Reserves a booking ID before the booking is saved (accepting a chat offer
@@ -126,13 +134,21 @@ export function databaseBookings(database, store, session = null) {
     // Listings move to MongoDB in #205; until that model is registered, read them
     // from the shared store like the other unmigrated features.
     async findListing(id) {
-      if (Listing) return Listing.findOne({ id }).lean();
+      if (Listing) return Listing.findOne({ id }, null, inSession).lean();
       const data = await store.load();
       return data.listings.find((listing) => listing.id === id) ?? null;
     },
     find: (id) => Booking.findOne({ id: Number(id) }, null, inSession),
     list: (filter) => Booking.find(filter).sort({ id: 1 }),
-    async hasOverlap({ listingId, startDate, endDate, excludeId }) {
+    setAvailability: (id, ownerId, ranges) => Listing.findOneAndUpdate(
+      { id, ownerId }, { $set: { unavailableDates: ranges } },
+      { returnDocument: "after", runValidators: true, session },
+    ),
+    async hasOverlap({ listingId, startDate, endDate, excludeId, ignoreOwnerBlocks = false }) {
+      if (!ignoreOwnerBlocks) {
+        const listing = await this.findListing(listingId);
+        if (rangeUnavailable(listing?.unavailableDates ?? [], startDate, endDate)) return true;
+      }
       const filter = {
         listingId, status: { $in: BLOCKING_STATUSES },
         startDate: { $lt: endDate }, endDate: { $gt: startDate },

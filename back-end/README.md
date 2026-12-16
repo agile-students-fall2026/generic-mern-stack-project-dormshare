@@ -1097,3 +1097,18 @@ available port. It returns `baseUrl` and an async `close()` function. Call
 The coverage script includes `app.js`, `startServer.js`, shared errors, middleware,
 routes, database helpers, models and seed modules. Atlas integration tests remain a separate
 explicit command.
+
+### Listing date availability (#302)
+
+Owners can replace their unavailable date ranges with
+`PUT /api/listings/:id/availability`, body
+`{ "unavailableDates": [{ "startDate": "2031-01-10", "endDate": "2031-01-15" }] }`.
+Dates are pickup-inclusive and return-exclusive. Empty arrays remove owner blocks.
+The backend validates dates/limits/unknown fields, checks ownership and rejects
+conflicts with existing held bookings. Changes use the same transaction lock as
+booking confirmation, chat acceptance and extension approval.
+
+`GET /api/listings/:id/availability` returns published listings' owner-blocked and
+booked ranges with a `reason` only; it exposes no renter or booking identifiers.
+See [date availability](../docs/design/302-date-availability.md) for boundary rules,
+calendar behaviour and the dedicated Atlas regression check.

@@ -1,3 +1,5 @@
+import { mergeRanges, validUnavailableDates } from "../../shared/availability.mjs";
+import { bookingStore } from "./bookings.js";
 import { Router } from "express";
 import { body } from "express-validator";
 import multer from "multer";
@@ -140,3 +142,24 @@ ownerListingsRouter.delete("/:id/photo", requireUser, loadOwnerListing, async (r
   await photos.remove(previous);
   response.json(listing);
 });
+
+// Use the same listing lock as confirmations, chat acceptance and extensions.
+ownerListingsRouter.put("/:id/availability", requireUser, loadOwnerListing,
+  validateRequest([body("unavailableDates").custom(validUnavailableDates)
+    .withMessage("Send up to 100 valid pickup/available-again date ranges.")], { exactBody: true }),
+  async (request, response) => {
+    const ranges = mergeRanges(request.validated.body.unavailableDates);
+    const bookings = await bookingStore(request.app);
+    const result = await bookings.holdingDates(request.ownerListing.id, async (store) => {
+      const listing = await store.findListing(request.ownerListing.id);
+      if (!listing || listing.ownerId !== request.currentUserId) return null;
+      for (const range of ranges) {
+        if (await store.hasOverlap({ listingId: listing.id, ...range, ignoreOwnerBlocks: true })) {
+          throw new HttpError(409, "Those dates overlap an existing booking. Existing rentals cannot be blocked.");
+        }
+      }
+      return store.setAvailability(listing.id, request.currentUserId, ranges);
+    });
+    if (!result) throw new HttpError(404, "Listing not found.");
+    response.json(result);
+  });

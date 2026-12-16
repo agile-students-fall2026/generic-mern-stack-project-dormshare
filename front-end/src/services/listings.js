@@ -31,3 +31,9 @@ export async function uploadListingPhoto(id, file) {
 export async function removeListingPhoto(id) {
   return cacheListing(await api(`/listings/${encodeURIComponent(id)}/photo`, { method: 'DELETE' }))
 }
+
+export async function updateListingAvailability(id, unavailableDates) {
+  return cacheListing(await api(`/listings/${encodeURIComponent(id)}/availability`, {
+    method: 'PUT', body: { unavailableDates },
+  }))
+}

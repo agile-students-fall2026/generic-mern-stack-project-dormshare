@@ -163,7 +163,7 @@ describe("Booking changes on the database path (#208)", () => {
       expect((await api("PATCH", "/11/status", { status: "confirmed" }, "owner-1")).status).to.equal(200);
       const a = await approveA;
       expect(a.status).to.equal(409);
-      expect(a.body.error).to.equal("The item is booked by someone else for those extra days.");
+      expect(a.body.error).to.equal("The item is unavailable for those extra days.");
       expect(stored()).to.deep.include({ ...pendingExtension(), endDate: "2030-01-03", totalPrice: 10 });
       // A failed approval leaves nothing for a later request to act on.
       expect((await api("POST", "/10/extensions", { newEndDate: "2030-01-07" }, "student-2")).status).to.equal(409);

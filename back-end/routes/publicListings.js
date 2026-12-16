@@ -1,3 +1,4 @@
+import { bookingStore, BLOCKING_STATUSES } from "./bookings.js";
 import { Router } from "express";
 import { listingCategories } from "../../shared/options.mjs";
 import { isPositiveId } from "../middleware/validateRequest.js";
@@ -55,4 +56,21 @@ publicListingsRouter.get("/:id", async (request, response) => {
 
   if (!listing) return response.status(404).json({ error: "Listing not found." });
   response.json(listing);
+});
+
+// Dates only: never return booking IDs, participant identities or rental terms.
+publicListingsRouter.get("/:id/availability", async (request, response) => {
+  const id = Number(request.params.id);
+  if (!/^[1-9]\d*$/.test(request.params.id) || !isPositiveId(id)) {
+    return response.status(404).json({ error: "Listing not found." });
+  }
+  const store = await bookingStore(request.app);
+  const listing = await store.findListing(id);
+  if (!listing || listing.status !== "published") return response.status(404).json({ error: "Listing not found." });
+  const rentals = await store.list({ listingId: id });
+  response.set("Cache-Control", "no-store").json({ ranges: [
+    ...(listing.unavailableDates ?? []).map(({ startDate, endDate }) => ({ startDate, endDate, reason: "owner" })),
+    ...rentals.filter((rental) => BLOCKING_STATUSES.includes(rental.status))
+      .map(({ startDate, endDate }) => ({ startDate, endDate, reason: "booked" })),
+  ].sort((a, b) => a.startDate.localeCompare(b.startDate)) });
 });

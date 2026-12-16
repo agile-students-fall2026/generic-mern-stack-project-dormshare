@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { listingCategories, listingStatuses } from '../../data/options.js'
 import ListingImage from '../../components/ListingImage.jsx'
+import OwnerAvailability from '../../components/OwnerAvailability.jsx'
 import ListingPhotoField from '../../components/ListingPhotoField.jsx'
 import { createListing, getMyListings, removeListingPhoto, updateListing, updateListingStatus, uploadListingPhoto } from '../../services/listings.js'
 import { validateListingForm } from './listingForm.js'
@@ -423,6 +424,7 @@ function MyListings({ initialFormOpen = false }) {
                 <ListingImage className="ds-listing-thumbnail" listingId={listing.id} alt={listing.title} loading="lazy" />
                 <div>
                   <h3>{listing.title}</h3>
+                  <OwnerAvailability listing={listing} onSaved={(saved) => setListings((current) => current.map((item) => item.id === saved.id ? saved : item))} />
                   <p>{listing.category}</p>
                   <p>${listing.price.toFixed(2)} per day</p>
                   <span className={`ds-listing-status ds-listing-status--${listing.status}`}>

@@ -377,7 +377,7 @@ describe("Conversation and message routes (#102)", () => {
       data.rentals.push({ ...data.rentals[0], id: 150, status: "confirmed", startDate: "2099-01-11", endDate: "2099-01-15" });
       const { status, body } = await request("POST", "/2/offers/20/accept");
       expect(status).to.equal(409);
-      expect(body).to.deep.equal({ error: "Those dates overlap another confirmed booking for this listing." });
+      expect(body).to.deep.equal({ error: "Those dates are unavailable for this listing." });
       expect(offer.status).to.equal("pending");
       expect(data.rentals).to.have.length(2);
     });
