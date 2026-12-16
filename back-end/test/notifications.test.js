@@ -175,6 +175,42 @@ describe("Notifications API (#101)", () => {
     expect(messages[0].createdAt).to.equal("2026-12-01T09:00:00Z");
   });
 
+  it("keeps the extension event timestamp on overdue rentals for both participants", async () => {
+    const rental = data.rentals[0];
+    rental.status = "active";
+    rental.endDate = "2000-01-01";
+    rental.extensionRequest = null;
+    data.rentals = [rental];
+    data.conversations = [];
+
+    const result = await request(
+      "POST", "/bookings/101/extensions",
+      { newEndDate: "2099-01-05" }, token,
+    );
+    expect(result.status).to.equal(201);
+    const timestamp = result.body.notificationEventAt;
+    expect(timestamp).to.match(/^\d{4}-\d{2}-\d{2}T.*Z$/);
+
+    for (const auth of [ownerToken, token]) {
+      const response = await request("GET", "/notifications", undefined, auth);
+      expect(response.status).to.equal(200);
+
+      const extension = response.body.find(
+        (item) => item.id.startsWith("rental-101-extension_requested-")
+      );
+      const overdue = response.body.find(
+        (item) => item.id === "rental-101-overdue-2000-01-01"
+      );
+
+      expect(extension).to.exist;
+      expect(extension.createdAt).to.equal(timestamp);
+      expect(overdue).to.exist;
+      expect(overdue.createdAt).to.equal(null);
+      expect(response.body.indexOf(extension))
+        .to.be.lessThan(response.body.indexOf(overdue));
+    }
+  });
+
   it("shows overdue and extension notifications together without duplicate IDs", async () => {
     const rental = data.rentals[0];
     rental.status = "extension_requested";

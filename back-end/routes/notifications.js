@@ -83,7 +83,8 @@ function generate(data, userId) {
       : overdue ? `overdue-${rental.endDate}` : rental.status;
     if (event) add(`rental-${rental.id}-${eventKey}`,
       ...event.slice(0, 3), "Rental", event[3],
-      overdue ? null : rental.notificationEventAt ?? null);
+      overdue && rental.status === "active"
+        ? null : rental.notificationEventAt ?? null);
 
     // A pending extension does not erase an overdue return reminder.
     if (overdue && rental.status === "extension_requested") {
