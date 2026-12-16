@@ -186,7 +186,7 @@ try {
   await scenario('expired stored JWT cannot reopen a private page', async (page) => {
     await page.goto(`${origin}/login`)
     await demo(page)
-    now += 3600001
+    now += 3 * 24 * 3600 * 1000 + 1
     try {
       await page.goto(`${origin}/profile`)
       await page.waitForURL('**/login')
