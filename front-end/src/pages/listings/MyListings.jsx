@@ -4,7 +4,7 @@ import { listingCategories, listingStatuses } from '../../data/options.js'
 import ListingImage from '../../components/ListingImage.jsx'
 import ListingPhotoField from '../../components/ListingPhotoField.jsx'
 import { createListing, getMyListings, removeListingPhoto, updateListing, updateListingStatus, uploadListingPhoto } from '../../services/listings.js'
-import { validateListingForm } from './listingForm.js'
+import { revealListingForm, validateListingForm } from './listingForm.js'
 import Icon from '../../components/Icon.jsx'
 import '../../styles/management.css'
 import './listings.css'
@@ -33,6 +33,8 @@ function MyListings({ initialFormOpen = false }) {
   const [saveError, setSaveError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
   const mutationPending = useRef(false)
+  const formElement = useRef(null)
+  const [formReveal, setFormReveal] = useState(0)
   const [formOpen, setFormOpen] = useState(initialFormOpen)
   const [editingId, setEditingId] = useState(null)
   const [form, setForm] = useState(emptyForm)
@@ -59,6 +61,12 @@ function MyListings({ initialFormOpen = false }) {
     return () => { current = false }
   }, [loadAttempt])
 
+  // New listing / Edit open the form at the top of the page, which can be off screen. Bring it
+  // into view and focus its first field so the change is obvious (#303).
+  useEffect(() => {
+    if (formReveal > 0) revealListingForm(formElement.current, window.matchMedia?.bind(window))
+  }, [formReveal])
+
   const disabled = pending || loading || Boolean(loadError)
 
   const visibleListings = listings.filter((listing) => {
@@ -81,6 +89,7 @@ function MyListings({ initialFormOpen = false }) {
     setSavedPhoto('')
     setPreviewId(null)
     setFormOpen(true)
+    setFormReveal((count) => count + 1)
   }
 
   function startEditing(listing) {
@@ -98,6 +107,7 @@ function MyListings({ initialFormOpen = false }) {
     setSavedPhoto(listing.image?.startsWith('/uploads/listings/') ? listing.image : '')
     setPreviewId(null)
     setFormOpen(true)
+    setFormReveal((count) => count + 1)
   }
 
   function updateForm(event) {
@@ -231,7 +241,7 @@ function MyListings({ initialFormOpen = false }) {
       {pending && !formOpen && <p className="ds-status" role="status">Updating listing...</p>}
 
       {formOpen && (
-        <form className="ds-listing-form" onSubmit={saveListing} aria-busy={pending}>
+        <form className="ds-listing-form" ref={formElement} onSubmit={saveListing} aria-busy={pending}>
           <h2>{editingId === null ? 'New listing' : 'Edit listing'}</h2>
 
           <label>
@@ -357,7 +367,7 @@ function MyListings({ initialFormOpen = false }) {
             <button
               className="ds-button ds-button--secondary"
               type="button"
-              onClick={() => startEditing(previewListing)}
+              onClick={() => {console.log(previewListing); startEditing(previewListing)}}
               disabled={disabled}
             >
               Edit

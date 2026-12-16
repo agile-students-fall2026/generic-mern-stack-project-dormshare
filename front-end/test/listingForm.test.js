@@ -47,3 +47,21 @@ test('photo checks accept JPEG, PNG and WebP up to 5 MB and explain anything els
   assert.match(validatePhotoFile({ type: 'image/svg+xml', size: 1000 }), /JPEG, PNG or WebP/)
   assert.match(validatePhotoFile({ type: 'image/jpeg', size: 0 }), /empty/)
 })
+
+test('revealing the listing form scrolls it into view and focuses the title field', async () => {
+  const { revealListingForm } = await import('../src/pages/listings/listingForm.js')
+  const calls = []
+  const form = {
+    scrollIntoView: (options) => calls.push(['scroll', options]),
+    querySelector: (selector) => ({ focus: (options) => calls.push(['focus', selector, options]) }),
+  }
+  revealListingForm(form, () => ({ matches: false }))
+  assert.deepEqual(calls, [
+    ['scroll', { behavior: 'smooth', block: 'start' }],
+    ['focus', 'input[name="title"]', { preventScroll: true }],
+  ])
+  calls.length = 0
+  revealListingForm(form, () => ({ matches: true }))
+  assert.equal(calls[0][1].behavior, 'auto')
+  assert.doesNotThrow(() => revealListingForm(null))
+})

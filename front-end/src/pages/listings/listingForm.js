@@ -21,3 +21,12 @@ export function validatePhotoFile(file) {
   if (file.size === 0) return 'That photo is empty. Choose another one.'
   return ''
 }
+
+// Scrolls the listing form into view and focuses its first field (#303). Motion is skipped for
+// people who ask for reduced motion. Takes the element and matchMedia so it is easy to test.
+export function revealListingForm(form, matchMedia) {
+  if (!form) return
+  const reduceMotion = Boolean(matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)
+  form.scrollIntoView?.({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
+  form.querySelector?.('input[name="title"]')?.focus({ preventScroll: true })
+}
