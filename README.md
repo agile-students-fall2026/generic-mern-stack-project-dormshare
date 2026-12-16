@@ -122,8 +122,8 @@ rollback, and the Docker/CI/CD extra-credit evidence with remaining verification
 items. It links Aayan's CI/HTTPS renewal evidence and the closed #270 live-container inspection. The merged
 [authentication](docs/deployment/267-live-auth-evidence.md) and
 [restart/redeployment persistence](docs/deployment/268-live-persistence-evidence.md)
-evidence has been reviewed and #267/#268 are closed. Atlas's fresh post-removal connection
-check remains tracked under [#266](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/issues/266).
+evidence has been reviewed and #267/#268 are closed. Atlas's manual-removal and fresh
+connection checks passed; final evidence review/closure remains tracked under [#266](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/issues/266).
 
 For provisioning and firewall steps, see the [Droplet setup guide](docs/deployment/droplet-setup.md).
 
