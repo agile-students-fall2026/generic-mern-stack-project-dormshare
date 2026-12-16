@@ -111,16 +111,19 @@ Additional development and deployment tooling will be documented as the project 
 
 **Live app: [https://dormshare.duckdns.org](https://dormshare.duckdns.org)**
 
-Release `9361f774a5cb65bf87b69420e0e2c3f6fa361a66` passed
-[CI](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49627555262)
-and [automatic deployment](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49628515515)
-on 15 December 2026. The deployed Docker image is pinned by immutable digest;
+Recorded release `5c33a149a2634e68f74c942fa9dce2afd46d02ba` passed
+[CI](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49683043829)
+and [automatic deployment](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49683187628).
+The dated release and follow-up checks are recorded in the runbook. The deployed Docker image is pinned by immutable digest;
 public HTTPS health, frontend and `/inbox` checks passed.
 
 The [production runbook](docs/deployment/runbook.md) records startup, deployment,
 rollback, and the Docker/CI/CD extra-credit evidence with remaining verification
-items. Listing persistence after coordinated restart and redeployment remains
-tracked separately in [#268](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/issues/268).
+items. It now links Aayan's CI and HTTPS renewal evidence. The merged
+[authentication](docs/deployment/267-live-auth-evidence.md) and
+[restart/redeployment persistence](docs/deployment/268-live-persistence-evidence.md)
+evidence has been reviewed and #267/#268 are closed. Atlas's post-expiry network
+check remains tracked under [#266](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/issues/266).
 
 For provisioning and firewall steps, see the [Droplet setup guide](docs/deployment/droplet-setup.md).
 
