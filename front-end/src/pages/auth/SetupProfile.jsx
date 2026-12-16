@@ -1,8 +1,9 @@
 
 import { useContext, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { AuthContext } from '../../context/AuthContext'
+import { safeReturnPath } from '../../context/returnTo.js'
 import '../../styles/accounts.css'
 
 function SetupProfile() {
@@ -11,6 +12,7 @@ function SetupProfile() {
   const [message, setMessage] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const navigate = useNavigate()
+  const destination = safeReturnPath(useLocation().state?.from)
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -31,7 +33,7 @@ function SetupProfile() {
 
     try {
       await updateProfile(displayName, campusArea)
-      navigate('/browse')
+      navigate(destination ?? '/browse')
     } catch (error) {
       setMessage(error.message || 'Could not save your profile.')
     } finally {

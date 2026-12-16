@@ -1,8 +1,9 @@
 
 import { useContext, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AuthContext } from '../../context/AuthContext'
+import { safeReturnPath } from '../../context/returnTo.js'
 import DemoLogin from './DemoLogin'
 import '../../styles/accounts.css'
 
@@ -13,6 +14,7 @@ function Login() {
   const [demoBusy, setDemoBusy] = useState(false)
   const mounted = useRef(false)
   const navigate = useNavigate()
+  const destination = safeReturnPath(useLocation().state?.from)
 
   useLayoutEffect(() => {
     mounted.current = true
@@ -39,7 +41,10 @@ function Login() {
 
     try {
       const user = await signIn(email, password)
-      if (mounted.current) navigate(user.campusArea ? '/browse' : '/setup-profile')
+      if (mounted.current) {
+        if (user.campusArea) navigate(destination ?? '/browse')
+        else navigate('/setup-profile', destination ? { state: { from: destination } } : undefined)
+      }
     } catch (error) {
       if (mounted.current) setMessage(error.message || 'Could not sign in.')
     } finally {
@@ -103,7 +108,7 @@ function Login() {
           </div>
         </form>
       </section>
-      <DemoLogin disabled={submitting} onBusyChange={setDemoBusy} onSignedIn={() => navigate('/browse')} />
+      <DemoLogin disabled={submitting} onBusyChange={setDemoBusy} onSignedIn={() => navigate(destination ?? '/browse')} />
     </main>
   )
 }

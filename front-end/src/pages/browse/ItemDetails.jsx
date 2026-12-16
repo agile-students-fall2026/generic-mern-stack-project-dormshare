@@ -13,6 +13,7 @@ import { getPublicListing } from '../../services/publicListings.js'
 import SaveListingButton, { SavedItemsStatus } from '../../components/SaveListingButton.jsx'
 import Icon from '../../components/Icon.jsx'
 import MessageButton from '../../components/MessageButton.jsx'
+import OwnerRating from '../../components/OwnerRating.jsx'
 import './itemDetails.css'
 
 function ItemDetails() {
@@ -150,7 +151,10 @@ function ListingDetails({ listing }) {
 
           <div className="ds-item-owner">
             <span className="ds-owner-icon"><Icon name="profile" size={22} /></span>
-            <p>Listed by <strong>{owner?.name ?? 'Student owner'}</strong></p>
+            <div className="ds-item-owner-text">
+              <p>Listed by <strong>{owner?.name ?? 'Student owner'}</strong></p>
+              <OwnerRating userId={listing.ownerId} />
+            </div>
           </div>
 
           <section className="ds-item-section" aria-labelledby="item-description-heading">
