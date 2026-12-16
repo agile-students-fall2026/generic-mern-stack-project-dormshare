@@ -4,6 +4,7 @@ import { AuthContext } from '../context/AuthContext'
 import { useUnreadActivity } from '../context/useUnreadActivity.js'
 import { badgeCount } from '../services/unreadActivity.js'
 import Icon from './Icon.jsx'
+import { navigationState } from './navigationState.js'
 import './Navbar.css'
 
 const browse = { label: 'Browse', to: '/browse', icon: 'browse' }
@@ -45,7 +46,8 @@ function NavigationLink({ entry, className = '', showIcon = false, iconOnly = fa
 }
 
 function Navbar() {
-  const { currentUser, signOut } = useContext(AuthContext)
+  const { currentUser, signOut, restoration } = useContext(AuthContext)
+  const pending = navigationState(restoration, currentUser) === 'pending'
   const unread = useUnreadActivity(currentUser?.id)
   const navigate = useNavigate()
 
@@ -58,9 +60,13 @@ function Navbar() {
     <>
       <header className="ds-navbar">
         <div className="ds-navbar-inner">
-          <Link to={currentUser ? '/browse' : '/'} className="ds-navbar-brand">
-            DormShare
-          </Link>
+          {pending ? (
+            <span className="ds-navbar-brand" aria-busy="true">DormShare</span>
+          ) : (
+            <Link to={currentUser ? '/browse' : '/'} className="ds-navbar-brand">
+              DormShare
+            </Link>
+          )}
 
           {currentUser && (
             <>
