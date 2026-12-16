@@ -35,6 +35,10 @@ holds the extra days once approved.
   confirmations, accepted chat offers and extension approvals. Listing reads and
   availability writes use that transaction's session. Booking requests and extension
   proposals check blocks too; proposals are rechecked before they can hold dates.
+- Ordinary listing detail/status/photo routes use owner-scoped, validated `$set`
+  updates limited to their intended fields and return the current record. They do
+  not save an earlier hydrated document: on legacy listings its default empty
+  availability array could otherwise erase a newer date block.
 - Mongoose validates stored ranges; shared range/date helpers keep server/client
   overlap and exclusive-return rules consistent. Only owner ranges are stored on
   listings; booked ranges are derived from current rentals, so cancellations free
@@ -51,8 +55,12 @@ fixtures, not production or Atlas.
 
 Normal tests cover HTTP permissions/input/privacy, boundary and containing ranges,
 all holding statuses, chat acceptance, extensions, concurrent owner/confirmation
-writes, Mongoose defaults/validation and transaction-session propagation. The
-opt-in Atlas test also checks a fresh connection and the real transaction race:
+writes, Mongoose defaults/validation, transaction-session propagation and stale legacy
+detail/status/photo writes. The legacy race is exercised through real Mongoose
+hydration and write generation with only collection I/O replaced by synthetic
+results; all four regressions failed before the targeted-update fix. The
+opt-in Atlas test also checks a fresh connection, stale legacy writes and the real
+transaction race:
 
 ```sh
 # Uses only randomly named collections in a dedicated dormshare_test database.

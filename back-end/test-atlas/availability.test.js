@@ -21,7 +21,13 @@ describe('Atlas owner availability (#302, explicit opt-in)', function () {
   const prefix = `test302_${randomUUID().replaceAll('-', '')}`;
   const created = [];
   let connection, models, server, app;
-  const schemas = { Listing: listingSchema, Booking: bookingSchema, BookingLock: bookingLockSchema, Counter: counterSchema, User: userSchema };
+  const afterListingRead = [];
+  const testedListingSchema = listingSchema.clone();
+  testedListingSchema.post('findOne', async () => {
+    const work = afterListingRead.shift();
+    if (work) await work();
+  });
+  const schemas = { Listing: testedListingSchema, Booking: bookingSchema, BookingLock: bookingLockSchema, Counter: counterSchema, User: userSchema };
   const block = { startDate: '2098-01-10', endDate: '2098-01-15' };
   const data = mockData();
   before(async () => {
@@ -41,6 +47,8 @@ describe('Atlas owner availability (#302, explicit opt-in)', function () {
     await models.User.insertMany(['owner-1', 'student-2'].map((id) => ({ id, kind: 'demo', name: id, displayName: id, campusArea: '', emailVerified: false })));
     await models.Listing.create({ ...data.listings[0], image: '/listing-images/placeholder.png' });
     app = createTestApp({ database: { connection, models, allocateId: createIdAllocator(models.Counter) }, store: { load: async () => data } });
+    // This suite verifies DB field isolation, not image processing/filesystem I/O.
+    app.locals.listingPhotos = { save: async () => '/uploads/listings/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp', remove: async () => {} };
     server = await startTestServer(app);
   });
   after(async () => {
@@ -52,9 +60,10 @@ describe('Atlas owner availability (#302, explicit opt-in)', function () {
     } finally { await connection?.close(); }
   });
   async function api(user, method, path, body) {
+    const multipart = body instanceof FormData;
     const response = await fetch(`${server.baseUrl}/api${path}`, {
-      method, headers: { 'Content-Type': 'application/json', authorization: `Bearer ${await fixtureToken(app, user)}` },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      method, headers: { ...(multipart ? {} : { 'Content-Type': 'application/json' }), authorization: `Bearer ${await fixtureToken(app, user)}` },
+      body: body === undefined ? undefined : multipart ? body : JSON.stringify(body),
     });
     return { status: response.status, body: await response.json() };
   }
@@ -69,6 +78,28 @@ describe('Atlas owner availability (#302, explicit opt-in)', function () {
     } finally { await fresh.close(); }
     assert.equal((await api('student-2', 'POST', '/bookings', { listingId: 1, ...block })).status, 409);
     assert.deepEqual((await api('student-2', 'GET', '/listings/1/availability')).body, { ranges: [{ ...block, reason: 'owner' }] });
+  });
+
+  it('preserves committed owner blocks through stale legacy details, status and photo requests', async () => {
+    const photo = new FormData();
+    photo.set('photo', new Blob(['Synthetic photo'], { type: 'image/jpeg' }), 'photo.jpg');
+    for (const [method, path, body] of [
+      ['PUT', '/listings/1', { title: 'Updated lamp', category: 'Study supplies', description: 'Test lamp.', price: 7, rentalTerms: 'Return clean.' }],
+      ['PATCH', '/listings/1/status', { status: 'paused' }],
+      ['PUT', '/listings/1/photo', photo],
+      ['DELETE', '/listings/1/photo', undefined],
+    ]) {
+      await models.Listing.collection.updateOne({ id: 1 }, { $unset: { unavailableDates: '' }, $set: { status: 'published' } });
+      afterListingRead.push(async () => {
+        assert.equal((await set([block])).status, 200);
+      });
+      const result = await api('owner-1', method, path, body);
+      assert.equal(result.status, 200, `${method} ${path}`);
+      assert.deepEqual(result.body.unavailableDates, [block], 'response includes the current owner blocks');
+      const current = await models.Listing.findOne({ id: 1 }).lean();
+      assert.deepEqual(current.unavailableDates, [block], 'stale legacy fields never overwrite the block');
+    }
+    await models.Listing.updateOne({ id: 1 }, { $set: { status: 'published' } });
   });
 
   it('serializes competing owner blocks and confirmations on the same Listing lock', async () => {
