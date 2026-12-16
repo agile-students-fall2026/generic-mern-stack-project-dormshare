@@ -4,9 +4,10 @@
 The evidence below records release `9361f774a5cb65bf87b69420e0e2c3f6fa361a66`
 on 15 December 2026. This is a dated record; obtain fresh release metadata before
 subsequent tests. Automatic deployment and controlled rollback are verified below.
-Selected listing comparisons passed after redeployment and Samuel's reported
-restart, with the operation-source limits recorded below. Remaining owner checks
-and team review are pending; keep #264/#268 open until their required evidence is complete.
+Authentication (#267) and selected-listing persistence (#268) evidence is reviewed,
+merged and the issues are closed. CI and HTTPS owner evidence and the later live
+release checks are linked below. Keep #264 open for the #266 post-expiry Atlas
+follow-up and final team review; #270 remains with the packaging owner.
 
 ## Responsibilities and runtime contract
 
@@ -17,8 +18,9 @@ and team review are pending; keep #264/#268 open until their required evidence i
 | Docker image, Compose service, frontend assets and direct links | Yutong, #270 / #263 |
 | Nginx, production service, deployment and rollback | Samuel, #262 / #272 |
 | HTTPS, certificates, public checks and CI | Aayan, #269 / #271 |
-| Atlas access and registered-account authentication checks | Omer, #266 / #267 |
-| Runbook, README URL/evidence and listing persistence check | Sherry, #264 / #268 |
+| Atlas access and registered-account authentication checks | Sherry, #266 / #267; Omer authored the verification tooling in PR #279 |
+| Runbook and README evidence | Omer and Sherry, #264; individual contributions remain in the PR history |
+| Listing persistence check | Sherry, #268 |
 
 The merged implementation follows #259 with Node 22 agreed in PR #278:
 
@@ -44,11 +46,14 @@ credentials. CD requires repository secrets `DROPLET_HOST`, `DROPLET_USER`,
 Hassan owns the Droplet at `174.138.61.144` and private production settings.
 Samuel owns Docker, Nginx and deployment-user access. Follow the
 [provisioning guide](droplet-setup.md) and [Nginx guide](../../deploy/nginx/README.md).
-The deployment account needs non-interactive `sudo -n docker` access.
+The deployment account needs non-interactive authorization for the Docker
+operations in the reviewed release script. An arbitrary `docker exec`, such as
+#266's connection check, is an administrator operation; do not broaden the
+restricted deployment account's permissions for it.
 
 The intended Atlas database is **`dormshare_production`**, with a dedicated user
 restricted to `readWrite` on that database and network access from
-`174.138.61.144/32`. Omer/Hassan must confirm the actual runtime target and roles;
+`174.138.61.144/32`. Sherry and Hassan verify the actual runtime target and roles;
 public health alone does not establish database identity. Keep local development
 on `dormshare` and tests on the separate test database.
 
@@ -167,20 +172,66 @@ with rollback steps skipped are not live rollback evidence.
 ## Live verification and evidence
 
 These links explicitly identify **Docker, CI and CD extra-credit** implementation
-and observed deployment. Outstanding owner checks remain listed separately.
+and observed deployment. GitHub workflow outcomes and the public HTTP checks below
+were independently verified during this update. Aayan's certificate-renewal results
+and Yutong's local/container checks are attributed to their linked operator records;
+they are not presented as a new server inspection by Sherry.
 
 | Evidence | Verified record / remaining work |
 | --- | --- |
 | Live HTTPS origin | [dormshare.duckdns.org](https://dormshare.duckdns.org); public health, frontend and `/inbox` checks passed for the recorded release. |
-| Docker implementation | [PR #277](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/277); exact running image checked by the successful Deploy run below. Yutong supplies remaining asset/direct-link evidence under #263/#270. |
+| Docker implementation and live container | [PR #277](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/277); [PR #295](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/295) records Yutong's rebuilt image/Compose startup and local deep-link/cache checks. [Deploy run 49683187628](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49683187628) verifies the live container image identity and local/public health for the recorded #295 release below. Packaging-owner issue #270 remains separately tracked. |
 | CI implementation and deployed-commit PASS | [PR #278](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/278); [CI run 49627555262](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49627555262), completed `2026-12-15T19:32:45Z`, for `9361f774a5cb65bf87b69420e0e2c3f6fa361a66`. |
 | CD implementation and automatic live deployment | [PR #281](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/281); [Deploy run 49628515515](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49628515515), completed `2026-12-15T19:33:35Z`; not superseded. Publication, remote startup, public checks and recording the current release succeeded. |
 | Subsequent master update automatically deployed | [Passing CI run 49635754670](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49635754670); [PR #283](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/283); [Deploy run 49635942065](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49635942065), completed `2026-12-15T20:09:51Z`, deployed `6955879fee86cbfc485b31840c7d739fd0ba4bf8`. Image identity/local health, public HTTPS checks and recording the current release succeeded; not superseded. This rollout preceded the #268 listing baseline, so it is not that task's after-redeployment evidence. |
-| HTTPS implementation | [PR #282](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/282); public HTTPS verified. Aayan supplies renewal dry-run/timer evidence under #269. |
-| Deliberately failing CI, no deployment | Commit `1d695b1aa7891ece49223fe7ff0bd98481d5c183` failed the deployment-script test and aggregate CI result in [PR run 49641260178](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49641260178) and [branch-push run 49641186856](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49641186856); no Deploy run exists for that SHA. This is feature-branch evidence, not a failed-master-CI rehearsal. The workflow also requires successful CI and a master push. Aayan supplies the remaining successful feature-push/PR and corrected-test evidence for #271. |
+| HTTPS and renewal | [PR #282](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/282); Aayan's [closed #269 operator evidence](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/issues/269#issuecomment-7754942475) reports a passing `certbot renew --dry-run`, active `certbot.timer` (next run `2026-12-16T07:59Z`), and certificate validity through 15 March 2027. Independent public HTTPS/redirect results are recorded below. |
+| Deliberately failing CI, no deployment | Commit `1d695b1aa7891ece49223fe7ff0bd98481d5c183` failed the deployment-script test and aggregate CI result in [PR run 49641260178](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49641260178) and [branch-push run 49641186856](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49641186856); no Deploy run exists for that SHA. This is feature-branch evidence, not a failed-master-CI rehearsal. The workflow also requires successful CI and a master push. Aayan's [closed #271 evidence](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/issues/271#issuecomment-7754770800) supplies the successful feature-push/PR and earlier failure/correction runs listed below. |
 | Controlled live rollback | [Deploy run 49643073432](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49643073432) failed the deliberate public check for candidate `3658002d51eb1958254379e32e11358f6ddd7999`, then restored `6955879fee86cbfc485b31840c7d739fd0ba4bf8` with matching image/local health and a passing public HTTPS check at `2026-12-15T20:46:20Z`. Candidate recording was skipped; GHCR logout followed recovery. The job correctly remained failed. |
-| Production configuration, Atlas and authentication | Hassan/Omer supply live #265/#266/#267 results for the intended database and registered verified accounts, signup/resend/recovery and disabled demo login. Trusted proxy/client-IP handling remains an owner follow-up noted in the Nginx guide. |
-| Listing persistence | [Checker and procedure](listing-persistence.md) merged via [PR #275](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/275). One selected listing matched its original `2026-12-15T20:13:05Z` baseline after redeployment (`21:06:36Z`) and after Samuel reported a separate container restart (`21:23:14Z`), both on release label `b6301d5`. [PR #288](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/288) records the #268 results and provenance: restart confirmed through Sherry; exact restart time/command not supplied, with no independent host inspection. Team review remains pending. |
+| Production configuration, Atlas and authentication | Hassan's [#265 evidence](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/issues/265#issuecomment-7750596515) records the configuration, connectivity, email and authentication checks. Sherry's [Atlas evidence PR #291](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/291) documents the Atlas follow-up checks; consult the PR for review status and remaining work. The merged [live authentication evidence](267-live-auth-evidence.md), approved by Omer, records the separate browser and automated sources; [#267 is closed](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/issues/267#issuecomment-7754979282). Atlas #266 remains open for the scheduled network follow-up, independently of authentication. |
+| Listing persistence | [Checker and procedure](listing-persistence.md) merged via [PR #275](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/275). One selected listing matched its original `2026-12-15T20:13:05Z` baseline after redeployment (`21:06:36Z`) and after Samuel reported a separate container restart (`21:23:14Z`), both on release label `b6301d5`. [PR #288](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/288) records the #268 results and provenance: restart confirmed through Sherry; exact restart time/command not supplied, with no independent host inspection. Samuel approved the evidence PR and [#268 is closed](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/issues/268#issuecomment-7754983031). |
+
+
+### CI push, PR and failure/correction record
+
+Aayan's [#271 handoff](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/issues/271#issuecomment-7754770800)
+links these runs. Their conclusions, trigger events and head SHAs were checked
+against GitHub Actions. The earlier failure/correction pair is separate from
+Samuel's deliberately failing branch test and controlled rollout rehearsal.
+
+| Demonstration | Actions run | Observed result |
+| --- | --- | --- |
+| Initial feature-push failure | [49193348805](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49193348805) | `push`, `feature/271-ci`, commit `0f2e58c19a524bff7d3499cc7d4df7d5958f29a7`, failure |
+| Corrected feature push | [49193756185](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49193756185) | `push`, same branch, commit `9376a842c1f7e88b81aecc37a09dc601f398cf82`, success |
+| Later successful feature push | [49354486037](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49354486037) | `push`, commit `0dc5637080da6c0b2f58630b33d54000fe2b875b`, success |
+| Successful PR build/test | [49354506601](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49354506601) | `pull_request`, same commit `0dc5637`, success |
+
+### Later deployed frontend and public verification
+
+[PR #295](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/295)
+merged as `5c33a149a2634e68f74c942fa9dce2afd46d02ba`.
+[Master-push CI 49683043829](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49683043829)
+passed, followed by [Deploy run 49683187628](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49683187628).
+Actual deployment output verified image identity/local health and public HTTPS,
+then recorded this release current at `2026-12-16T00:25:50Z`; it was not superseded.
+Its immutable image digest is
+`sha256:ed2ffcee1d560c1996c02d0a2d4245ef2d9c862cdceb8c6c26e1052b94a8f37e`.
+This is a dated release snapshot rather than a promise it remains current forever.
+
+Sherry independently checked the public origin at `2026-12-16T00:54:28Z`
+(15 December in New York), and the existing public HTTPS checker also passed:
+
+| Public check | Observed result |
+| --- | --- |
+| `/api/health` | HTTP 200 and expected healthy JSON through valid HTTPS |
+| `/`, `/browse`, `/inbox` | HTTP 200, DormShare app shell, `Cache-Control: no-cache` |
+| Referenced hashed JavaScript and CSS | HTTP 200 with correct content types and `public, max-age=31536000, immutable` |
+| Missing asset, listing image and API route | HTTP 404; no misleading app-shell response |
+| HTTP `/browse` | HTTP 301 to the same path on the HTTPS origin |
+
+These read-only checks complement Yutong's owner-reported local/container results;
+no restart, redeployment, secret inspection, database reset or production write was
+performed for this documentation update. The #266 global-entry expiry and fresh
+administrator connection check remain a separate pending operation.
 
 Published image repository:
 `ghcr.io/agile-students-fall2026/generic-mern-stack-project-dormshare`
@@ -223,7 +274,7 @@ successful-master-CI condition is additionally enforced in the reviewed workflow
 Sherry uses [the read-only #268 procedure](listing-persistence.md) against selected
 published test listings, created through a registered verified account before
 capture. Coordinate restart and redeployment with Samuel and confirm the Atlas
-target with Omer. Compare after each operation without editing the selected records
+runtime target with Hassan. Compare after each operation without editing the selected records
 or replacing a failing baseline. Keep snapshots private and outside Git. A capture
 alone is not a persistence PASS.
 

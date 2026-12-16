@@ -93,7 +93,10 @@ the non-secret results listed in the runbook's operator evidence handoff.
   with the rest of `/opt/dormshare`; photos can be private, so never copy them into the repo.
 - Old picsum image URLs can be replaced with the placeholder (dry run first):
 
+  The host does not load `/opt/dormshare/.env`, so run it inside the container, which has the
+  production environment:
+
   ```bash
-  npm --prefix back-end run db:repair-listing-images
-  npm --prefix back-end run db:repair-listing-images -- --apply
+  sudo docker exec dormshare node back-end/repair-listing-images.js
+  sudo docker exec dormshare node back-end/repair-listing-images.js --apply
   ```

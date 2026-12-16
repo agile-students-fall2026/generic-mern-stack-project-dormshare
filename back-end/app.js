@@ -1,4 +1,4 @@
-import { extname } from "node:path";
+import { extname, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import { currentUser, requireUser } from "./middleware/currentUser.js";
@@ -35,7 +35,7 @@ const listingImages = fileURLToPath(
 // restarts, redeployments and rollbacks; this default is for local development only.
 const defaultUploads = fileURLToPath(new URL("../uploads/", import.meta.url));
 
-export function createApp({ store = createMemoryStore(), recovery, verification, demoLogin = false, database, accounts, tokens, trustProxy = false, uploadsDir = defaultUploads } = {}) {
+export function createApp({ store = createMemoryStore(), recovery, verification, demoLogin = false, database, accounts, tokens, trustProxy = false, frontendFolder = frontendDist, uploadsDir = defaultUploads } = {}) {
   if (typeof tokens?.issue !== "function" || typeof tokens?.verify !== "function") throw new Error("Configure the JWT token service before creating the app.");
   const app = express();
   // Behind exactly this many reverse proxies (host Nginx, #262), request.ip is the client
@@ -93,11 +93,12 @@ export function createApp({ store = createMemoryStore(), recovery, verification,
   app.use("/listing-images", express.static(listingImages), (_request, response) => {
     response.sendStatus(404);
   });
-  app.use(express.static(frontendDist));
+  app.use(express.static(frontendFolder, { setHeaders: frontendCacheHeaders(frontendFolder) }));
+  // Deep links such as /inbox load the app shell; React Router picks the page.
   app.get("/{*path}", (request, response, next) => {
     if (extname(request.path) || !request.accepts("html")) return next();
 
-    response.sendFile("index.html", { root: frontendDist }, (error) => {
+    response.sendFile("index.html", { root: frontendFolder, headers: { "Cache-Control": "no-cache" } }, (error) => {
       if (error?.code === "ENOENT") return next();
       if (error) next(error);
     });
@@ -105,4 +106,14 @@ export function createApp({ store = createMemoryStore(), recovery, verification,
   app.use(errorHandler);
 
   return app;
+}
+
+// Vite puts a content hash in every file name under assets/, so a changed file always
+// gets a new URL and browsers may keep these for a year. index.html and other unhashed
+// files are revalidated on each visit so a new deploy shows up right away (#263).
+function frontendCacheHeaders(root) {
+  return (response, file) => {
+    const hashed = relative(root, file).split(sep)[0] === "assets";
+    response.set("Cache-Control", hashed ? "public, max-age=31536000, immutable" : "no-cache");
+  };
 }
