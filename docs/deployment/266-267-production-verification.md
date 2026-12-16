@@ -17,6 +17,11 @@ Related issues: #266 and #267.
 5. Coordinate runtime configuration with Hassan (#265) and
    service startup with Samuel (#262).
 
+The [live Atlas evidence record](266-production-atlas-evidence.md) documents the
+observed production database/user and Droplet entry, existing connection-check
+evidence, the owner's early manual global-entry removal, and the successful fresh
+administrator connection check after removal.
+
 ## Connection verification
 
 From the deployed backend environment, with the same runtime
@@ -31,8 +36,15 @@ Expected output:
 The command must exit with status 0. The command checks connectivity
 using ping and does not seed, reset or modify application records.
 
-For Docker, execute the existing backend check inside the application
-container, using the service name and working directory agreed in #270.
+For the deployed Compose container, an administrator executes:
+
+    sudo docker exec dormshare npm --prefix back-end run db:check
+
+The restricted deployment account cannot run `docker exec`; do not broaden its
+permissions. An administrator may use `sudo -n` only with existing non-interactive
+authorization or a cached sudo session. This uses the container's injected runtime
+environment. It does not load the
+operator's local development `.env` or require printing production settings.
 
 Verify that the deployed HTTPS /api/health endpoint returns HTTP 200
 with {"status":"ok"} after normal backend startup.
@@ -82,8 +94,8 @@ Complete these additional browser checks manually:
 ## Verification evidence
 
 - Deployed commit/image: pending.
-- Atlas network access and intended database: pending.
-- Database connection check: pending.
+- Atlas database/user and Droplet entry: observed. The owner removed the global entry early; the reloaded list and public checks passed. The fresh post-removal administrator connection check also passed; see the linked #266 evidence record.
+- Database connection check: fresh post-removal administrator check passed at 2026-12-16T01:59:47Z, exit 0. The earlier #265 result and the new operator source remain separate in the #266 evidence record.
 - HTTPS health check: pending.
 - Automated authentication smoke check: all 11 checks passed in Hassan's #265 verification window; see the linked #267 evidence for attribution and release details.
 - Browser session and authorization checks: passed, including reload/logout and a controlled report denied to a distinct verified second account; see the linked #267 evidence.
