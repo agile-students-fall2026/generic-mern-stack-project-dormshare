@@ -58,6 +58,38 @@
   color: var(--ds-violet);
 }
 
+.ds-navbar-icon {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.ds-navbar-link .ds-navbar-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 18px;
+  height: 18px;
+  padding-inline: 4px;
+  border-radius: 999px;
+  background: var(--ds-error);
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  text-decoration: none;
+}
+
+.ds-navbar-icon .ds-navbar-badge {
+  position: absolute;
+  top: -8px;
+  left: calc(100% - 8px);
+  box-shadow: 0 0 0 2px var(--ds-surface);
+}
+
 .ds-navbar-link:active {
   background: var(--ds-lilac);
   color: var(--ds-deep-violet);
@@ -117,7 +149,7 @@
   text-decoration-thickness: 2px;
 }
 
-.ds-mobile-nav .ds-navbar-link span {
+.ds-mobile-nav .ds-navbar-link > span:not(.ds-navbar-icon) {
   max-width: 100%;
   overflow-wrap: anywhere;
 }

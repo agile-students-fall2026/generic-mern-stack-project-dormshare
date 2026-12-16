@@ -1,6 +1,8 @@
 import { useContext } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AuthContext } from '../context/AuthContext'
+import { useUnreadActivity } from '../context/useUnreadActivity.js'
+import { badgeCount } from '../services/unreadActivity.js'
 import Icon from './Icon.jsx'
 import './Navbar.css'
 
@@ -14,7 +16,7 @@ const list = { label: 'List', to: '/listings/new', icon: 'plus' }
 const desktopEntries = [browse, requests, rentals, messages, profile]
 const mobileEntries = [browse, requests, list, messages, profile]
 
-function NavigationLink({ entry, className = '', showIcon = false, iconOnly = false, children }) {
+function NavigationLink({ entry, className = '', showIcon = false, iconOnly = false, unreadCount = 0, children }) {
   const { pathname } = useLocation()
   const current = pathname === entry.to
     ? 'page'
@@ -22,21 +24,29 @@ function NavigationLink({ entry, className = '', showIcon = false, iconOnly = fa
       ? 'location'
       : undefined
 
+  const unreadLabel = entry === messages ? 'conversation' : 'notification'
+  const label = unreadCount > 0
+    ? `${entry.label}, ${unreadCount} unread ${unreadLabel}${unreadCount === 1 ? '' : 's'}`
+    : iconOnly ? entry.label : undefined
+  const badge = unreadCount > 0 && <span className="ds-navbar-badge" aria-hidden="true">{badgeCount(unreadCount)}</span>
+
   return (
     <Link
       to={entry.to}
       className={`ds-navbar-link ${className}`.trim()}
       aria-current={current}
-      aria-label={iconOnly ? entry.label : undefined}
+      aria-label={label}
     >
-      {(showIcon || iconOnly) && <Icon name={entry.icon} />}
+      {(showIcon || iconOnly) && <span className="ds-navbar-icon"><Icon name={entry.icon} />{badge}</span>}
       {!iconOnly && <span>{children || entry.label}</span>}
+      {!showIcon && !iconOnly && badge}
     </Link>
   )
 }
 
 function Navbar() {
   const { currentUser, signOut } = useContext(AuthContext)
+  const unread = useUnreadActivity(currentUser?.id)
   const navigate = useNavigate()
 
   function handleSignOut() {
@@ -57,11 +67,11 @@ function Navbar() {
               <nav className="ds-desktop-nav" aria-label="Desktop navigation">
                 <div className="ds-navbar-destinations">
                   {desktopEntries.map((entry) => (
-                    <NavigationLink key={entry.to} entry={entry} />
+                    <NavigationLink key={entry.to} entry={entry} unreadCount={entry === messages ? unread.messages : 0} />
                   ))}
                 </div>
                 <div className="ds-navbar-actions">
-                  <NavigationLink entry={notifications} iconOnly className="ds-navbar-bell" />
+                  <NavigationLink entry={notifications} iconOnly className="ds-navbar-bell" unreadCount={unread.notifications} />
                   <NavigationLink entry={list} showIcon className="ds-navbar-list">
                     List an item
                   </NavigationLink>
@@ -73,7 +83,7 @@ function Navbar() {
 
               <nav className="ds-mobile-header-nav" aria-label="Mobile header actions">
                 <NavigationLink entry={rentals} className="ds-navbar-rentals" />
-                <NavigationLink entry={notifications} iconOnly className="ds-navbar-bell" />
+                <NavigationLink entry={notifications} iconOnly className="ds-navbar-bell" unreadCount={unread.notifications} />
               </nav>
             </>
           )}
@@ -87,6 +97,7 @@ function Navbar() {
               key={entry.to}
               entry={entry}
               showIcon
+              unreadCount={entry === messages ? unread.messages : 0}
               className={entry === list ? 'ds-mobile-nav-list' : ''}
             />
           ))}

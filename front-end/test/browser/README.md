@@ -1,5 +1,22 @@
 # Optional mobile browser regression
 
+## Unread navigation (#298)
+
+`unread-navigation.mjs` runs the real React app and local Express API with synthetic
+accounts. It checks red notification/message badges at 1280, 390 and 320 pixels,
+read/unread and read-all updates, incoming replies, reload, hidden conversations,
+sign-out and account switching. It does not connect to Atlas or send real messages.
+
+```sh
+PLAYWRIGHT_MODULE=/tmp/dormshare-browser/node_modules/playwright/index.mjs node front-end/test/browser/unread-navigation.mjs
+```
+
+Set `BROWSER_EXECUTABLE` to an installed Chrome executable if needed. Screenshots
+are written to `/tmp/dormshare-298-<width>.png`. Installation instructions below
+also apply to this script.
+
+## Mobile focus checks
+
 `mobile-focus.mjs` starts the real app and Express API with synthetic fixtures. It needs no Mockaroo key or live records. It checks native Tab and Shift+Tab through six affected views at 320 by 500, 390 by 500, and 320 by 203px. A focused control must have a visible portion above the fixed phone bar.
 
 Install Playwright outside the project if it is not already available:
