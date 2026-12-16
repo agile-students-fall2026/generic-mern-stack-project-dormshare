@@ -34,7 +34,7 @@ describe("JWT route boundaries (#202)", () => {
     const tokens = createTokenService({ secret: randomBytes(32).toString("hex"), now: () => now });
     const app = createApp({ tokens, store: { load: async () => { reads += 1; return mockData(); } } });
     const token = await fixtureToken(app, "owner-1");
-    now += 3600000;
+    now += 3 * 24 * 3600 * 1000;
     const server = await startTestServer(app);
     try {
       const response = await fetch(`${server.baseUrl}/api/listings/mine`, { headers: { authorization: `Bearer ${token}` } });

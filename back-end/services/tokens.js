@@ -1,7 +1,8 @@
 import { jwtVerify, SignJWT } from "jose";
 import { HttpError } from "../errors.js";
 
-const lifetime = 3600;
+// Sign-in lasts three days (#307). The browser keeps the token in localStorage until then.
+const lifetime = 3 * 24 * 3600;
 const invalid = () => new HttpError(401, "Invalid or expired session.");
 const validIdentity = (sub, authVersion) => typeof sub === "string" && sub.length > 0 &&
   sub.length <= 100 && sub === sub.trim() && Number.isSafeInteger(authVersion) && authVersion >= 0;

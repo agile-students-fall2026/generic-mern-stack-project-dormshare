@@ -7,9 +7,10 @@ import { createTokenService } from "../services/tokens.js";
 const secret = "synthetic-signing-secret-for-token-tests-202";
 const key = new TextEncoder().encode(secret);
 const time = 1_800_000_000;
+const threeDays = 3 * 24 * 3600;
 const identity = { id: "account-student", authVersion: 3 };
 const claims = () => ({ sub: identity.id, authVersion: identity.authVersion,
-  iss: "dormshare", aud: "dormshare-web", iat: time, exp: time + 3600 });
+  iss: "dormshare", aud: "dormshare-web", iat: time, exp: time + threeDays });
 const invalid = (error) => error instanceof HttpError && error.status === 401 &&
   error.message === "Invalid or expired session.";
 const service = (options = {}) => createTokenService({ secret, now: () => time * 1000, ...options });
@@ -102,11 +103,11 @@ describe("Signed JWT service (#202)", () => {
     }
   });
 
-  it("expires at the exact one-hour boundary", async () => {
+  it("expires at the exact three-day boundary", async () => {
     let now = time * 1000;
     const tokens = service({ now: () => now });
     const token = await tokens.issue(identity);
-    now = (time + 3600) * 1000 - 1;
+    now = (time + threeDays) * 1000 - 1;
     assert.deepEqual(await tokens.verify(token), { sub: identity.id, authVersion: 3 });
     now += 1;
     await assert.rejects(tokens.verify(token), invalid);
@@ -116,8 +117,8 @@ describe("Signed JWT service (#202)", () => {
     const tokens = service();
     assert.deepEqual(await tokens.verify(await sign({ ...claims(), exp: time + 60 })),
       { sub: identity.id, authVersion: 3 });
-    for (const changes of [{ exp: time }, { exp: time - 1 }, { exp: time + 3601 },
-      { iat: time - 3601, exp: time + 1 }]) {
+    for (const changes of [{ exp: time }, { exp: time - 1 }, { exp: time + threeDays + 1 },
+      { iat: time - threeDays - 1, exp: time + 1 }]) {
       await assert.rejects(tokens.verify(await sign({ ...claims(), ...changes })), invalid);
     }
   });
