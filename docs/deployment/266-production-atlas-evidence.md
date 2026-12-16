@@ -5,7 +5,12 @@ Sherry inspected the existing Atlas project and recorded these observations on
 [PR #279](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/pull/279);
 this follow-up records the live verification, without replacing his contribution.
 
-## Observed configuration
+**Current status:** the user removed the temporary global entry early. The
+post-removal Atlas list and public health/data reads passed. A fresh connection
+check from the Droplet is still pending; the earlier #265 ping is not reused as
+proof of this later network change.
+
+## Initial configuration inspection
 
 | Check | Result and source |
 | --- | --- |
@@ -13,7 +18,7 @@ this follow-up records the live verification, without replacing his contribution
 | Production database | `dormshare_production` is visible in the connected Data Explorer database list. Only database metadata was inspected; no account documents were opened. |
 | Application database user | The dedicated production app user shows only `readWrite@dormshare_production` in Database Users. It has no additional development/test database or administrator role listed. No username/password/URI is recorded here. |
 | Droplet network entry | `174.138.61.144/32` is Active in the project IP access list, with no expiration shown. |
-| Existing temporary network exception | `0.0.0.0/0` is also Active and expires at `2026-12-16T04:05:31Z` (11:05:31 p.m. New York time on 15 December). This applies to the shared project, including production; access is not currently restricted to the individual IP entries alone. |
+| Initial temporary network exception | At the initial inspection, `0.0.0.0/0` was Active with scheduled expiry `2026-12-16T04:05:31Z` (11:05:31 p.m. New York time on 15 December), applying to the shared project including production. The user later removed it early; the current result is recorded below. |
 | Local data separation | `dormshare` and `dormshare_test` are separate database names in the same cluster. The production app user role is limited to `dormshare_production`. |
 
 Atlas observations recorded at `2026-12-15T22:27:53.219479+00:00`. No users, roles, passwords, access-list
@@ -70,14 +75,42 @@ not by itself prove the user's write role or selected database, which require
 the separate configuration checks above. Do not run `test:atlas` or `db:seed`
 against production.
 
-## Scheduled network follow-up
+## Early manual removal and post-removal checks
 
-The temporary global entry was already present for team testing. Sherry explicitly
-chose to keep it until its scheduled expiry, `2026-12-16T04:05:31Z`. No access-list
-change was made. Keep #266 open for the post-expiry check that this entry is absent
-and the permanent Droplet entry and live connectivity remain healthy. The permanent
-Droplet entry has no expiry shown and does not depend on the temporary entry.
-Do not claim exclusive IP restriction while the global entry is active.
+The owner initially chose to retain the temporary entry until its scheduled expiry.
+He subsequently explicitly authorized early removal and confirmed that he deleted
+it himself. This was **manual removal before expiry**, not an observed automatic
+expiration. The exact removal instant was not supplied.
 
-The documentation and live Atlas inspection can be reviewed now. No credentials,
-connection strings, raw driver output or account records are part of this evidence.
+At `2026-12-16T01:58:46.237Z`, Sherry inspected the access list after Atlas's
+network-change banner cleared and the page was reloaded:
+
+| Check | Observed result |
+| --- | --- |
+| Global `0.0.0.0/0` entry | Absent |
+| Permanent Droplet entry `174.138.61.144/32` | Active; no expiration shown |
+| Network-change progress banner | Absent after propagation |
+| Other individual entries | Retained; no claim that the Droplet is the project's only allowed IP |
+
+At `2026-12-16T01:59:44.149Z`, independent public checks passed through valid HTTPS:
+`/api/health` returned HTTP 200 with healthy JSON, and a cache-busted
+`/api/listings` request returned HTTP 200 with two published listings. Only the
+aggregate count was recorded. The existing public HTTPS checker also passed.
+
+These results establish the updated list state and public service/data availability.
+They do not prove a fresh MongoDB connection from the Droplet, because the running
+application may be using an existing connection pool.
+
+## Remaining fresh administrator connection check
+
+Hassan or Samuel must run the existing in-container command above after this
+removal, recording the completion time, exit code and fixed non-secret result.
+The old #265 connection check predates removal and does not satisfy this step.
+Keep #266 and PR #291 open until that new result is recorded and reviewed. There
+is no need to wait for the original expiry time once the post-removal verification
+is complete.
+
+No credentials, connection strings, raw driver output or account records are part
+of this evidence. No account/user-role/database changes, seeding, reset or server
+restart were performed by Sherry for this check. The global-entry deletion was the
+user's explicitly authorized manual action.

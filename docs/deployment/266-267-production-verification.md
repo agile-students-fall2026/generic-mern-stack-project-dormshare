@@ -18,8 +18,9 @@ Related issues: #266 and #267.
    service startup with Samuel (#262).
 
 The [live Atlas evidence record](266-production-atlas-evidence.md) documents the
-observed production database/user and Droplet entry, the existing connection-check
-evidence, and a temporary project-wide network exception the owner chose to retain until expiry.
+observed production database/user and Droplet entry, existing connection-check
+evidence, the owner's early manual global-entry removal, and the remaining fresh
+administrator connection check.
 
 ## Connection verification
 
@@ -89,8 +90,8 @@ Complete these additional browser checks manually:
 ## Verification evidence
 
 - Deployed commit/image: pending.
-- Atlas database/user and Droplet entry: observed; owner-approved temporary global entry retained until scheduled expiry; follow-up pending. See the linked #266 evidence record.
-- Database connection check: passed in Hassan's #265 operator verification; source and repeatable invocation in the #266 evidence record.
+- Atlas database/user and Droplet entry: observed. The owner removed the global entry early; the reloaded list and public checks passed. Fresh post-removal administrator connection result remains pending. See the linked #266 evidence record.
+- Database connection check: earlier #265 operator result passed; a fresh post-removal check is still required. Source and administrator invocation are in the #266 evidence record.
 - HTTPS health check: pending.
 - Automated authentication smoke check: pending.
 - Browser session and authorization checks: pending.
