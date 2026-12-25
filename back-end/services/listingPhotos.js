@@ -3,6 +3,7 @@ import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
 import { HttpError } from "../errors.js";
+import { createCloudinaryPhotoStore } from "./cloudinaryPhotos.js";
 
 // Uploaded listing photos (#290). Runtime uploads live in a configured directory outside
 // Git and outside the Docker image (a host folder mounted into the container on the
@@ -16,8 +17,9 @@ const ownFile = /^[0-9a-f]{32}\.webp$/;
 export const isUploadedPhotoUrl = (value) => typeof value === "string" && value.startsWith(photoUrlPrefix) && ownFile.test(value.slice(photoUrlPrefix.length));
 const maxSide = 1600;
 
-export function createListingPhotos({ directory }) {
+export function createListingPhotos({ directory, cloudinary, fetchImpl }) {
   const folder = join(directory, "listings");
+  const remote = cloudinary ? createCloudinaryPhotoStore(cloudinary, fetchImpl) : null;
 
   // Reads the actual image content, never the file name or the claimed MIME type, then
   // re-encodes it. Re-encoding drops EXIF/GPS and any other embedded metadata, and
@@ -45,13 +47,21 @@ export function createListingPhotos({ directory }) {
 
   return {
     folder,
+    // Keep the existing /uploads paths in listings, drafts and message references.
+    // Only the storage backend changes. Cloudinary serves the bytes after a safe redirect.
+    ...(remote ? { publicUrl(url) {
+      return isUploadedPhotoUrl(url) ? remote.publicUrl(url.slice(photoUrlPrefix.length)) : null;
+    } } : {}),
 
     // Stores a new photo and returns its public URL path.
     async save(buffer) {
       const image = await process(buffer);
-      await mkdir(folder, { recursive: true });
       const name = `${randomBytes(16).toString("hex")}.webp`;
-      await writeFile(join(folder, name), image, { flag: "wx", mode: 0o644 });
+      if (remote) await remote.save(image, name);
+      else {
+        await mkdir(folder, { recursive: true });
+        await writeFile(join(folder, name), image, { flag: "wx", mode: 0o644 });
+      }
       return `${photoUrlPrefix}${name}`;
     },
 
@@ -61,6 +71,7 @@ export function createListingPhotos({ directory }) {
       if (typeof url !== "string" || !url.startsWith(photoUrlPrefix)) return;
       const name = url.slice(photoUrlPrefix.length);
       if (!ownFile.test(name)) return;
+      if (remote) return remote.remove(name);
       await unlink(join(folder, name)).catch((error) => {
         if (error.code !== "ENOENT") throw error;
       });

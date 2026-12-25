@@ -85,6 +85,13 @@ function uploadPhoto(request, response, next) {
   });
 }
 
+// The listing write is authoritative. A provider cleanup failure must not report
+// a failed save after the new photo or placeholder is already committed.
+async function cleanUpPhoto(photos, url) {
+  try { await photos.remove(url); }
+  catch { console.warn("Listing photo cleanup could not complete."); }
+}
+
 // Mount before the public listing router so /mine is not treated as an item ID.
 ownerListingsRouter.get("/mine", requireUser, async (request, response) => {
   const database = request.app.locals.database;
@@ -139,10 +146,10 @@ ownerListingsRouter.put("/:id/photo", requireUser, loadOwnerListing, uploadPhoto
   try {
     updated = await updateOwnerFields(request, { image: url });
   } catch (error) {
-    await photos.remove(url);
+    await cleanUpPhoto(photos, url);
     throw error;
   }
-  if (previous !== url) await photos.remove(previous);
+  if (previous !== url) await cleanUpPhoto(photos, previous);
   response.json(updated);
 });
 
@@ -151,7 +158,7 @@ ownerListingsRouter.delete("/:id/photo", requireUser, loadOwnerListing, async (r
   const listing = request.ownerListing;
   const previous = listing.image;
   const updated = await updateOwnerFields(request, { image: placeholderImage });
-  await photos.remove(previous);
+  await cleanUpPhoto(photos, previous);
   response.json(updated);
 });
 

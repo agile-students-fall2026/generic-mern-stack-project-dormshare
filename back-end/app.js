@@ -35,14 +35,14 @@ const listingImages = fileURLToPath(
 // restarts, redeployments and rollbacks; this default is for local development only.
 const defaultUploads = fileURLToPath(new URL("../uploads/", import.meta.url));
 
-export function createApp({ store = createMemoryStore(), recovery, verification, demoLogin = false, database, accounts, tokens, trustProxy = false, frontendFolder = frontendDist, uploadsDir = defaultUploads } = {}) {
+export function createApp({ store = createMemoryStore(), recovery, verification, demoLogin = false, database, accounts, tokens, trustProxy = false, frontendFolder = frontendDist, uploadsDir = defaultUploads, photoStorage = {} } = {}) {
   if (typeof tokens?.issue !== "function" || typeof tokens?.verify !== "function") throw new Error("Configure the JWT token service before creating the app.");
   const app = express();
   // Behind exactly this many reverse proxies (host Nginx, #262), request.ip is the client
   // address the proxy saw. Off by default so a direct client cannot spoof X-Forwarded-For.
   if (trustProxy) app.set("trust proxy", trustProxy);
   app.locals.tokens = tokens;
-  app.locals.listingPhotos = createListingPhotos({ directory: uploadsDir });
+  app.locals.listingPhotos = createListingPhotos({ ...photoStorage, directory: uploadsDir });
   app.locals.database = database;
   app.locals.auth = { credentials: new Map() };
   if (database && !database.models?.User && !accounts) throw new Error("Register the shared User model before creating the app.");
@@ -85,8 +85,15 @@ export function createApp({ store = createMemoryStore(), recovery, verification,
   app.use("/api", (_request, response) => {
     response.status(404).json({ error: "API route not found." });
   });
-  // Photos get random names, so each URL's content never changes and can be cached for a year.
-  app.use(photoUrlPrefix.slice(0, -1), express.static(app.locals.listingPhotos.folder, {
+  // Cloud photos retain their app URL, so existing cards and remove controls still work.
+  if (app.locals.listingPhotos.publicUrl) {
+    app.get(`${photoUrlPrefix}:name`, (request, response) => {
+      const url = app.locals.listingPhotos.publicUrl(`${photoUrlPrefix}${request.params.name}`);
+      if (!url) return response.sendStatus(404);
+      response.set("Cache-Control", "no-cache").redirect(302, url);
+    });
+    app.use(photoUrlPrefix.slice(0, -1), (_request, response) => response.sendStatus(404));
+  } else app.use(photoUrlPrefix.slice(0, -1), express.static(app.locals.listingPhotos.folder, {
     index: false, dotfiles: "ignore", maxAge: "365d", immutable: true,
     setHeaders: (response) => response.set("X-Content-Type-Options", "nosniff"),
   }), (_request, response) => { response.sendStatus(404); });

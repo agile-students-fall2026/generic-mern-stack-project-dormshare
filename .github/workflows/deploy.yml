@@ -36,8 +36,10 @@ permissions:
 jobs:
   release:
     name: Publish and deploy
-    # Only a successful CI run for a push to master in this repository.
+    # The Droplet has been retired. Render handles deploys after CI now.
+    # Re-enable this legacy path only when a new Droplet is intentionally provisioned.
     if: >-
+      vars.DROPLET_DEPLOY_ENABLED == 'true' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'master' &&

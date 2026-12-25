@@ -21,6 +21,23 @@ function dependencies() {
 }
 
 describe("Backend database lifecycle", () => {
+  it("rejects missing cloud photo settings on Render before connecting to Atlas", async () => {
+    const fixture = dependencies();
+    fixture.options.env.RENDER = "true";
+    await assert.rejects(startServer(fixture.options), /PHOTO_STORAGE/);
+    assert.deepEqual(fixture.events, []);
+  });
+  it("passes validated cloud photo settings into the app", async () => {
+    const fixture = dependencies();
+    Object.assign(fixture.options.env, { RENDER: "true", PHOTO_STORAGE: "cloudinary",
+      CLOUDINARY_CLOUD_NAME: "fixture-cloud", CLOUDINARY_API_KEY: "fixture-key", CLOUDINARY_API_SECRET: "fixture-secret" });
+    fixture.options.appFactory = ({ photoStorage }) => {
+      assert.deepEqual(photoStorage, { cloudinary: { cloudName: "fixture-cloud", apiKey: "fixture-key", apiSecret: "fixture-secret" } });
+      return express();
+    };
+    const runtime = await startServer(fixture.options);
+    await runtime.close();
+  });
   it("requires a private JWT secret before connecting to the database", async () => {
     const fixture = dependencies();
     delete fixture.options.env.JWT_SECRET;
