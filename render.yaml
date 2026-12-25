@@ -1,0 +1,43 @@
+# One free service serves both the API and the built React app.
+# Supply private values in Render, never in this file or Docker build arguments.
+services:
+  - type: web
+    name: dormshare
+    runtime: docker
+    plan: free
+    branch: master
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DEMO_LOGIN_ENABLED
+        value: "false"
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: "10000"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: PHOTO_STORAGE
+        value: cloudinary
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: RECOVERY_SECRET
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: RECOVERY_FROM
+        sync: false
+      - key: RECOVERY_FROM_NAME
+        value: DormShare
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false

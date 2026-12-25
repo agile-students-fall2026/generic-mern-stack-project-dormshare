@@ -26,6 +26,17 @@ function check(overrides = {}) {
 }
 
 describe("Offline production configuration preflight (#265)", () => {
+  it("requires complete cloud storage on Render without printing provider values", () => {
+    const missing = check({ RENDER: "true", PHOTO_STORAGE: "cloudinary", CLOUDINARY_API_SECRET: "private-cloud-sentinel" });
+    assert.equal(missing.status, 1);
+    assert.match(missing.stdout, /PHOTO_STORAGE: INVALID/);
+    assert.equal(missing.stdout.includes("private-cloud-sentinel"), false);
+    const complete = check({ RENDER: "true", PHOTO_STORAGE: "cloudinary", CLOUDINARY_CLOUD_NAME: "fixture-cloud",
+      CLOUDINARY_API_KEY: "fixture-cloud-key", CLOUDINARY_API_SECRET: "private-cloud-sentinel" });
+    assert.equal(complete.status, 0);
+    assert.match(complete.stdout, /PHOTO_STORAGE: OK/);
+    assert.equal(check({ RENDER: "true", PHOTO_STORAGE: "local" }).status, 1);
+  });
   it("accepts complete settings without contacting the unreachable database or email provider", () => {
     const result = check();
     assert.equal(result.status, 0);
