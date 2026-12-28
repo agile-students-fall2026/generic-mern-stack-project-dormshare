@@ -109,7 +109,11 @@ Additional development and deployment tooling will be documented as the project 
 
 ## Sprint 4 deployment
 
-**Live app: [https://dormshare.duckdns.org](https://dormshare.duckdns.org)**
+The original DigitalOcean Droplet has been destroyed. The old
+`dormshare.duckdns.org` address is no longer the active deployment. A free Render
+and Cloudinary replacement is prepared; see the
+[new hosting setup](docs/deployment/free-hosting.md). Its live URL will be recorded
+after deployment is verified. The following records preserve the Sprint 4 evidence.
 
 Recorded release `eaf9565726580dc92df23f55832cb25071e2c251` passed
 [CI](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49689701410)

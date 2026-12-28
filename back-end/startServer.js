@@ -5,6 +5,7 @@ import { recoveryConfiguration } from "./config.js";
 import { connectDatabase } from "./database/connection.js";
 import { createDatabase } from "./database/index.js";
 import { createTokenService } from "./services/tokens.js";
+import { listingPhotoConfiguration } from "./services/cloudinaryPhotos.js";
 
 // Number of reverse proxies in front of Express (1 for host Nginx, #262). Only a small count is
 // accepted: "true" or a wide range would let any client choose its own address.
@@ -28,6 +29,7 @@ export async function startServer({
   if (!isIP(host)) throw new Error("HOST must be an IP address, such as 127.0.0.1 or 0.0.0.0.");
   const trustProxy = parseTrustProxy(env.TRUST_PROXY);
   const tokens = createTokenService({ secret: env.JWT_SECRET });
+  const photoStorage = listingPhotoConfiguration(env);
   let connection;
   let server;
   try {
@@ -35,7 +37,7 @@ export async function startServer({
     const database = await databaseFactory(connection);
     const app = appFactory({
       database, tokens, recovery: recoveryConfiguration(env),
-      demoLogin: env.DEMO_LOGIN_ENABLED === "true", trustProxy, uploadsDir: env.UPLOADS_DIR || undefined,
+      demoLogin: env.DEMO_LOGIN_ENABLED === "true", trustProxy, uploadsDir: env.UPLOADS_DIR || undefined, photoStorage,
     });
     server = app.listen(port, host);
     await once(server, "listening");

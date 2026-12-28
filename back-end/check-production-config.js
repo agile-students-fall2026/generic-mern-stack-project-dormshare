@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import { loadEnvironment, recoveryConfiguration } from "./config.js";
 import { atlasDatabaseName } from "./database/connection.js";
 import { createTokenService } from "./services/tokens.js";
+import { listingPhotoConfiguration } from "./services/cloudinaryPhotos.js";
 
 loadEnvironment({ directory: fileURLToPath(new URL(".", import.meta.url)) });
 const env = process.env;
@@ -21,6 +22,12 @@ const checks = [
   ["DISTINCT_SECRETS", Boolean(env.JWT_SECRET?.trim() && env.RECOVERY_SECRET?.trim() && env.JWT_SECRET !== env.RECOVERY_SECRET)],
   ["PORT", Number.isInteger(port) && port >= 1 && port <= 65535],
 ];
+if (env.PHOTO_STORAGE || env.RENDER === "true") {
+  checks.push(["PHOTO_STORAGE", valid(() => {
+    const options = listingPhotoConfiguration(env);
+    if (env.RENDER === "true" && !options.cloudinary) throw new Error();
+  })]);
+}
 
 // Only fixed labels/statuses leave this process. Never print inputs or errors.
 for (const [name, passed] of checks) console.log(`${name}: ${passed ? "OK" : "INVALID"}`);
