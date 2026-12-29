@@ -11,6 +11,7 @@ function BookingLoadState({ loadError, retry }) {
       <h1 className="ds-heading">Could not load booking</h1>
       <p className="ds-feedback ds-feedback--error" role="alert">Could not load this booking. {loadError.message}</p>
       <button type="button" className="ds-button ds-button--secondary" onClick={retry}>Retry</button>
+      <Link className="ds-text-link" to="/renter-dashboard">Back to rental activity</Link>
     </main>
   )
 }

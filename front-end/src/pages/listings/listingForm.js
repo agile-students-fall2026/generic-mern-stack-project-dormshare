@@ -24,9 +24,9 @@ export function validatePhotoFile(file) {
 
 // Scrolls the listing form into view and focuses its first field (#303). Motion is skipped for
 // people who ask for reduced motion. Takes the element and matchMedia so it is easy to test.
-export function revealListingForm(form, matchMedia) {
+export function revealListingForm(form, matchMedia, animate = true) {
   if (!form) return
   const reduceMotion = Boolean(matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)
-  form.scrollIntoView?.({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
+  form.scrollIntoView?.({ behavior: reduceMotion || !animate ? 'auto' : 'smooth', block: 'start' })
   form.querySelector?.('input[name="title"]')?.focus({ preventScroll: true })
 }

@@ -47,6 +47,9 @@ jobs:
       - name: Install backend dependencies
         run: npm ci
         working-directory: back-end
+      - name: Audit backend dependencies
+        run: npm audit --audit-level=high
+        working-directory: back-end
       - name: Run backend tests
         run: npm test
         working-directory: back-end
@@ -73,6 +76,9 @@ jobs:
         working-directory: back-end
       - name: Install frontend dependencies
         run: npm ci
+        working-directory: front-end
+      - name: Audit frontend dependencies
+        run: npm audit --audit-level=high
         working-directory: front-end
       - name: Lint
         run: npm run lint
@@ -131,16 +137,31 @@ jobs:
           bash -n deploy/public-check.sh
           node --test deploy/test/*.test.cjs
 
+  security:
+    name: Secret history scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The scanner version and archive digest are pinned in the script. Reports
+      # are redacted, and neither repository secrets nor provider access is used.
+      - name: Scan for committed secrets
+        run: bash scripts/check-secrets.sh
+
   result:
     name: CI result
     if: always()
-    needs: [backend, frontend, docker, deploy-scripts]
+    needs: [backend, frontend, docker, deploy-scripts, security]
     runs-on: ubuntu-latest
     steps:
       - name: All checks passed
         run: |
-          echo "backend=${{ needs.backend.result }} frontend=${{ needs.frontend.result }} docker=${{ needs.docker.result }} deploy-scripts=${{ needs.deploy-scripts.result }}"
+          echo "backend=${{ needs.backend.result }} frontend=${{ needs.frontend.result }} docker=${{ needs.docker.result }} deploy-scripts=${{ needs.deploy-scripts.result }} security=${{ needs.security.result }}"
           test "${{ needs.backend.result }}" = success
           test "${{ needs.frontend.result }}" = success
           test "${{ needs.docker.result }}" = success
           test "${{ needs.deploy-scripts.result }}" = success
+          test "${{ needs.security.result }}" = success

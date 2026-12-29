@@ -166,3 +166,11 @@ visible while results refresh, and stale rental rows are hidden.
 
 Dashboard integration tests run against a local Express server, so install both
 frontend and backend dependencies before running `npm test`.
+
+## Consolidated Requests
+
+Browse is for items that are already listed. Requests is one flow for asking the community for something unavailable. Create a request, open its detail page, review replies and close it when resolved. The old `/quick-borrow` URL redirects to authenticated request creation. Existing quick request records and chat references remain readable; the legacy API is retained for compatibility.
+
+Reports accept written evidence. The UI does not claim to upload evidence files. Listing photos use the separate validated upload flow.
+
+See the [quality audit](../docs/testing/quality-audit.md) for signed-in browser coverage, keyboard checks and reproducible commands.

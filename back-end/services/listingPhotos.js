@@ -9,6 +9,9 @@ import { createCloudinaryPhotoStore } from "./cloudinaryPhotos.js";
 // Git and outside the Docker image (a host folder mounted into the container on the
 // Droplet), so they survive restarts, redeployments and rollbacks.
 export const maxPhotoBytes = 5 * 1024 * 1024;
+// Keep common 12 MP and 24 MP phone photos useful while bounding decoded input
+// on the 512 MB service. Upload admission allows at most two active photos.
+export const maxPhotoPixels = 24_000_000;
 export const placeholderImage = "/listing-images/placeholder.png";
 export const photoUrlPrefix = "/uploads/listings/";
 
@@ -27,7 +30,7 @@ export function createListingPhotos({ directory, cloudinary, fetchImpl }) {
   async function process(buffer) {
     let format;
     try {
-      ({ format } = await sharp(buffer, { limitInputPixels: 40_000_000 }).metadata());
+      ({ format } = await sharp(buffer, { limitInputPixels: maxPhotoPixels }).metadata());
     } catch {
       throw new HttpError(400, "That file is not a readable image. Choose a JPEG, PNG or WebP photo.");
     }
@@ -35,7 +38,7 @@ export function createListingPhotos({ directory, cloudinary, fetchImpl }) {
       throw new HttpError(415, "Photos must be JPEG, PNG or WebP images.");
     }
     try {
-      return await sharp(buffer, { limitInputPixels: 40_000_000 })
+      return await sharp(buffer, { limitInputPixels: maxPhotoPixels })
         .rotate()
         .resize({ width: maxSide, height: maxSide, fit: "inside", withoutEnlargement: true })
         .webp({ quality: 82 })

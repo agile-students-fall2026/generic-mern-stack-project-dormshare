@@ -2,9 +2,8 @@ import { Navigate, useSearchParams } from 'react-router-dom'
 import CreateItemRequest from './CreateItemRequest'
 import RequestDetail from './RequestDetail'
 
-// Item request screens (#57). The list itself lives on the shared requests board.
-//   /requests?new            → Create Item Request (prototype m15)
-//   /requests?request=<id>   → Request detail / respond (prototype m16)
+// Request creation and detail. The community list lives on the shared board.
+// Keep existing query URLs working for saved links and message references.
 function ItemRequests() {
   const [searchParams] = useSearchParams()
   const requestId = searchParams.get('request')

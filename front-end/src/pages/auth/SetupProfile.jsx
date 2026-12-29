@@ -54,8 +54,8 @@ function SetupProfile() {
   return (
     <main className="ds-page ds-account ds-account--form">
       <section className="ds-account-surface">
-        <Link className="ds-text-link" to="/login">Back</Link>
-        <h1 className="ds-heading">Set up your profile</h1>
+        <Link className="ds-text-link" to={destination ?? '/profile'}>Back</Link>
+        <h1 className="ds-heading">{currentUser.campusArea ? 'Edit your profile' : 'Set up your profile'}</h1>
         <p className="ds-account-help">Your profile changes are saved to your account.</p>
 
         <form

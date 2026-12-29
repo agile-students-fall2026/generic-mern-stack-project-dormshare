@@ -20,7 +20,7 @@ Screenshots show the real React application running against isolated synthetic d
 | --- | --- |
 | ![Listing details, availability and sign-in prompt](docs/screenshots/listing-desktop.png) | ![Marketplace at a mobile viewport](docs/screenshots/marketplace-mobile.png) |
 
-[View the welcome screen](docs/screenshots/welcome-desktop.png).
+More views: [welcome](docs/screenshots/welcome-desktop.png), [booking summary](docs/screenshots/booking-summary-desktop.png) and [chat offers](docs/screenshots/conversation-offer-desktop.png).
 
 ## What you can do
 
@@ -29,7 +29,7 @@ Screenshots show the real React application running against isolated synthetic d
 - **Arrange a rental:** Send a request or offer, agree on terms in chat and follow the booking in a dashboard.
 - **Track the exchange:** Record pickup, return and extension decisions with participant checks.
 - **Build trust:** View public reputation profiles and leave a review after a completed exchange.
-- **Find something specific:** Post an item request or a short-term Quick Borrow request.
+- **Find something specific:** Post one clear request for an item you cannot find in the marketplace, review replies and close it when resolved.
 
 Browsing is public. Actions that contact or affect another member require authentication. Registration accepts valid email addresses from any domain and still requires email verification. Participants arrange any payment directly; the application does not process payments.
 
@@ -111,7 +111,7 @@ node --test deploy/test/*.test.cjs
 
 [GitHub Actions](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/workflows/ci.yml) runs backend tests, frontend lint and tests, a production build, deployment script checks and a Docker image build. Render waits for passing CI before deploying `master`.
 
-The test suite covers public access, protected actions, account verification, recovery, ownership, listing persistence, availability, booking state changes, offers, handoffs, messaging, notifications, reviews and photo storage failures. See the [frontend guide](front-end/README.md) for optional browser checks, and the [backend guide](back-end/README.md) for isolated Atlas checks.
+The test suite covers public access, protected actions, account verification, recovery, ownership, listing persistence, availability, booking state changes, offers, handoffs, messaging, notifications, reviews and photo storage failures. CI also checks dependency advisories and runs a pinned, redacted scan of committed history. The [quality and security audit](docs/testing/quality-audit.md) records tested workflows, fixes and remaining verification limits. See the [frontend guide](front-end/README.md) for optional browser checks, and the [backend guide](back-end/README.md) for isolated Atlas checks.
 
 ## Explore the repository
 

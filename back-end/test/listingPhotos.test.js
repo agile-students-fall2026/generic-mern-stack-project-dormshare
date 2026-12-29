@@ -7,6 +7,7 @@ import sharp from "sharp";
 import { createTestApp as createApp, fixtureToken } from "./helpers/app.js";
 import { createMemoryStore } from "../services/mockData.js";
 import { mockData } from "./fixtures.js";
+import { maxPhotoPixels } from "../services/listingPhotos.js";
 import { startTestServer } from "./helpers/server.js";
 
 // Optional listing photos (#290): upload, replace, remove, ownership and safe handling.
@@ -47,11 +48,11 @@ describe("Optional listing photos (#290)", () => {
 
   const files = () => (existsSync(join(uploads, "listings")) ? readdirSync(join(uploads, "listings")) : []);
 
-  async function send(method, path, token, bytes, { type = "image/jpeg", name = "photo.jpg" } = {}) {
+  async function send(method, path, token, bytes, { type = "image/jpeg", name = "photo.jpg", signal } = {}) {
     const form = new FormData();
     if (bytes) form.set("photo", new Blob([bytes], { type }), name);
     return fetch(`${server.baseUrl}/api/listings${path}`, {
-      method, headers: token ? { authorization: `Bearer ${token}` } : {}, body: method === "PUT" ? form : undefined,
+      method, signal, headers: token ? { authorization: `Bearer ${token}` } : {}, body: method === "PUT" ? form : undefined,
     });
   }
 
@@ -90,6 +91,59 @@ describe("Optional listing photos (#290)", () => {
     assert.equal(files().length, 1);
     assert.equal((await fetch(`${server.baseUrl}${first}`)).status, 404);
     assert.equal((await fetch(`${server.baseUrl}${second}`)).status, 200);
+  });
+
+  it("rejects an image over the decoded pixel cap without allocating a large image", async () => {
+    // Change only a tiny JPEG's SOF dimensions. Metadata is read before decoding.
+    const image = Buffer.from(await jpeg(10, 10));
+    const frame = image.indexOf(Buffer.from([0xff, 0xc0]));
+    assert.ok(frame > 0);
+    image.writeUInt16BE(4000, frame + 5);
+    image.writeUInt16BE(6001, frame + 7);
+    assert.ok(4000 * 6001 > maxPhotoPixels);
+    const metadata = await sharp(image, { limitInputPixels: 40_000_000 }).metadata();
+    assert.equal(metadata.width, 6001);
+    assert.equal(metadata.height, 4000);
+    const before = data.listings[0].image;
+    const response = await send("PUT", "/1/photo", ownerToken, image);
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), {
+      error: "That file is not a readable image. Choose a JPEG, PNG or WebP photo.",
+    });
+    assert.equal(data.listings[0].image, before);
+    assert.deepEqual(files(), []);
+  });
+
+  it("holds upload capacity through a client disconnect and releases it after completion", async () => {
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    let started = 0;
+    let ready;
+    const bothStarted = new Promise((resolve) => { ready = resolve; });
+    app.locals.listingPhotos.save = async () => {
+      started += 1;
+      if (started === 2) ready();
+      await held;
+      return "/uploads/listings/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp";
+    };
+    const bytes = await jpeg(10, 10);
+    const controller = new AbortController();
+    const first = send("PUT", "/1/photo", ownerToken, bytes, { signal: controller.signal }).catch((error) => error);
+    const second = send("PUT", "/1/photo", ownerToken, bytes);
+    try {
+      await bothStarted;
+      controller.abort();
+      assert.equal((await first).name, "AbortError");
+      // An empty body would be 400 if Multer and the handler were reached.
+      const rejected = await send("PUT", "/1/photo", ownerToken, null);
+      assert.equal(rejected.status, 429);
+      assert.equal(rejected.headers.get("retry-after"), "1");
+      assert.equal(started, 2);
+    } finally {
+      release();
+      assert.equal((await second).status, 200);
+    }
+    assert.equal((await send("PUT", "/1/photo", ownerToken, bytes)).status, 200);
   });
 
   it("removes a photo, restores the placeholder and deletes the file", async () => {

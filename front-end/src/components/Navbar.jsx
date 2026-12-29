@@ -24,7 +24,9 @@ function NavigationLink({ entry, className = '', showIcon = false, iconOnly = fa
     ? 'page'
     : entry.to === '/browse' && pathname.startsWith('/browse/')
       ? 'location'
-      : undefined
+      : entry === requests && ['/requests', '/quick-borrow'].includes(pathname)
+        ? 'location'
+        : undefined
 
   const unreadLabel = entry === messages ? 'conversation' : 'notification'
   const label = unreadCount > 0

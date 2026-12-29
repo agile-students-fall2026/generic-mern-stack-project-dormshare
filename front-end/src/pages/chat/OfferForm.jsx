@@ -80,27 +80,16 @@ function OfferForm({ listing, initialOffer, onSubmit, onCancel }) {
 
   const handleCancel = (e) => {
     e.preventDefault()
-    onCancel()
+    if (!submitting) onCancel()
   }
 
   const handleBackdropClick = (e) => {
     const clickedBackdrop = backdropPressed.current && isBackdropEvent(e)
     backdropPressed.current = false
-    if (clickedBackdrop) onCancel()
+    if (clickedBackdrop && !submitting) onCancel()
   }
 
-  const handleTab = (e) => {
-    if (e.key !== 'Tab') return
-    const first = totalPriceRef.current
-    const last = cancelRef.current
-    if (e.shiftKey && e.target === first) {
-      e.preventDefault()
-      last.focus()
-    } else if (!e.shiftKey && e.target === last) {
-      e.preventDefault()
-      first.focus()
-    }
-  }
+
 
   return (
     <dialog
@@ -110,9 +99,8 @@ function OfferForm({ listing, initialOffer, onSubmit, onCancel }) {
       onCancel={handleCancel}
       onPointerDown={(e) => { backdropPressed.current = isBackdropEvent(e) }}
       onClick={handleBackdropClick}
-      onKeyDown={handleTab}
     >
-      <form className="chat-offer-form" onSubmit={handleSubmit} noValidate>
+      <form className="chat-offer-form" onSubmit={handleSubmit} noValidate aria-busy={submitting}>
         <h2 className="ds-heading" id="chat-offer-heading">Offer / counter-offer</h2>
 
         <div className="chat-offer-field">
@@ -124,6 +112,8 @@ function OfferForm({ listing, initialOffer, onSubmit, onCancel }) {
             name="totalPrice"
             type="number"
             min="0"
+            step="0.01"
+            disabled={submitting}
             value={form.totalPrice}
             onChange={handleChange}
             aria-invalid={Boolean(errors.totalPrice)}
@@ -143,6 +133,7 @@ function OfferForm({ listing, initialOffer, onSubmit, onCancel }) {
               className="ds-field"
               name="startDate"
               type="date"
+              disabled={submitting}
               value={form.startDate}
               onChange={handleChange}
               aria-invalid={Boolean(errors.startDate)}
@@ -157,6 +148,7 @@ function OfferForm({ listing, initialOffer, onSubmit, onCancel }) {
               className="ds-field"
               name="endDate"
               type="date"
+              disabled={submitting}
               value={form.endDate}
               onChange={handleChange}
               aria-invalid={Boolean(errors.endDate)}
@@ -174,7 +166,7 @@ function OfferForm({ listing, initialOffer, onSubmit, onCancel }) {
           <button type="submit" className="ds-button ds-button--primary" disabled={submitting}>
             {submitting ? 'Sending...' : 'Send offer'}
           </button>
-          <button ref={cancelRef} type="button" className="ds-button ds-button--secondary" onClick={onCancel}>Cancel</button>
+          <button ref={cancelRef} type="button" disabled={submitting} className="ds-button ds-button--secondary" onClick={onCancel}>Cancel</button>
         </div>
       </form>
     </dialog>

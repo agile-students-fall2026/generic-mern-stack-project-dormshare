@@ -4,6 +4,9 @@ import { reportReasons } from '../data/options.js'
 import { api } from './api.js'
 import { getBooking, getListing } from './bookings.js'
 import { getConversation } from './chat.js'
+import { fetchBooking } from './bookingsApi.js'
+import { fetchConversation } from './chatApi.js'
+import { getPublicListing } from './publicListings.js'
 
 export const REPORT_REASONS = reportReasons
 
@@ -30,3 +33,18 @@ export function createReport({ rentalId, listingId, conversationId, reason, desc
 export const getReport = (id) => api(`/reports/${encodeURIComponent(id)}`)
 
 export const getCommunityRules = () => api('/community-rules')
+
+// Resolve the requested subject from the server before a report can be sent.
+// A removed or inaccessible subject must never silently become a general report.
+export async function loadReportSubject({ rentalId, listingId, conversationId } = {}) {
+  if (rentalId) {
+    const booking = await fetchBooking(rentalId)
+    return { booking, listing: getListing(booking.listingId) }
+  }
+  if (conversationId) {
+    const conversation = await fetchConversation(conversationId)
+    return { conversation, listing: getListing(conversation.listingId) }
+  }
+  if (listingId) return { listing: await getPublicListing(listingId) }
+  return {}
+}

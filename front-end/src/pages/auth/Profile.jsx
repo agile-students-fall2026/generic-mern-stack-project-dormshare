@@ -95,7 +95,7 @@ function Profile() {
           <Link to="/report" className="ds-text-link">
             Report a problem
           </Link>
-          {!currentUser.isDemo && <Link to="/setup-profile" className="ds-text-link">
+          {!currentUser.isDemo && <Link to="/setup-profile" state={{ from: '/profile' }} className="ds-text-link">
             Edit profile
           </Link>}
         </nav>

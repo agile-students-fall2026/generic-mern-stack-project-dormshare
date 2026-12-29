@@ -19,6 +19,7 @@ function ExtensionRequestForm({ booking, onSubmit, submitting = false }) {
 
   const handleSubmit = (e) => {
     e.preventDefault()
+    if (submitting) return
     let validationError = ''
     if (!newEndDate) validationError = 'Pick a new return date.'
     else if (!isValidDate(newEndDate)) validationError = 'Enter a valid date.'
@@ -43,6 +44,7 @@ function ExtensionRequestForm({ booking, onSubmit, submitting = false }) {
         <span id="booking-extension-date-label">New return date</span>
         <input
           type="date"
+          disabled={submitting}
           name="newEndDate"
           id="booking-extension-date"
           className="ds-field"

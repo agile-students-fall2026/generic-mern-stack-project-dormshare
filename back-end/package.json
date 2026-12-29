@@ -13,7 +13,7 @@
     "config:check:production": "node check-production-config.js",
     "test": "mocha \"test/**/*.test.js\"",
     "test:atlas": "mocha \"test-atlas/**/*.test.js\"",
-    "test:coverage": "c8 --all --include app.js --include errors.js --include \"middleware/**\" --include \"routes/**\" --include \"database/**\" --include \"models/**\" --include \"seed/**\" --include services/messageReferences.js --include services/accounts.js --include services/accountDirectory.js --include services/recovery.js --include services/persistedRecovery.js --include services/recoveryRepository.js --include services/verification.js --include services/verificationRepository.js --include services/tokens.js --include startServer.js --reporter=text mocha \"test/**/*.test.js\"",
+    "test:coverage": "c8 --all --include app.js --include errors.js --include \"middleware/**\" --include \"routes/**\" --include \"database/**\" --include \"models/**\" --include \"seed/**\" --include services/authProtection.js --include services/requestAdmission.js --include services/messageReferences.js --include services/accounts.js --include services/accountDirectory.js --include services/recovery.js --include services/persistedRecovery.js --include services/recoveryRepository.js --include services/verification.js --include services/verificationRepository.js --include services/tokens.js --include startServer.js --reporter=text mocha \"test/**/*.test.js\"",
     "db:seed": "node seed-db.js",
     "db:repair-listing-images": "node repair-listing-images.js"
   },
@@ -31,5 +31,9 @@
     "c8": "^12.0.0",
     "chai": "^6.3.0",
     "mocha": "^12.0.3"
+  },
+  "overrides": {
+    "glob": "14.0.6",
+    "minimatch": "11.0.30"
   }
 }

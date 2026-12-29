@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { getUser } from '../../services/bookings'
 import { getOtherParticipant } from '../../services/chat'
 import { CURRENT_USER_ID } from '../../services/mockDataService'
-import { REPORT_REASONS, createReport, resolveReportSubject } from '../../services/reports'
+import { REPORT_REASONS, createReport, loadReportSubject } from '../../services/reports'
 import './reporting.css'
 import '../../styles/trust.css'
 
@@ -12,6 +12,10 @@ import '../../styles/trust.css'
 // ?rentalId=<id>, ?conversationId=<id> or ?listingId=<id>. With none it is a general report.
 function Report() {
   const [searchParams] = useSearchParams()
+  return <ReportForm key={searchParams.toString()} searchParams={searchParams} />
+}
+
+function ReportForm({ searchParams }) {
   const ids = {
     rentalId: searchParams.get('rentalId') ?? '',
     conversationId: searchParams.get('conversationId') ?? '',
@@ -22,7 +26,27 @@ function Report() {
   const [submitting, setSubmitting] = useState(false)
   const navigate = useNavigate()
 
-  const { booking, conversation, listing } = resolveReportSubject(ids)
+  const [subject, setSubject] = useState(null)
+  const [attempt, setAttempt] = useState(0)
+  const { rentalId, conversationId, listingId } = ids
+  useEffect(() => {
+    let current = true
+    loadReportSubject({ rentalId, conversationId, listingId }).then(
+      (result) => { if (current) setSubject({ result }) },
+      (failure) => { if (current) setSubject({ error: failure.message }) },
+    )
+    return () => { current = false }
+  }, [rentalId, conversationId, listingId, attempt])
+
+  if (!subject) return <main className="ds-page ds-trust report-page"><h1 className="ds-heading">Report a problem</h1><p role="status">Loading report details...</p></main>
+  if (subject.error) return <main className="ds-page ds-trust report-page">
+    <h1 className="ds-heading">Report details unavailable</h1>
+    <p className="ds-feedback ds-feedback--error" role="alert">We could not load the item, rental or conversation for this report. {subject.error}</p>
+    <button className="ds-button ds-button--secondary" type="button" onClick={() => { setSubject(null); setAttempt((value) => value + 1) }}>Try again</button>
+    <Link className="ds-text-link" to="/community-rules">Back to community rules</Link>
+  </main>
+
+  const { booking, conversation, listing } = subject.result
 
   let people = ''
   if (booking) {
@@ -56,7 +80,8 @@ function Report() {
 
   async function handleSubmit(event) {
     event.preventDefault()
-    const { reason, description, image } = event.currentTarget.elements
+    if (submitting) return
+    const { reason, description } = event.currentTarget.elements
 
     if (!reason.value || !description.value.trim()) {
       const field = !reason.value ? 'reason' : 'description'
@@ -77,7 +102,6 @@ function Report() {
         ...subjectIds,
         reason: reason.value,
         description: description.value,
-        imageName: image.files[0]?.name ?? '',
       })
       navigate(`/report/submitted/${report.id}`)
     } catch (submitError) {
@@ -122,11 +146,7 @@ function Report() {
           <p className="trust-meta" id="report-description-help">Describe what happened in up to 2,000 characters.</p>
         </div>
 
-        <div>
-          <label htmlFor="image">Add supporting image (optional)</label>
-          <input id="image" name="image" type="file" className="ds-field" accept="image/*" aria-describedby="report-image-help" />
-          <p className="trust-meta" id="report-image-help">Only the file name is saved. The image is not uploaded.</p>
-        </div>
+        <p className="trust-meta">Include relevant dates and messages in your description. Image attachments are not supported.</p>
 
         <button type="submit" className="ds-button ds-button--primary" disabled={submitting}>
           {submitting ? 'Submitting...' : 'Submit report'}

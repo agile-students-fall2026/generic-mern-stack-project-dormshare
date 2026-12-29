@@ -3,7 +3,6 @@ import MessageButton from '../../components/MessageButton.jsx'
 import { formatMoney, getListing } from '../../services/bookings'
 import { getLatestResponse } from '../../services/itemRequests'
 import { CURRENT_USER_ID, getUser } from '../../services/mockDataService'
-import { REQUEST_TYPES } from '../../services/requestsBoard'
 
 const formatDate = (isoDate) =>
   new Date(`${isoDate}T00:00:00`).toLocaleDateString('en-US', {
@@ -58,32 +57,33 @@ function RequestCard({ request }) {
             </Link>
           </div>
         </div>
-        <span className="ds-status">{REQUEST_TYPES[request.type]}</span>
+        <span className="ds-status">Open request</span>
       </article>
     )
   }
 
-  const requester = isItem ? getUser(request.requesterId) : null
+  const requester = getUser(request.requesterId)
 
   return (
     <article id={`${request.type}-${request.id}`} className="ds-message-surface request-board-card">
       <div>
         <h2>{request.itemName}</h2>
-        {requester && <p>Posted by {requester.name}</p>}
+        {isOwnRequest ? <p className="ds-message-meta">Your request</p> : <p className="ds-message-meta">Posted by {requester?.name ?? 'a member'}</p>}
         <p>{needed}</p>
         {request.borrowDuration && <p>For {request.borrowDuration}</p>}
         <p>Area: {request.approximateArea}</p>
-        {isItem && request.targetPrice != null && <p>Target: {formatMoney(request.targetPrice)}</p>}
+        {isItem && request.targetPrice != null && <p>Total budget: {formatMoney(request.targetPrice)}</p>}
         {request.details && <p>{request.details}</p>}
+        {!isItem && isOwnRequest && <p className="ds-message-meta">Members can contact you in Messages. This request expires after its needed date.</p>}
         {isItem ? (
           <Link to={`/requests?request=${request.id}`} className="ds-button ds-button--secondary">
-            View request / offer an item
+            View request
           </Link>
         ) : (
           !isOwnRequest && <MessageButton participantId={request.requesterId} reference={{ type: 'quick', id: request.id }}>Message requester</MessageButton>
         )}
       </div>
-      <span className="ds-status">{REQUEST_TYPES[request.type]}</span>
+      <span className="ds-status">Open request</span>
     </article>
   )
 }

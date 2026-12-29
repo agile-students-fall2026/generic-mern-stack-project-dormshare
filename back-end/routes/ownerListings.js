@@ -66,6 +66,27 @@ async function updateOwnerFields(request, changes) {
   return updated;
 }
 
+// Reserve capacity before Multer buffers the body. Hold it through decoding and
+// provider storage, and release it once even if the client disconnects.
+let activePhotoUploads = 0;
+function admitPhoto(request, response, next) {
+  if (activePhotoUploads >= 2) return next(new HttpError(429, "Photo uploads are busy. Try again shortly.", { retryAfter: 1 }));
+  activePhotoUploads += 1;
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    activePhotoUploads -= 1;
+    response.off("finish", release);
+    response.off("close", onClose);
+  };
+  const onClose = () => { if (!request.photoProcessing) release(); };
+  request.releasePhotoAdmission = release;
+  response.once("finish", release);
+  response.once("close", onClose);
+  next();
+}
+
 const receivePhoto = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: maxPhotoBytes, files: 1, fields: 0, parts: 2 },
@@ -136,21 +157,25 @@ ownerListingsRouter.patch("/:id/status", requireUser, loadOwnerListing, validate
 });
 
 // Photos are optional. A listing without one keeps the shared placeholder image.
-ownerListingsRouter.put("/:id/photo", requireUser, loadOwnerListing, uploadPhoto, async (request, response) => {
-  if (!request.file) throw new HttpError(400, "Choose a photo to upload.");
-  const photos = request.app.locals.listingPhotos;
-  const listing = request.ownerListing;
-  const previous = listing.image;
-  const url = await photos.save(request.file.buffer);
-  let updated;
+ownerListingsRouter.put("/:id/photo", requireUser, loadOwnerListing, admitPhoto, uploadPhoto, async (request, response) => {
+  request.photoProcessing = true;
   try {
-    updated = await updateOwnerFields(request, { image: url });
-  } catch (error) {
-    await cleanUpPhoto(photos, url);
-    throw error;
-  }
-  if (previous !== url) await cleanUpPhoto(photos, previous);
-  response.json(updated);
+    if (response.destroyed) throw new HttpError(400, "Photo upload was interrupted.");
+    if (!request.file) throw new HttpError(400, "Choose a photo to upload.");
+    const photos = request.app.locals.listingPhotos;
+    const listing = request.ownerListing;
+    const previous = listing.image;
+    const url = await photos.save(request.file.buffer);
+    let updated;
+    try {
+      updated = await updateOwnerFields(request, { image: url });
+    } catch (error) {
+      await cleanUpPhoto(photos, url);
+      throw error;
+    }
+    if (previous !== url) await cleanUpPhoto(photos, previous);
+    response.json(updated);
+  } finally { request.releasePhotoAdmission(); }
 });
 
 ownerListingsRouter.delete("/:id/photo", requireUser, loadOwnerListing, async (request, response) => {
