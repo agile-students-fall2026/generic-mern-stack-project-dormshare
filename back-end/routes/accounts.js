@@ -112,7 +112,7 @@ accountRouter.put("/users/me", requireAccount, async (request, response, next) =
   if (request.accountUser.kind === "demo") return fail(response, 403, "Sample profiles cannot be edited.");
   next();
 }, validateRequest([textRule("displayName"), textRule("campusArea")], {
-  message: "Display name and campus area are required (max 80 characters).",
+  message: "Display name and neighborhood or pickup area are required (max 80 characters).",
 }), async (request, response) => {
   const snapshot = await request.app.locals.accounts.updateProfile(request.authenticatedUserId, request.validated.body);
   if (!snapshot) return fail(response, 401, "Account not found.");

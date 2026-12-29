@@ -57,3 +57,5 @@ The approved free Render service is `dormshare-gsqz`. Its initial container buil
 - Screenshots: four real rendered views with synthetic data are stored in `docs/screenshots/`.
 - Course logger: disabled in GitHub and gated by an explicit opt-in repository variable in source.
 - Hosting: all required environment keys are saved privately in the approved free Render service. Live verification is still pending and must be recorded after it passes.
+
+Independent review found one recovery retry link that discarded the intended destination. It was fixed and covered through code retry, expired reset permission, successful reset and sign-in to the exact rental URL. Final UI copy uses member and neighborhood language while retaining existing database field names. The welcome screen no longer advertises demo access that production disables.

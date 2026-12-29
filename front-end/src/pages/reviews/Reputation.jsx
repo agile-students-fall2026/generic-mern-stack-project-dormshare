@@ -134,7 +134,7 @@ function ReputationContent({ userId }) {
     return (
       <main className="ds-page ds-trust review-page">
         <header className="trust-header review-header">
-          <h1 className="ds-heading">Student not found</h1>
+          <h1 className="ds-heading">Member not found</h1>
           <Link to="/browse" className="ds-text-link">
             Back to Browse
           </Link>
@@ -163,7 +163,7 @@ function ReputationContent({ userId }) {
 
   const { user, reviews, averageRating } = result.reputation
 
-  const initials = (user.name || 'Student')
+  const initials = (user.name || 'Member')
     .trim()
     .split(/\s+/)
     .slice(0, 2)
@@ -219,7 +219,7 @@ function ReputationContent({ userId }) {
               >
                 <h3>
                   Review from{' '}
-                  {review.reviewerName ?? getUser(review.reviewerId)?.name ?? 'Student'}
+                  {review.reviewerName ?? getUser(review.reviewerId)?.name ?? 'Member'}
                 </h3>
                 <p>Overall: {review.overallRating} / 5</p>
                 <p className="trust-meta">
@@ -240,7 +240,7 @@ function ReputationContent({ userId }) {
           aria-expanded={showListings}
           aria-controls="reputation-listings"
         >
-          {showListings ? 'Hide listings' : "View student's listings"}
+          {showListings ? 'Hide listings' : "View member's listings"}
         </button>
 
         <section id="reputation-listings" hidden={!showListings}>
@@ -312,7 +312,7 @@ function ReputationContent({ userId }) {
                     >
                       <p>
                         Booking #{rental.id} with{' '}
-                        {other?.name ?? 'Student'}
+                        {other?.name ?? 'Member'}
                       </p>
                       <Link
                         to={`/bookings/${rental.id}/review`}

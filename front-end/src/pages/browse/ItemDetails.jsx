@@ -185,7 +185,7 @@ function ListingDetails({ listing }) {
           {isOwnListing ? (
             <div className="ds-feedback">
               <h2>Your listing</h2>
-              <p>This is your listing. Other students can request to rent it.</p>
+              <p>This is your listing. Other members can request to rent it.</p>
               <Link className="ds-text-link" to="/listings">Manage your listings</Link>
             </div>
           ) : (

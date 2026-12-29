@@ -154,7 +154,7 @@ function ResetPassword() {
   }
 
   const freshCodeLink = (
-    <Link className="ds-text-link" to="/forgot-password" state={{ email }}>
+    <Link className="ds-text-link" to="/forgot-password" state={{ email, from: state?.from }}>
       Request a new code
     </Link>
   )

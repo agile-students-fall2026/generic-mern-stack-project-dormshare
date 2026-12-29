@@ -27,7 +27,7 @@ export const getOtherParticipant = (conversation, userId) =>
 // so several chats with one student are told apart by item. A direct chat has no
 // item, so it keeps the student's name as the heading.
 export function getInboxRowLabels(conversation, listing, other) {
-  const name = other?.name ?? 'Student'
+  const name = other?.name ?? 'Member'
   if (conversation.listingId == null) return { heading: name, subheading: 'Direct conversation' }
   return { heading: listing?.title ?? 'Listing unavailable', subheading: name }
 }

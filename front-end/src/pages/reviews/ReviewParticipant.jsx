@@ -233,7 +233,7 @@ function ReviewParticipantContent({ bookingId }) {
           <h2>Completed rental #{bookingId}</h2>
           <p>
             Review your exchange with{' '}
-            {otherUser?.name ?? 'Student'}.
+            {otherUser?.name ?? 'Member'}.
           </p>
         </article>
 

@@ -67,7 +67,7 @@ describe("Public listing routes (#116)", () => {
 
   it("keeps an existing listing readable if its owner account is unavailable", async () => {
     data.users = data.users.filter((user) => user.id !== "owner-1");
-    expect((await get("/1")).body.ownerName).to.equal("DormShare student");
+    expect((await get("/1")).body.ownerName).to.equal("DormShare member");
   });
 
   for (const id of ["3", "4", "999", "missing"]) {

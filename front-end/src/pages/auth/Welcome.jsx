@@ -19,7 +19,7 @@ function Welcome() {
           <Link className="ds-button ds-button--secondary" to="/signup">Create an account</Link>
           <Link className="ds-button ds-button--secondary" to="/login">Sign in</Link>
         </nav>
-        <p className="ds-account-help ds-welcome-note">Use your DormShare account, or try a sample account from the sign-in page.</p>
+        <p className="ds-account-help ds-welcome-note">Create an account with your email, then verify it before signing in.</p>
       </section>
     </main>
   )

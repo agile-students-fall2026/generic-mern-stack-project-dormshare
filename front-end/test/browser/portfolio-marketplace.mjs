@@ -13,7 +13,12 @@ for (const user of data.users) Object.assign(user, { kind: 'demo', authVersion: 
 data.users[0].name = 'Alex Morgan'
 data.users[1].name = 'Jamie Chen'
 data.listings[1].description = 'Compact projector for movie nights and presentations.'
-const app = createTestApp({ store: { load: async () => data }, demoLogin: true })
+let recoveryNow = Date.now()
+const recoveryMessages = []
+const app = createTestApp({ store: { load: async () => data }, demoLogin: true, recovery: {
+  now: () => recoveryNow,
+  deliver: async (message) => { recoveryMessages.push(message) },
+} })
 const server = await startTestServer(app)
 const root = process.env.FRONTEND_ROOT || fileURLToPath(new URL('../../', import.meta.url))
 let vite
@@ -112,11 +117,60 @@ try {
       await page.getByRole('button', { name: 'Sign in', exact: true }).click()
       await page.getByRole('heading', { name: 'Set up your profile' }).waitFor()
       await page.getByLabel('Display name', { exact: true }).fill('Portfolio visitor')
-      await page.getByLabel('Campus area', { exact: true }).fill('Community center')
+      await page.getByLabel('Neighborhood or pickup area', { exact: true }).fill('Community center')
       await page.getByRole('button', { name: 'Save profile' }).click()
       await page.getByRole('heading', { name: 'Request rental', exact: true }).waitFor()
       assert.equal(new URL(page.url()).pathname + new URL(page.url()).search, destination)
       assert.equal(await page.locator('#booking-start-date').inputValue(), '2030-03-01')
+      await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+
+      // Follow both retry links through the real local recovery API, then prove that
+      // resetting and signing in returns to the original dated rental destination.
+      const recoveryDestination = `${destination}#rental`
+      await visit(recoveryDestination)
+      await page.getByRole('link', { name: 'Forgot password?', exact: true }).click()
+      const requestNewResetCode = async () => {
+        await page.getByRole('heading', { name: 'Forgot your password?' }).waitFor()
+        assert.equal(await page.evaluate(() => history.state.usr.from), recoveryDestination)
+        await page.getByLabel('Email', { exact: true }).fill('portfolio.visitor@example.com')
+        await page.getByRole('button', { name: 'Send reset code', exact: true }).click()
+        await page.getByRole('link', { name: 'Enter reset code', exact: true }).waitFor()
+        await app.locals.recovery.idle()
+        const code = recoveryMessages.at(-1)?.code
+        assert.match(code, /^\d{8}$/)
+        await page.getByRole('link', { name: 'Enter reset code', exact: true }).click()
+        await page.getByRole('heading', { name: 'Reset your password' }).waitFor()
+        assert.equal(await page.evaluate(() => history.state.usr.from), recoveryDestination)
+        return code
+      }
+      await requestNewResetCode()
+      await page.getByRole('link', { name: 'Request a new code', exact: true }).click()
+      recoveryNow += 61000
+      const secondCode = await requestNewResetCode()
+      await page.getByLabel('Reset code', { exact: true }).fill(secondCode)
+      await page.getByRole('button', { name: 'Verify code', exact: true }).click()
+      await page.getByLabel('New password', { exact: true }).waitFor()
+      recoveryNow += 6 * 60000
+      await page.getByLabel('New password', { exact: true }).fill('Expired synthetic replacement password')
+      await page.getByLabel('Confirm new password', { exact: true }).fill('Expired synthetic replacement password')
+      await page.getByRole('button', { name: 'Update password', exact: true }).click()
+      await page.getByRole('heading', { name: 'Password reset expired' }).waitFor()
+      await page.getByRole('link', { name: 'Request a new code', exact: true }).click()
+      const finalCode = await requestNewResetCode()
+      await page.getByLabel('Reset code', { exact: true }).fill(finalCode)
+      await page.getByRole('button', { name: 'Verify code', exact: true }).click()
+      await page.getByLabel('New password', { exact: true }).fill('Synthetic replacement portfolio password')
+      await page.getByLabel('Confirm new password', { exact: true }).fill('Synthetic replacement portfolio password')
+      await page.getByRole('button', { name: 'Update password', exact: true }).click()
+      await page.getByRole('heading', { name: 'Password reset complete' }).waitFor()
+      await page.getByRole('main').getByRole('link', { name: 'Sign in', exact: true }).click()
+      await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor()
+      assert.equal(await page.evaluate(() => history.state.usr.from), recoveryDestination)
+      await page.getByLabel('Email', { exact: true }).fill('portfolio.visitor@example.com')
+      await page.getByLabel('Password', { exact: true }).fill('Synthetic replacement portfolio password')
+      await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+      await page.getByRole('heading', { name: 'Request rental', exact: true }).waitFor()
+      assert.equal(new URL(page.url()).pathname + new URL(page.url()).search + new URL(page.url()).hash, recoveryDestination)
       await page.getByRole('button', { name: 'Sign out', exact: true }).click()
     }
 
@@ -126,7 +180,7 @@ try {
       assert.equal(await page.evaluate(() => history.state.usr.from), path)
     }
     await visit('/users/owner-1/reputation')
-    await page.getByRole('button', { name: "View student's listings" }).click()
+    await page.getByRole('button', { name: "View member's listings" }).click()
     await page.getByRole('link', { name: 'Desk lamp', exact: true }).waitFor()
     await page.route('**/api/listings', (route) => route.fulfill({ status: 503, json: { error: 'Unavailable fixture' } }), { times: 1 })
     await visit('/browse')
@@ -150,7 +204,7 @@ try {
     checks += 1
     await context.close()
   }
-  console.log(`Passed guest navigation, filters, action gates, reputation, errors and overflow at ${checks} widths. Passed non-NYU signup, verification reload, sign-in, setup and rental return navigation using local fixtures.`)
+  console.log(`Passed guest navigation, filters, action gates, reputation, errors and overflow at ${checks} widths. Passed non-NYU signup, verification reload, sign-in, setup, recovery retries after expiry, password reset and rental return navigation using local fixtures.`)
 } finally {
   await browser?.close()
   await vite?.close()
