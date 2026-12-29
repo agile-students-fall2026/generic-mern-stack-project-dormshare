@@ -1,3 +1,4 @@
+import { validEmail } from '../../context/email.js'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
@@ -25,8 +26,8 @@ function ForgotPassword() {
 
     const emailInput = event.currentTarget.elements.email
     const email = emailInput.value.trim().toLowerCase()
-    if (!/^[^\s@]+@nyu\.edu$/.test(email)) {
-      flushSync(() => setEmailError('Please enter a valid NYU email address.'))
+    if (!validEmail(email)) {
+      flushSync(() => setEmailError('Please enter a valid email address.'))
       emailInput.focus()
       return
     }
@@ -65,28 +66,28 @@ function ForgotPassword() {
               <Link
                 className="ds-button ds-button--primary"
                 to="/reset-password"
-                state={{ email: confirmation.email }}
+                state={{ email: confirmation.email, from: state?.from }}
               >
                 Enter reset code
               </Link>
-              <Link className="ds-text-link" to="/login">Back to sign in</Link>
+              <Link className="ds-text-link" to="/login" state={{ from: state?.from }}>Back to sign in</Link>
             </div>
           </>
         ) : (
           <>
             <p className="ds-account-help">
-              Enter your registered NYU email to request a password reset code.
+              Enter your registered email to request a password reset code.
             </p>
             <form className="ds-account-form" onSubmit={handleSubmit} noValidate>
               <div className="ds-account-field">
-                <label htmlFor="recoveryEmail">NYU email</label>
+                <label htmlFor="recoveryEmail">Email</label>
                 <input
                   className="ds-field"
                   id="recoveryEmail"
                   name="email"
                   type="email"
                   autoComplete="email"
-                  placeholder="student@nyu.edu"
+                  placeholder="you@example.com"
                   defaultValue={state?.email ?? ''}
                   onChange={() => {
                     setEmailError('')
@@ -112,7 +113,7 @@ function ForgotPassword() {
                 <button className="ds-button ds-button--primary" type="submit" disabled={submitting}>
                   {submitting ? 'Sending request...' : 'Send reset code'}
                 </button>
-                <Link className="ds-text-link" to="/login">Back to sign in</Link>
+                <Link className="ds-text-link" to="/login" state={{ from: state?.from }}>Back to sign in</Link>
               </div>
             </form>
           </>

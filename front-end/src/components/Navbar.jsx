@@ -4,6 +4,7 @@ import { AuthContext } from '../context/AuthContext'
 import { useUnreadActivity } from '../context/useUnreadActivity.js'
 import { badgeCount } from '../services/unreadActivity.js'
 import Icon from './Icon.jsx'
+import { returnPathOf, safeReturnPath } from '../context/returnTo.js'
 import { navigationState } from './navigationState.js'
 import './Navbar.css'
 
@@ -50,10 +51,12 @@ function Navbar() {
   const pending = navigationState(restoration, currentUser) === 'pending'
   const unread = useUnreadActivity(currentUser?.id)
   const navigate = useNavigate()
+  const location = useLocation()
+  const accountState = { from: safeReturnPath(returnPathOf(location)) ?? '/browse' }
 
   function handleSignOut() {
     signOut()
-    navigate('/')
+    navigate('/browse')
   }
 
   return (
@@ -66,6 +69,14 @@ function Navbar() {
             <Link to={currentUser ? '/browse' : '/'} className="ds-navbar-brand">
               DormShare
             </Link>
+          )}
+
+          {!currentUser && (
+            <nav className="ds-guest-nav" aria-label="Main navigation">
+              <NavigationLink entry={browse} />
+              <Link className="ds-navbar-link" to="/login" state={accountState}>Sign in</Link>
+              {!pending && <Link className="ds-button ds-button--primary" to="/signup" state={accountState}>Join DormShare</Link>}
+            </nav>
           )}
 
           {currentUser && (

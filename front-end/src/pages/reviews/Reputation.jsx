@@ -2,12 +2,13 @@
 import { useContext, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { AuthContext } from '../../context/AuthContext'
-import { getListings, getUser } from '../../services/mockDataService.js'
+import { getUser } from '../../services/mockDataService.js'
 import {
   getReputation,
   getReviewTarget,
   getReviewableRentals,
 } from '../../services/reviews.js'
+import { searchListings } from '../../services/publicListings.js'
 import '../../styles/trust.css'
 import './reviews.css'
 
@@ -20,6 +21,8 @@ function Reputation() {
 function ReputationContent({ userId }) {
   const { currentUser } = useContext(AuthContext)
   const [showListings, setShowListings] = useState(false)
+  const [listingResult, setListingResult] = useState(null)
+  const [listingRetry, setListingRetry] = useState(0)
   const [retry, setRetry] = useState(0)
   const [reviewRetry, setReviewRetry] = useState(0)
 
@@ -91,6 +94,16 @@ function ReputationContent({ userId }) {
     return () => { active = false }
   }, [userId, isOwnProfile, reviewRetry])
 
+  useEffect(() => {
+    if (!showListings) return undefined
+    let active = true
+    searchListings().then(
+      (listings) => { if (active) setListingResult({ listings: listings.filter((listing) => String(listing.ownerId) === String(userId)) }) },
+      (error) => { if (active) setListingResult({ error: error.message }) },
+    )
+    return () => { active = false }
+  }, [showListings, userId, listingRetry])
+
   function retryReputation() {
     setResult({
       status: 'loading',
@@ -158,11 +171,7 @@ function ReputationContent({ userId }) {
     .join('')
     .toUpperCase()
 
-  const listings = getListings().filter(
-    (listing) =>
-      String(listing.ownerId) === String(userId) &&
-      listing.status === 'published'
-  )
+  const listings = listingResult?.listings ?? []
 
   const reviewable = reviewableResult.rentals
 
@@ -236,7 +245,12 @@ function ReputationContent({ userId }) {
 
         <section id="reputation-listings" hidden={!showListings}>
           <h2>Available listings</h2>
-          {listings.length === 0 ? (
+          {!listingResult ? <p role="status">Loading listings...</p> : listingResult.error ? (
+            <div className="ds-feedback ds-feedback--error">
+              <p role="alert">Could not load listings. {listingResult.error}</p>
+              <button className="ds-button ds-button--secondary" type="button" onClick={() => { setListingResult(null); setListingRetry((value) => value + 1) }}>Try again</button>
+            </div>
+          ) : listings.length === 0 ? (
             <p className="trust-surface trust-empty">
               No published listings.
             </p>

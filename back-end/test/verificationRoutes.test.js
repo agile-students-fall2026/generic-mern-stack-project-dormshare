@@ -33,7 +33,7 @@ async function withRoutes(test, { failDelivery = false, configured = true, deliv
   try { await test({ post, messages, repository, verification, advance: (duration) => { time += duration; }, creates: () => creates }); }
   finally { await verification.idle(); await server.close(); }
 }
-const details = { fullName: "Synthetic student", email: "student@nyu.edu", password: "Synthetic secure password" };
+const details = { fullName: "Synthetic student", email: "student+portfolio@example.com", password: "Synthetic secure password" };
 
 describe("Signup email and resend API (#239)", () => {
   it("keeps HTTP public capacity equal for eligible, unknown and verified email", () => withRoutes(async ({ post, repository, messages }) => {

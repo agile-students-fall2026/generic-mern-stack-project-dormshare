@@ -42,4 +42,22 @@ describe("Private User model (#201)", () => {
       }
     } finally { await connection.close(); }
   });
+
+  it("accepts general email addresses and rejects malformed addresses without changing legacy users", async () => {
+    const connection = mongoose.createConnection();
+    try {
+      const { User } = createModels(connection);
+      const account = { id: "account-general-email", kind: "registered", name: "Portfolio visitor",
+        displayName: "Portfolio visitor", salt: "a".repeat(32), passwordHash: Buffer.alloc(32) };
+      for (const email of ["student@nyu.edu", " STUDENT+PORTFOLIO@EXAMPLE.COM ", "person@sub.example.org"]) {
+        const user = new User({ ...account, email });
+        await user.validate();
+        assert.equal(user.email, email.trim().toLowerCase());
+        assert.equal(user.emailVerified, false);
+      }
+      for (const email of ["student", "student@@example.com", "student@example", "student@example..com"]) {
+        await assert.rejects(new User({ ...account, email }).validate());
+      }
+    } finally { await connection.close(); }
+  });
 });

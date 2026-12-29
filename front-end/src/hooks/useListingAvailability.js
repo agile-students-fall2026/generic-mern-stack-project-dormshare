@@ -11,7 +11,7 @@ export function useListingAvailability(listingId) {
       if (running || document.visibilityState === 'hidden') return
       running = true
       try {
-        const { ranges } = await api(`/listings/${encodeURIComponent(listingId)}/availability`)
+        const { ranges } = await api(`/listings/${encodeURIComponent(listingId)}/availability`, { token: null })
         if (active) setResult({ listingId, ranges })
       } catch (error) {
         if (active) setResult((previous) => ({ listingId, ranges: previous?.listingId === listingId ? previous.ranges : undefined, error }))

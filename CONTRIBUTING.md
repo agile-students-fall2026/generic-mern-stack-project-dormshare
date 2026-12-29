@@ -1,154 +1,43 @@
-# Contributing to DormShare
+# Working on DormShare
 
-This document outlines the guidelines and expectations for contributing to DormShare. All contributors are expected to follow these practices to ensure effective teamwork and consistent development.
+DormShare is maintained as a portfolio application after its original class group project. Preserve existing attribution and historical evidence. Use simple, clear English in code comments, issues and documentation.
 
-## 1. Team Norms
+## Change workflow
 
-Our team follows these [Scrum Team Norms](https://github.com/nyu-software-engineering/scrum-framework/blob/main/team-norms.md):
+1. Start an isolated feature branch from `master`.
+2. Define the intended behavior and keep the change focused.
+3. Add meaningful regression coverage for changed behavior.
+4. Run the checks relevant to the change.
+5. Open a PR with the problem, result and validation evidence.
+6. Run independent agent reviews for requirements and code quality. Resolve material findings.
+7. Merge after CI passes, then verify the deployed behavior.
 
-- **Communication:** Respond to team messages within 24 hours and communicate blockers or delays early.
-- **Accountability:** Complete assigned tasks by agreed deadlines and keep GitHub issues updated.
-- **Collaboration:** Respect everyone's opinions, help teammates when needed, and review each other's work.
-- **Transparency:** Communicate progress honestly and raise concerns as soon as they arise.
-- **Standups:** Attend standup meetings every class day and share what was done, what is planned, and any blockers.
-- **Participation:** All team members contribute to development regardless of Scrum roles.
+Do not request human PR reviewers or tag former collaborators. Keep changes reviewable and avoid direct commits to `master`. The owner has authorized independent agent reviews, merges and free-service deployments for the portfolio release. Paid resources still need explicit approval.
 
-## 2. Git Workflow
+Legacy course event logging is disabled by default. The old Droplet workflow is retained for history and is opt-in. Current production deployment is handled by Render after CI passes.
 
-We follow the **feature-branch workflow**, using `master` as our main branch.
+## Local development
 
-1. Pull the latest changes from `master`.
-2. Create a new branch using the naming convention `feature/short-description`.
-3. Make changes and commit them with descriptive messages.
-4. Push the feature branch to GitHub.
-5. Open a Pull Request targeting `master` in the DormShare repository.
-6. Request a code review from a teammate.
-7. Obtain **at least one approval** before merging.
+Follow the [root setup guide](README.md#run-locally). Use Node.js 22 and `npm ci` in each application. Backend and frontend tests use shared dependencies, so install both even when changing only the frontend.
 
-Direct commits to `master` should be avoided. Contributors must resolve merge conflicts and address review feedback before merging.
+Use your own development database and email configuration. Never commit `.env` files, provider keys, passwords, session tokens or private user content. Never seed or reset production to create a test or screenshot. Atlas integration checks must use the dedicated test database described in the [backend guide](back-end/README.md).
 
-## 3. Contribution Rules
-
-- **GitHub Issues:** All contributions should correspond to an existing issue or an agreed-upon task.
-- **Task Assignment:** Contributors should work on their assigned tasks and update their status on the GitHub Project board.
-- **Code Quality:** Write readable, maintainable code and follow existing project conventions.
-- **Pull Requests:** Each PR should clearly describe the changes and reference the relevant GitHub issue.
-- **Peer Review:** At least one teammate must review and approve each PR before merging.
-- **Testing:** Test changes locally before submitting a PR.
-- **Documentation:** Update relevant documentation whenever functionality or setup procedures change.
-- **Security:** Never commit passwords, API keys, `.env` files, or other sensitive information.
-- **Collaboration:** Discuss major changes with the team before implementing them.
-
-Contributions may include new features, bug fixes, UI improvements, tests, documentation, and development tooling.
-
-## 4. Local Development Environment
-
-DormShare uses React, Express.js, Node.js, and MongoDB Atlas through Mongoose.
-Normal backend startup requires the private Atlas connection configuration.
-Fixture-based tests can run without a database. See the
-[backend setup guide](back-end/README.md) for current configuration and test steps.
-
-### Prerequisites
-
-- Git
-- Node.js 22 LTS, with npm (matching `.nvmrc`, CI and Docker)
-- Access to the DormShare GitHub repository
-
-### Match your Git and GitHub usernames
-
-Course contribution records use the Git username attached to commits. In the repository directory, set it to your GitHub username and confirm the value:
+## Checks
 
 ```bash
-git config user.name "your-github-username"
-git config user.name
+npm --prefix back-end run test:coverage
+npm --prefix front-end test
+npm --prefix front-end run lint
+npm --prefix front-end run build
+node --test deploy/test/*.test.cjs
 ```
 
-### Get the project
+Use focused tests during development and the full appropriate suite before merge. Fixture tests send no live email and do not use production Atlas data. Optional browser checks are documented in [front-end/README.md](front-end/README.md).
 
-Clone the repository:
+Review public routes as a guest and private actions with the correct participant, an unrelated account and no session. Check loading, error, empty and mobile states when changing UI. Preserve user input on failures and reject stale responses.
 
-```bash
-git clone https://github.com/agile-students-fall2026/dormshare.git
-cd dormshare
-```
+## Documentation and screenshots
 
-### Run the front end
+Keep the README focused on the product, architecture and how to evaluate the project. Describe class origins and later portfolio adaptation honestly. Record actual test and deployment results, not intended outcomes.
 
-```bash
-cd front-end
-npm install
-npm run dev
-```
-
-Open the address printed by Vite, usually the [local frontend](http://localhost:5173). Leave this terminal running.
-
-### Run the back end
-
-Open a second terminal from the repository root, then run:
-
-```bash
-cd back-end
-npm install
-npm run dev
-```
-
-Open the [backend health check](http://127.0.0.1:3001/api/health) on the [local Express server](http://127.0.0.1:3001). It should return `{"status":"ok"}`. Leave this terminal running while you work.
-
-Stop either development server with `Ctrl+C` in its terminal.
-
-### Test the back end
-
-From the `back-end/` directory, run:
-
-```bash
-npm test
-npm run test:coverage
-```
-
-To run the backend without automatic restarts, use `npm start` from `back-end/`.
-
-### Troubleshooting
-
-- **Unsupported Node.js version:** Run `node --version` and use Node.js 22 LTS, as selected by `.nvmrc`.
-- **Port 3001 is already in use:** Stop the other backend process. To use another port, run `PORT=3002 npm run dev` on macOS or Linux. In PowerShell, run `$env:PORT=3002` and then `npm run dev`.
-- **The front end opens on a different port:** Vite selects another available port when 5173 is busy. Use the address printed in the front-end terminal.
-- **The backend health check does not respond:** Confirm the backend terminal is still running, then check the port shown in its output.
-- **Dependencies are missing:** Run `npm install` from the relevant `front-end/` or `back-end/` directory.
-
-Configure Atlas before running the backend. Do not commit `.env` files or credentials.
-
-## 5. Building and Testing
-
-For the front end, run these commands from `front-end/`:
-
-```bash
-npm run build
-npm run lint
-npm test
-```
-
-For backend tests and coverage, see [Test the back end](#test-the-back-end).
-Add and document tests as features are migrated. Explicit Atlas tests use a
-separate test database; see the [backend test guide](back-end/README.md#explicit-atlas-verification).
-
-
-### Database setup
-
-We use MongoDB Atlas with Mongoose. You do not need to install MongoDB locally.
-
-From the `back-end` directory, install dependencies:
-
-```bash
-npm install
-```
-
-Create a `.env` file in `back-end` using `.env.example` as a template. Set
-`MONGODB_URI` to the team's private Atlas SRV connection string, including an
-application database name, before starting the backend. Preserve existing
-settings when editing the file. Never configure a local MongoDB instance.
-
-Check the connection:
-
-```bash
-npm run db:check
-```
+Screenshots must show public or synthetic sample data. Exclude credentials, private messages, personal contact details and browser account controls. Keep screenshot paths relative so they render on GitHub.

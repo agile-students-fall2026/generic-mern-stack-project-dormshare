@@ -2,6 +2,7 @@ import { bookingStore, BLOCKING_STATUSES } from "./bookings.js";
 import { Router } from "express";
 import { listingCategories } from "../../shared/options.mjs";
 import { isPositiveId } from "../middleware/validateRequest.js";
+import { publicDisplayName } from "../services/publicUser.js";
 
 export const publicListingsRouter = Router();
 
@@ -55,7 +56,8 @@ publicListingsRouter.get("/:id", async (request, response) => {
   }
 
   if (!listing) return response.status(404).json({ error: "Listing not found." });
-  response.json(listing);
+  const [owner] = await request.app.locals.accounts.directory([String(listing.ownerId)]);
+  response.json({ ...(database ? listing.toJSON() : listing), ownerName: publicDisplayName(owner) });
 });
 
 // Dates only: never return booking IDs, participant identities or rental terms.

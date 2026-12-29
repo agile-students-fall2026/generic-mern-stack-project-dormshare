@@ -1,10 +1,10 @@
 import { api, setSessionToken, subscribeSessionInvalidation } from '../services/api.js'
 import { setCurrentUserId } from '../services/mockDataService.js'
+import { validEmail } from './email.js'
 
 const PENDING_SIGNUP_KEY = 'dormshare-pending-verification'
 const SESSION_TOKEN_KEY = 'dormshare-session-token'
 const emailOf = (value) => typeof value === 'string' ? value.trim().toLowerCase() : ''
-const validEmail = (email) => /^[^\s@]+@nyu\.edu$/.test(email)
 const retryDelay = (value) => Number.isSafeInteger(value) && value > 0 && value <= 3600 ? value : 0
 
 function publicPending(value) {
@@ -224,7 +224,7 @@ export function createAuthSession({
     const pending = pendingSignup
 
     if (!pending?.email || pending.verified) {
-      throw new Error('Enter your NYU email to request a verification code.')
+      throw new Error('Enter your email to request a verification code.')
     }
 
     const requestId = ++lastRequestId
@@ -259,7 +259,7 @@ export function createAuthSession({
   async function resendVerification(input) {
     const pending = pendingSignup
     const email = emailOf(input === undefined ? pending?.email : input)
-    if (!validEmail(email)) throw new Error('Please enter a valid NYU email address.')
+    if (!validEmail(email)) throw new Error('Please enter a valid email address.')
     if (input === undefined && pending?.verified) throw new Error('Your email is already verified. Sign in to continue.')
     const requestId = ++lastRequestId
     verificationRequestId = requestId

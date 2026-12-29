@@ -1,6 +1,6 @@
 # DormShare build and test checks (#271). Runs on every branch push and on pull
-# requests when they are opened, updated or reopened. The instructor's
-# event-logger.yml is separate and left unchanged.
+# requests when they are opened, updated or reopened. Legacy course event
+# logging is separate and disabled by default.
 #
 # Checks use the fixture tests only: no Atlas database, no email delivery and no
 # secrets. The final "CI result" job is the single pass/fail that deployment

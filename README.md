@@ -1,225 +1,138 @@
 # DormShare
 
-**Need it? Rent it. Have it? Earn from it.**
+**Borrow what you need. Share what you have.**
 
-DormShare is a peer-to-peer marketplace built for the NYU student community. It allows verified students to lend, borrow, and rent everyday items from one another, making it easier to access things that are only needed temporarily while helping students make better use of items they already own.
+[Explore DormShare](https://dormshare-gsqz.onrender.com) · [Architecture](#how-it-works) · [Run locally](#run-locally) · [Project history](docs/project-history.md)
 
-## Product Vision
+> The Render deployment is being configured and verified. This note will be removed after the public checks pass.
 
-For NYU students who occasionally need access to items they do not own, DormShare provides a trusted campus marketplace where students can discover, borrow, lend, and rent items from other members of the university community.
+DormShare is a full-stack marketplace for borrowing and renting everyday items. Browse without an account, check availability and compare listings. Sign in with a verified email address to list an item, request a rental or talk to another member.
 
-Unlike general-purpose online marketplaces, DormShare is designed around temporary access rather than permanent ownership. It combines a verified student community with rental-specific features such as agreed booking terms, communication between participants, pickup and return records, and reputation profiles.
+The project started as a **group project for an NYU software engineering course**. After the course ended, it was adapted for portfolio use with open registration, guest browsing, a workflow audit and a new free hosting setup. The original group work and later changes remain attributable in the Git history.
 
-Our goal is to make borrowing within the NYU community safer, simpler, and more convenient while reducing unnecessary purchases and allowing students to earn from belongings they are not currently using.
+## A look inside
 
-## Project History
+Screenshots show the real React application running against isolated synthetic data. No private accounts, conversations or production data are included. The sample cards use the standard missing-photo placeholder.
 
-DormShare began as the team's proposal for helping NYU students access everyday items temporarily instead of buying something they only need for a short time. The team is shaping that idea into a verified campus marketplace. Sprint 0 defined the user flows, produced the prototype, and established shared development practices.
+![Public marketplace with search, categories and guest action prompts](docs/screenshots/marketplace-desktop.png)
 
-## The Problem
+| Listing details | Mobile marketplace |
+| --- | --- |
+| ![Listing details, availability and sign-in prompt](docs/screenshots/listing-desktop.png) | ![Marketplace at a mobile viewport](docs/screenshots/marketplace-mobile.png) |
 
-Students frequently need items for a short period of time: tools, electronics, household equipment, event supplies, sports equipment, and other everyday products. Buying these items can be expensive and wasteful when they may only be needed once or for a few days.
+[View the welcome screen](docs/screenshots/welcome-desktop.png).
 
-At the same time, many students already own these items and leave them unused for long periods.
+## What you can do
 
-Existing marketplaces are primarily designed for buying and selling and do not provide a structured experience for temporary rentals between students.
+- **Discover items:** Search and filter public listings, inspect details and check date availability.
+- **Share your belongings:** Create a draft, upload a photo, publish a listing and pause it when needed.
+- **Arrange a rental:** Send a request or offer, agree on terms in chat and follow the booking in a dashboard.
+- **Track the exchange:** Record pickup, return and extension decisions with participant checks.
+- **Build trust:** View public reputation profiles and leave a review after a completed exchange.
+- **Find something specific:** Post an item request or a short-term Quick Borrow request.
 
-## Our Solution
+Browsing is public. Actions that contact or affect another member require authentication. Registration accepts valid email addresses from any domain and still requires email verification. Participants arrange any payment directly; the application does not process payments.
 
-DormShare creates a student-focused sharing marketplace where members of the NYU community can:
+## How it works
 
-- list items they are willing to lend or rent
-- search for available items
-- view item details and availability
-- communicate privately with other students
-- make and respond to rental requests and offers
-- confirm shared rental terms
-- record item pickup and return
-- request rental extensions when necessary
-- maintain rental histories and dashboards
-- review other participants after completed exchanges
-- build reputation within the community
-- report problematic listings or exchanges
+```mermaid
+flowchart LR
+    Visitor[Guest or signed-in visitor] --> App[React + React Router]
+    App -->|Same-origin API| API[Express + JWT authorization]
+    API --> DB[(MongoDB Atlas)]
+    API --> Photos[Cloudinary photo storage]
+    API --> Mail[Brevo verification and recovery email]
+    App -->|Validated photo redirect| Photos
+    subgraph Render[One Render Docker web service]
+      App
+      API
+    end
+```
 
-DormShare also explores alternative ways of finding items through **Item Requests**, where students can ask the community for something that is not currently listed, and **Quick Borrow**, designed for short-term access to lower-value everyday items.
+The production Docker image builds the Vite frontend and serves it through Express. Keeping the application and API on one origin simplifies deployment and direct navigation. MongoDB stores accounts, listings, conversations, bookings and workflow records. Cloudinary keeps uploaded photos outside Render's temporary filesystem.
 
-Payments, where applicable, are arranged between participants rather than processed directly by DormShare.
+**Stack:** React, React Router, Vite, Tailwind CSS, Node.js, Express, Mongoose, MongoDB Atlas, JWT through `jose`, Sharp, Cloudinary, Brevo, Docker and GitHub Actions.
 
-## Core User Journey
+## Engineering decisions
 
-A typical DormShare rental follows this flow:
+- **Authorization belongs on the server.** JWT identity and ownership checks protect private reads and mutations, even when a caller skips the UI.
+- **Rental state has explicit rules.** Booking changes, offers, handoffs and reviews validate the participant and the current workflow state.
+- **Account verification stays private.** Codes have expiry and attempt limits. Recovery permissions are short lived, and resetting a password revokes older sessions.
+- **Uploads are treated as untrusted input.** Photos have a size limit, are decoded and re-encoded as WebP, and lose embedded metadata. Stable image paths keep listing and chat references compatible across storage changes.
+- **Errors preserve useful work.** Forms retain input on failed requests, shared caches update only after successful writes, and outdated responses are ignored.
+- **Tests use isolated fixtures.** Normal checks run without production credentials, live email or a shared database. Atlas integration checks require an explicitly separate test database.
 
-1. A verified NYU student browses or searches for an item.
-2. The student views the listing and submits a rental request or offer.
-3. The renter and owner communicate and agree on the rental terms.
-4. Both participants can view a shared booking summary.
-5. The participants complete and record the item handoff.
-6. The rental remains visible in their dashboards while active.
-7. The item is returned and the return is recorded.
-8. Both participants can review one another and contribute to their reputation profiles.
+## Run locally
 
-## Team
-
-DormShare is being developed by:
-
-- [Hassan Raza](https://github.com/hassanraza04) — `hassanraza04`
-- [Muhammad Sheharyar Ullah Khan](https://github.com/SherryKhanW) — `SherryKhanW`
-- [Omer Hayat](https://github.com/OmerNYU) — `OmerNYU`
-- [Samuel Evan](https://github.com/Samuel-Evan-s) — `Samuel-Evan-s`
-- [Aayan Ebrahim](https://github.com/aayan801) — `aayan801`
-- [Yutong Tang](https://github.com/yutong-tang) — `yutong-tang`
-
-All team members participate as developers. Product Owner and Scrum Master responsibilities rotate between team members across sprints.
-
-## Project Status
-
-Sprint 1 implemented frontend workflows with mock data. Sprint 2 added Express
-API routes and connected the frontend to the backend. Sprint 3 added MongoDB Atlas
-persistence and JWT authorization, building on the
-[database and API contract](docs/design/197-database-contract.md).
-
-Sprint 4 has a live Docker deployment with CI/CD. Final live verification and
-grading evidence remain in progress; see [deployment status](#sprint-4-deployment).
-
-## UX Design
-
-The application's user experience documentation, including the app map, wireframes, screen descriptions, and prototype information, is available in:
-
-[UX-DESIGN.md](./UX-DESIGN.md)
-
-## Contributing
-
-Development practices, team norms, local setup instructions, Git workflow, and contribution requirements are documented in:
-
-[CONTRIBUTING.md](./CONTRIBUTING.md)
-
-All development work follows a feature-branch workflow. Changes are developed on separate branches, reviewed through pull requests, and merged into `master` after review.
-
-## Technology Stack
-
-The project is a full-stack JavaScript web application using:
-
-- **React** for the front end
-- **Express.js** for the back end
-- **MongoDB Atlas** for persistent application data
-- **Mongoose** for database integration
-- **JSON Web Tokens (JWT)** for application authentication where required
-
-Additional development and deployment tooling will be documented as the project progresses.
-
-## Sprint 4 deployment
-
-The original DigitalOcean Droplet has been destroyed. The old
-`dormshare.duckdns.org` address is no longer the active deployment. A free Render
-and Cloudinary replacement is prepared; see the
-[new hosting setup](docs/deployment/free-hosting.md). Its live URL will be recorded
-after deployment is verified. The following records preserve the Sprint 4 evidence.
-
-Recorded release `eaf9565726580dc92df23f55832cb25071e2c251` passed
-[CI](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49689701410)
-and [automatic deployment](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/runs/49689821377).
-The dated release and follow-up checks are recorded in the runbook. The deployed Docker image is pinned by immutable digest;
-public HTTPS health, frontend and `/inbox` checks passed.
-
-The [production runbook](docs/deployment/runbook.md) records startup, deployment,
-rollback, and the Docker/CI/CD extra-credit evidence with remaining verification
-items. It links Aayan's CI/HTTPS renewal evidence and the closed #270 live-container inspection. The merged
-[authentication](docs/deployment/267-live-auth-evidence.md) and
-[restart/redeployment persistence](docs/deployment/268-live-persistence-evidence.md)
-evidence has been reviewed and #267/#268 are closed. Atlas's manual-removal and fresh
-connection checks passed; final evidence review/closure remains tracked under [#266](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/issues/266).
-
-For provisioning and firewall steps, see the [Droplet setup guide](docs/deployment/droplet-setup.md).
-
-## Development Setup
-
-Use Node.js 22 (LTS) or later with npm.
+Use the Node.js version in [.nvmrc](.nvmrc), currently Node.js 22, and npm.
 
 ```bash
 git clone https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare.git dormshare
 cd dormshare
-npm --prefix back-end install
-npm --prefix front-end install
+npm --prefix back-end ci
+npm --prefix front-end ci
+cp back-end/.env.example back-end/.env
 ```
 
-Add the team's private Atlas `MONGODB_URI` (including the application database
-name) to `back-end/.env`. Normal backend startup waits for Atlas before opening
-HTTP. All app data lives in MongoDB; load the shared sample data with the explicit
-seed script described in the backend README (`npm run db:seed`).
-For a new setup, copy `back-end/.env.example` to `back-end/.env` first; preserve
-existing settings. Keep all credentials out of version control.
-[Backend setup and isolated Atlas checks](./back-end/README.md)
+Set your own `MONGODB_URI`, `JWT_SECRET`, `RECOVERY_SECRET` and email settings in `back-end/.env`. Both signing secrets must be private random values of at least 32 bytes. Brevo is used for signup verification and password recovery. Keep this file out of version control.
 
-### Run the development servers
-
-From the repository root, start Express in one terminal:
+Start the backend and frontend in separate terminals:
 
 ```bash
 npm --prefix back-end run dev
 ```
 
-From the repository root, start Vite in a second terminal:
-
 ```bash
 npm --prefix front-end run dev
 ```
 
-Open the URL printed by Vite. Vite forwards `/api` requests to Express, so the frontend needs no API key of its own. Check that Express is running with the [backend health check](http://127.0.0.1:3001/api/health).
+Open the Vite URL shown in the terminal. Vite forwards `/api` requests to Express on port 3001. Check the backend at [http://127.0.0.1:3001/api/health](http://127.0.0.1:3001/api/health).
 
-Frontend services call the backend through `api()` in `front-end/src/services/api.js`:
+Local photo uploads use disk storage by default. For production, use the private configuration described in the [hosting guide](docs/deployment/free-hosting.md). Startup never seeds the database. The optional seed command is documented in the [backend guide](back-end/README.md#explicit-demo-seeding-199); inspect its preview and use only a database you control.
 
-```js
-import { api } from './api.js'
-
-export const getMyListings = () => api('/listings/mine')
-export const createListing = (details) => api('/listings', { method: 'POST', body: details })
-```
-
-`api()` returns the parsed JSON. Failed requests throw an `ApiError` with the route's `error` message, the HTTP `status`, and any per-field `errors`.
-
-### Serve the frontend build with Express
-
-From the repository root:
+To serve the production frontend through Express locally:
 
 ```bash
 npm --prefix front-end run build
 npm --prefix back-end start
 ```
 
-If Express is already running, build the frontend and open the [local app](http://127.0.0.1:3001). Express serves the listing placeholder at `/listing-images/placeholder.png` and supports direct links such as `/browse`.
+Then open [http://127.0.0.1:3001](http://127.0.0.1:3001).
 
-### Run checks
+## Quality checks
 
 ```bash
 npm --prefix back-end run test:coverage
 npm --prefix front-end test
 npm --prefix front-end run lint
+npm --prefix front-end run build
+node --test deploy/test/*.test.cjs
 ```
 
-GitHub Actions runs the same checks on every branch push and pull request
-([CI workflow](.github/workflows/ci.yml), [runs](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/workflows/ci.yml)):
-backend tests, frontend lint, tests and build, and a Docker image build. Installs use
-`npm ci` with the committed lockfiles, so a lockfile out of sync with `package.json`
-fails the run. The final "CI result" job is the one pass/fail for a commit.
+[GitHub Actions](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/workflows/ci.yml) runs backend tests, frontend lint and tests, a production build, deployment script checks and a Docker image build. Render waits for passing CI before deploying `master`.
 
-The backend coverage report includes `app.js`, `startServer.js`, routes, database
-helpers and models. Fixture tests do not contact Atlas; see the backend guide for
-the explicit `test:atlas` command and its isolated test database requirement.
+The test suite covers public access, protected actions, account verification, recovery, ownership, listing persistence, availability, booking state changes, offers, handoffs, messaging, notifications, reviews and photo storage failures. See the [frontend guide](front-end/README.md) for optional browser checks, and the [backend guide](back-end/README.md) for isolated Atlas checks.
 
-## Repository Structure
+## Explore the repository
 
-```text
-dormshare/
-├── front-end/       # React front-end application
-├── back-end/        # Express back-end application
-├── ux-design/       # App map, wireframes, and UX design assets
-├── README.md
-├── CONTRIBUTING.md
-└── UX-DESIGN.md
-```
+| Path | Purpose |
+| --- | --- |
+| [`front-end/`](front-end/) | React pages, shared UI, API services and browser checks |
+| [`back-end/`](back-end/) | Express routes, authorization, domain services, Mongoose models and tests |
+| [`shared/`](shared/) | Validation rules and options shared by both applications |
+| [`render.yaml`](render.yaml) | Reproducible free Render service configuration |
+| [`Dockerfile`](Dockerfile) | Frontend build and production application image |
+| [`docs/`](docs/) | Architecture, deployment, testing and historical course evidence |
+| [`UX-DESIGN.md`](UX-DESIGN.md) | Original product design and interaction planning |
 
-The repository also contains course and instructor automation files. These should not be modified unless specifically required.
+## Hosting and scope
 
-## License
+The portfolio setup uses one free Render web service, MongoDB Atlas, Cloudinary and Brevo. A free Render instance sleeps during inactivity, so the first request can be slow. Uploaded photos remain in Cloudinary across service restarts. The [hosting guide](docs/deployment/free-hosting.md) covers configuration and verification.
 
-This project is distributed under the terms contained in [LICENSE.md](./LICENSE.md).
+DormShare is a portfolio application. It does not handle payment settlement or provide a commercial dispute resolution service. The original course deployment was retired; its dated evidence remains in the [project history](docs/project-history.md).
+
+## Development and attribution
+
+Changes use feature branches, automated checks and independent agent review before merge. Current working practices are in [CONTRIBUTING.md](CONTRIBUTING.md), and the portfolio release scope is in the [release plan](docs/design/portfolio-release.md).
+
+This repository preserves its class group origins. Later portfolio work extends that foundation and does not imply sole authorship of the original application. See [LICENSE.md](LICENSE.md) for the repository's license terms.

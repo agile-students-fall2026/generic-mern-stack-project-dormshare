@@ -4,7 +4,7 @@ import { memoryVerificationRepository } from "./helpers/verificationRepository.j
 
 const { createVerification } = await import("../services/verification.js").catch(() => ({}));
 const secret = "Synthetic stable signup verification secret";
-const email = "student@nyu.edu";
+const email = "student+portfolio@example.com";
 const user = () => ({ id: "account-verify", kind: "registered", email, displayName: "Student", campusArea: "", emailVerified: false });
 const deferred = () => { let resolve; const promise = new Promise((done) => { resolve = done; }); return { promise, resolve }; };
 function harness(options = {}) {

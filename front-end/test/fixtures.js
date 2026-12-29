@@ -120,7 +120,7 @@ export function mockResponse() {
         id: 1,
         requesterId: 'student-2',
         itemName: 'USB-C phone charger',
-        neededBy: '2026-11-10',
+        neededBy: '2099-01-10',
         neededTime: '18:00',
         borrowDuration: '1 day',
         approximateArea: 'Third North',

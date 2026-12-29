@@ -14,7 +14,7 @@ const unavailable = "Password recovery is temporarily unavailable. Try again lat
 const minute = 60_000;
 const details = {
   fullName: "Recovery Student",
-  email: "recovery@nyu.edu",
+  email: "recovery+portfolio@example.com",
   password: "Original password",
 };
 const newPassword = "Replacement password";
@@ -158,13 +158,13 @@ describe("Password recovery API (#139)", () => {
   it("changes the existing password after privately captured code proof", () => withServer(
     async ({ messages, login, signup, forgot, verifyCode, reset, idle }) => {
       const user = await signup();
-      expectResponse(await forgot(" RECOVERY@NYU.EDU "), 202, { message: confirmation });
+      expectResponse(await forgot(" RECOVERY+PORTFOLIO@EXAMPLE.COM "), 202, { message: confirmation });
       await idle();
 
       expect(messages.length).to.equal(1);
       expect(messages[0].to).to.equal(details.email);
       expect(messages[0].expiresAt).to.equal(Date.UTC(2026, 10, 21) + 15 * minute);
-      const resetToken = grantOf(await verifyCode(codeOf(messages[0]), " RECOVERY@NYU.EDU "));
+      const resetToken = grantOf(await verifyCode(codeOf(messages[0]), " RECOVERY+PORTFOLIO@EXAMPLE.COM "));
       expectResponse(await reset(resetToken), 200, { message: updated });
       expect((await login()).status).to.equal(401);
       const signedIn = await login(details, newPassword);
@@ -627,7 +627,7 @@ describe("Password recovery API (#139)", () => {
       await signup();
       await forgot();
       advance(minute - 1);
-      expectResponse(await forgot("RECOVERY@NYU.EDU"), 202, { message: confirmation });
+      expectResponse(await forgot("RECOVERY+PORTFOLIO@EXAMPLE.COM"), 202, { message: confirmation });
       await idle();
       expect(messages.length).to.equal(1);
       advance(1);
@@ -650,7 +650,7 @@ describe("Password recovery API (#139)", () => {
   it("counts unknown and suppressed requests by direct connection IP", () => withServer(
     async ({ messages, forgot, advance, idle }) => {
       const forwarded = (index) => ({ "x-forwarded-for": `192.0.2.${index}` });
-      expect((await forgot("invalid@testing.org")).status).to.equal(400);
+      expect((await forgot("invalid@@testing.org")).status).to.equal(400);
       expect((await forgot(null)).status).to.equal(400);
       for (let index = 1; index <= 20; index += 1) {
         expectResponse(await forgot("unknown@nyu.edu", forwarded(index)), 202, { message: confirmation });

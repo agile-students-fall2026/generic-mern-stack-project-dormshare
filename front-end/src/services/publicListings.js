@@ -6,7 +6,7 @@ export async function searchListings({ search = '', category = '', signal } = {}
   if (search) params.set('search', search)
   if (category) params.set('category', category)
   const query = params.toString()
-  const listings = await api(query ? `/listings?${query}` : '/listings')
+  const listings = await api(query ? `/listings?${query}` : '/listings', { token: null })
   // Existing save and booking flows still read from the shared client cache.
   if (!signal?.aborted) listings.forEach(cacheListing)
   return listings
@@ -17,5 +17,5 @@ export async function getPublicListing(id) {
   if (!Number.isSafeInteger(listingId) || listingId < 1 || String(listingId) !== String(id)) {
     throw new ApiError('Listing not found.', 404)
   }
-  return api(`/listings/${listingId}`)
+  return api(`/listings/${listingId}`, { token: null })
 }

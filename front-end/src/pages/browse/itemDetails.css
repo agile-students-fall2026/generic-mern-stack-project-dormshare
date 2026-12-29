@@ -131,6 +131,14 @@
   width: 100%;
 }
 
+.ds-rental-panel > .ds-button {
+  width: 100%;
+}
+
+.ds-rental-panel > .ds-rental-note {
+  margin-block: 12px 20px;
+}
+
 .ds-rental-form {
   display: grid;
   gap: 16px;

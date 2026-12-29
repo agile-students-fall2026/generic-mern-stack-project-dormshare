@@ -1,21 +1,33 @@
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import ListingCard from '../../components/ListingCard'
 import { SavedItemsStatus } from '../../components/SaveListingButton.jsx'
 import { listingCategories } from '../../data/options.js'
 import { searchListings } from '../../services/publicListings.js'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import { AuthContext } from '../../context/AuthContext'
 import Icon from '../../components/Icon.jsx'
 import './browse.css'
 
 function Browse() {
-  const [search, setSearch] = useState('')
-  const [category, setCategory] = useState('All')
+  const { currentUser } = useContext(AuthContext)
+  const [params, setParams] = useSearchParams()
+  const search = params.get('search') ?? ''
+  const requestedCategory = params.get('category')
+  const category = listingCategories.includes(requestedCategory) ? requestedCategory : 'All'
+
+  function updateFilter(name, value) {
+    setParams((current) => {
+      const next = new URLSearchParams(current)
+      if (value && value !== 'All') next.set(name, value)
+      else next.delete(name)
+      return next
+    }, { replace: true })
+  }
 
   const searchText = search.trim()
 
   function resetFilters() {
-    setSearch('')
-    setCategory('All')
+    setParams({})
   }
 
   return (
@@ -23,11 +35,11 @@ function Browse() {
       <header className="ds-discovery-header">
         <div>
           <h1 className="ds-heading">Listings</h1>
-          <p className="ds-page-intro">Items NYU students are lending. Find something to borrow.</p>
+          <p className="ds-page-intro">Find something to borrow from your community.</p>
         </div>
-        <Link className="ds-text-link" to="/renter-dashboard">
+        <Link className="ds-text-link" to={currentUser ? '/renter-dashboard' : '/login'} state={currentUser ? undefined : { from: '/renter-dashboard' }}>
           <Icon name="rentals" />
-          Your activity and saved items
+          {currentUser ? 'Your activity and saved items' : 'Sign in to save and borrow'}
         </Link>
       </header>
 
@@ -41,7 +53,8 @@ function Browse() {
               type="search"
               placeholder="Search by name or description"
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              maxLength={200}
+              onChange={(event) => updateFilter('search', event.target.value)}
             />
           </span>
         </label>
@@ -51,7 +64,7 @@ function Browse() {
           <select
             className="ds-field"
             value={category}
-            onChange={(event) => setCategory(event.target.value)}
+            onChange={(event) => updateFilter('category', event.target.value)}
           >
             <option value="All">All categories</option>
             {listingCategories.map((name) => (

@@ -5,7 +5,7 @@
 //   { id, requesterId, itemName, neededBy, neededTime, borrowDuration,
 //     approximateArea, details, status: "open", createdAt }
 import { Router } from "express";
-import { isDate } from "./bookings.js";
+import { earliestToday, isDate } from "./bookings.js";
 import { quickBorrowStore } from "../services/quickBorrow.js";
 
 export const quickBorrowRouter = Router();
@@ -35,6 +35,9 @@ quickBorrowRouter.post("/", async (request, response) => {
   }
   if (!isDate(neededBy)) {
     return response.status(400).json({ error: "neededBy must be a date in YYYY-MM-DD form." });
+  }
+  if (neededBy < earliestToday()) {
+    return response.status(400).json({ error: "neededBy cannot be in the past." });
   }
   if (typeof neededTime !== "string") {
     return response.status(400).json({ error: "neededTime must be text." });

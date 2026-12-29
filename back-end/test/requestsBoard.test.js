@@ -3,6 +3,7 @@ import { expect } from "chai";
 import { createTestApp as createApp, fixtureToken } from "./helpers/app.js";
 import { mockData } from "./fixtures.js";
 import { startTestServer } from "./helpers/server.js";
+import { earliestToday } from "../routes/bookings.js";
 
 // The current user is owner-1 (#88). The fixture has quick request 1 and item request 1 from
 // student-2 (others' requests); the tests add quick request 2 and item requests 2-4.
@@ -13,9 +14,10 @@ describe("Requests board route (#114)", () => {
 
   beforeEach(async () => {
     data = mockData();
+    data.quickBorrowRequests[0].neededBy = "2099-11-05";
     const [item] = data.itemRequests;
     data.quickBorrowRequests.push({
-      id: 2, requesterId: "owner-1", itemName: "Screwdriver", neededBy: "2026-11-06",
+      id: 2, requesterId: "owner-1", itemName: "Screwdriver", neededBy: "2099-11-06",
       approximateArea: "Lobby", details: "20 minutes.", createdAt: "2026-11-05T09:00:00Z",
     });
     data.itemRequests.push(
@@ -91,12 +93,25 @@ describe("Requests board route (#114)", () => {
     expect(ids(all)).to.not.include("item-3");
   });
 
+  it("hides expired and closed quick requests but preserves their stored history", async () => {
+    data.quickBorrowRequests.push(
+      { ...data.quickBorrowRequests[0], id: 3, neededBy: "2000-01-01" },
+      { ...data.quickBorrowRequests[0], id: 4, status: "closed" },
+      { ...data.quickBorrowRequests[0], id: 5, neededBy: earliestToday() },
+    );
+    data.quickBorrowRequests[1].neededBy = "2000-01-01";
+    const before = structuredClone(data.quickBorrowRequests);
+    expect(ids((await board("?type=quick")).body)).to.deep.equal(["quick-1", "quick-5"]);
+    expect(ids((await board("?type=mine")).body)).to.deep.equal(["item-2"]);
+    expect(data.quickBorrowRequests).to.deep.equal(before);
+  });
+
   it("shows a quick borrow request created through POST /api/quick-borrow as mine", async () => {
     await fetch(`${server.baseUrl}/api/quick-borrow`, {
       method: "POST",
       headers: { authorization: `Bearer ${ownerToken}`, "content-type": "application/json" },
       body: JSON.stringify({
-        itemName: "Stapler", neededBy: "2026-12-01", borrowDuration: "1 hour",
+        itemName: "Stapler", neededBy: "2099-12-01", borrowDuration: "1 hour",
         approximateArea: "Library", details: "One form.",
       }),
     });
@@ -119,7 +134,8 @@ describe("Requests board route (#114)", () => {
   });
 
   it("reads Quick Borrow and item requests from the database models, not the fixture data (#213)", async () => {
-    const quick = [{ id: 7, requesterId: "student-2", itemName: "Charger", createdAt: "2026-11-09T09:00:00.000Z" }];
+    const quick = [{ id: 7, requesterId: "student-2", itemName: "Charger", neededBy: "2099-11-10", createdAt: "2026-11-09T09:00:00.000Z" },
+      { id: 9, requesterId: "student-2", neededBy: "2000-01-01", createdAt: "2026-11-11T09:00:00.000Z" }];
     const items = [{ id: 8, requesterId: "student-2", itemName: "Lamp", status: "open", responses: [], createdAt: "2026-11-10T09:00:00.000Z" }];
     const app = createApp({ store: { load: async () => data } });
     ownerToken = await fixtureToken(app, "owner-1");

@@ -5,6 +5,11 @@ import styles from './QuickBorrow.module.css'
 import { createQuickBorrowRequest } from '../../services/quickBorrow'
 import '../../styles/messages.css'
 
+const todayString = () => {
+  const date = new Date()
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
 function QuickBorrow() {
   const [submitted, setSubmitted] = useState(false);
   const [pending, setPending] = useState(false);
@@ -25,6 +30,12 @@ function QuickBorrow() {
         setError('Please fill in every field. Spaces alone are not enough.');
       });
       field.focus();
+      return;
+    }
+
+    if (neededBy.value < todayString()) {
+      flushSync(() => { setInvalidField('neededBy'); setError('Choose today or a future date.'); });
+      neededBy.focus();
       return;
     }
 
@@ -72,7 +83,7 @@ function QuickBorrow() {
       <input className="ds-field" type="text" id="itemName" name="itemName" aria-invalid={invalidField === 'itemName' || undefined} aria-describedby={invalidField === 'itemName' ? 'quick-borrow-error' : undefined} required />
 
       <label className={styles.label} htmlFor="neededBy">Needed by</label>
-      <input className="ds-field" type="date" id="neededBy" name="neededBy" aria-invalid={invalidField === 'neededBy' || undefined} aria-describedby={invalidField === 'neededBy' ? 'quick-borrow-error' : undefined} required />
+      <input className="ds-field" type="date" id="neededBy" name="neededBy" min={todayString()} aria-invalid={invalidField === 'neededBy' || undefined} aria-describedby={invalidField === 'neededBy' ? 'quick-borrow-error' : undefined} required />
 
       <label className={styles.label} htmlFor="neededTime">Needed at</label>
       <input className="ds-field" type="time" id="neededTime" name="neededTime" aria-invalid={invalidField === 'neededTime' || undefined} aria-describedby={invalidField === 'neededTime' ? 'quick-borrow-error' : undefined} required />

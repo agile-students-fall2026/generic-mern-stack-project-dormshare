@@ -1,11 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useContext, useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { AuthContext } from '../context/AuthContext'
+import { returnPathOf } from '../context/returnTo.js'
 import { fetchMessageReference, startConversation } from '../services/chatApi'
 
 // Opens the chat with another student about a listing, starting one if needed, and
 // shows the server's message if that isn't allowed.
 function MessageButton({ listingId, participantId, reference, className = 'ds-button ds-button--secondary', children }) {
   const navigate = useNavigate()
+  const location = useLocation()
+  const { currentUser } = useContext(AuthContext)
   const active = useRef(false)
   useEffect(() => {
     active.current = true
@@ -30,6 +34,8 @@ function MessageButton({ listingId, participantId, reference, className = 'ds-bu
       setOpening(false)
     }
   }
+
+  if (!currentUser) return <Link className={className} to="/login" state={{ from: returnPathOf(location), reason: 'send messages' }}>Sign in to message</Link>
 
   return (
     <>

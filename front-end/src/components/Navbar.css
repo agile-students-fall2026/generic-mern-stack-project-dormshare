@@ -258,3 +258,21 @@
     flex-basis: auto;
   }
 }
+
+.ds-guest-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+}
+
+.ds-guest-nav .ds-navbar-link {
+  padding-inline: var(--ds-space-2);
+}
+
+@media (max-width: 420px) {
+  .ds-guest-nav {
+    width: 100%;
+    justify-content: space-between;
+  }
+}

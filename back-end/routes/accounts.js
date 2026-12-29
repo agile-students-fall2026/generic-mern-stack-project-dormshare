@@ -1,3 +1,4 @@
+import { validEmail } from "../services/email.js";
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { HttpError } from "../errors.js";
 import { Router } from "express";
@@ -12,7 +13,7 @@ const profile = (user) => user.kind === "demo" ? {
   id: user.id, email: "", displayName: publicDisplayName(user), campusArea: user.campusArea ?? "",
   emailVerified: false, isDemo: true,
 } : Object.fromEntries(["id", "email", "displayName", "campusArea", "emailVerified"].map((key) => [key, user[key]]));
-const emailRule = () => body("email").isString().bail().trim().toLowerCase().matches(/^[^\s@]+@nyu\.edu$/);
+const emailRule = () => body("email").isString().bail().trim().toLowerCase().custom(validEmail);
 const passwordRule = () => body("password").isString().bail().custom((value) => value.length >= 8 && value.length <= 128);
 const textRule = (field) => body(field).isString().bail().trim().custom((value) => value.length > 0 && value.length <= 80);
 
@@ -58,7 +59,7 @@ accountRouter.post("/auth/demo-login", async (request, response) => {
 });
 
 accountRouter.post("/auth/signup", validateRequest([textRule("fullName"), emailRule(), passwordRule()], {
-  message: "Enter a valid name, NYU email, and password (8-128 characters).",
+  message: "Enter a valid name, email address, and password (8-128 characters).",
 }), async (request, response) => {
   const verification = request.app.locals.verification;
   if (!verification.available()) throw new HttpError(503, "Email verification is temporarily unavailable. Try again later.");
@@ -81,7 +82,7 @@ accountRouter.post("/auth/verify", async (request, response) => {
 });
 
 accountRouter.post("/auth/resend-verification", validateRequest([emailRule()], {
-  message: "Enter a valid NYU email.",
+  message: "Enter a valid email address.",
 }), async (request, response) => {
   response.status(202).json(await request.app.locals.verification.resend({
     email: request.validated.body.email, ip: request.ip,
@@ -91,7 +92,7 @@ accountRouter.post("/auth/resend-verification", validateRequest([emailRule()], {
 accountRouter.post("/auth/login", async (request, response) => {
   const email = typeof request.body?.email === "string" ? request.body.email.trim().toLowerCase() : "";
   const password = request.body?.password;
-  if (!/^[^\s@]+@nyu\.edu$/.test(email) || typeof password !== "string" || password.length > 128) {
+  if (!validEmail(email) || typeof password !== "string" || password.length > 128) {
     return fail(response, 401, "Invalid email or password.");
   }
   const accounts = request.app.locals.accounts;

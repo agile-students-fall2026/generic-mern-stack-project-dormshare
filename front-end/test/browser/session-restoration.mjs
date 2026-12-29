@@ -240,7 +240,7 @@ try {
 
   await scenario('registered sign-in and direct setup refresh preserve profile navigation', async (page) => {
     await page.goto(`${origin}/login`)
-    await page.getByLabel('NYU email', { exact: true }).fill(account.user.email)
+    await page.getByLabel('Email', { exact: true }).fill(account.user.email)
     await page.getByLabel('Password', { exact: true }).fill('Synthetic session password 203')
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await page.waitForURL('**/setup-profile')
@@ -282,7 +282,7 @@ try {
         await navigate(page, '/profile')
         await page.getByRole('heading', { name: 'Profile', exact: true }).waitFor()
         await navigate(page, '/community-rules')
-        await page.getByRole('heading', { name: 'Sharing within NYU', exact: true }).waitFor()
+        await page.getByRole('heading', { name: 'Sharing with the community', exact: true }).waitFor()
         await navigate(page, '/renter-dashboard')
         await page.getByRole('heading', { name: 'Borrowing', exact: true }).waitFor()
         // Wait until the arriving route has settled its initial saved-item read.

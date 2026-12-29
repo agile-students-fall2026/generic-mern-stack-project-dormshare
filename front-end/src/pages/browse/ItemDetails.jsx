@@ -1,16 +1,17 @@
 import { rangeUnavailable } from '../../../../shared/availability.mjs'
 import { AvailabilityCalendar } from '../../components/AvailabilityCalendar.jsx'
 import { useListingAvailability } from '../../hooks/useListingAvailability.js'
-import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useContext, useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
-  CURRENT_USER_ID,
   getUser,
 } from '../../services/bookings'
 import ListingImage from '../../components/ListingImage.jsx'
 import { cacheListing } from '../../services/mockDataService.js'
 import { getPublicListing } from '../../services/publicListings.js'
 import SaveListingButton, { SavedItemsStatus } from '../../components/SaveListingButton.jsx'
+import { AuthContext } from '../../context/AuthContext'
+import { safeReturnPath } from '../../context/returnTo.js'
 import Icon from '../../components/Icon.jsx'
 import MessageButton from '../../components/MessageButton.jsx'
 import OwnerRating from '../../components/OwnerRating.jsx'
@@ -74,11 +75,15 @@ function ItemDetailsRequest({ id }) {
 function ListingDetails({ listing }) {
   const availability = useListingAvailability(listing.id)
   const navigate = useNavigate()
+  const location = useLocation()
+  const { currentUser } = useContext(AuthContext)
+  const requestedBrowsePath = safeReturnPath(location.state?.browseFrom)
+  const browsePath = requestedBrowsePath && new URL(requestedBrowsePath, 'https://dormshare.invalid').pathname === '/browse' ? requestedBrowsePath : '/browse'
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
   const [error, setError] = useState('')
   const owner = getUser(listing.ownerId)
-  const isOwnListing = listing.ownerId === CURRENT_USER_ID
+  const isOwnListing = Boolean(currentUser && String(listing.ownerId) === String(currentUser.id))
 
   const today = new Date()
   const todayString =
@@ -96,6 +101,12 @@ function ListingDetails({ listing }) {
 
   function handleRequest(event) {
     event.preventDefault()
+
+    if (!currentUser) {
+      const dates = startDate && endDate ? `?${new URLSearchParams({ start: startDate, end: endDate })}` : ''
+      navigate('/login', { state: { from: `/listings/${listing.id}/request${dates}`, reason: 'request a rental' } })
+      return
+    }
 
     if (isOwnListing) {
       return
@@ -132,7 +143,7 @@ function ListingDetails({ listing }) {
 
   return (
     <main className="ds-page ds-item-details">
-      <Link className="ds-text-link ds-back-link" to="/browse">
+      <Link className="ds-text-link ds-back-link" to={browsePath}>
         <Icon name="arrowLeft" />Back to browse
       </Link>
 
@@ -143,6 +154,7 @@ function ListingDetails({ listing }) {
           <div className="ds-item-image">
             <ListingImage
               listingId={listing.id}
+              src={listing.image}
               alt={listing.title}
               width={480}
               height={480}
@@ -152,7 +164,7 @@ function ListingDetails({ listing }) {
           <div className="ds-item-owner">
             <span className="ds-owner-icon"><Icon name="profile" size={22} /></span>
             <div className="ds-item-owner-text">
-              <p>Listed by <strong>{owner?.name ?? 'Student owner'}</strong></p>
+              <p>Listed by <strong>{listing.ownerName ?? owner?.name ?? 'Community member'}</strong></p>
               <OwnerRating userId={listing.ownerId} />
             </div>
           </div>
@@ -185,6 +197,7 @@ function ListingDetails({ listing }) {
               <MessageButton listingId={listing.id} participantId={listing.ownerId}>
                 Message {owner?.name ?? 'owner'}
               </MessageButton>
+              {!currentUser && <p className="ds-rental-note">Browse dates and prices freely. Sign in to contact the owner or request this item.</p>}
               <form className="ds-rental-form" onSubmit={handleRequest}>
                 <h2>Select rental dates</h2>
                 <AvailabilityCalendar availability={availability} startDate={startDate} endDate={endDate}
@@ -234,10 +247,10 @@ function ListingDetails({ listing }) {
                 )}
                 {startDate && endDate && rangeUnavailable(availability.ranges, startDate, endDate) && <p className="ds-date-error" role="alert">Those dates are unavailable. Choose a different range.</p>}
                 {error && <p className="ds-date-error" id="rental-dates-error" role="alert">{error}</p>}
-                <button className="ds-button ds-button--primary" type="submit" disabled={!availability.ready || (Boolean(startDate && endDate) && rangeUnavailable(availability.ranges, startDate, endDate))}>Request rental</button>
+                <button className="ds-button ds-button--primary" type="submit" disabled={Boolean(currentUser) && (!availability.ready || (Boolean(startDate && endDate) && rangeUnavailable(availability.ranges, startDate, endDate)))} formNoValidate={!currentUser}>{currentUser ? 'Request rental' : 'Sign in to request rental'}</button>
                 <p className="ds-rental-note">Payment is arranged directly with the owner.</p>
               </form>
-              <Link className="ds-text-link ds-report-link" to={`/report?listingId=${listing.id}`}>Report this listing</Link>
+              <Link className="ds-text-link ds-report-link" to={currentUser ? `/report?listingId=${listing.id}` : '/login'} state={currentUser ? undefined : { from: `/report?listingId=${listing.id}`, reason: 'report a listing' }}>{currentUser ? 'Report this listing' : 'Sign in to report this listing'}</Link>
             </>
           )}
         </aside>

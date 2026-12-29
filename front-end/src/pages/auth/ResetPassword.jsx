@@ -1,3 +1,4 @@
+import { validEmail } from '../../context/email.js'
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
@@ -61,8 +62,8 @@ function ResetPassword() {
     const normalizedEmail = email.trim().toLowerCase()
     const code = codeInput.value.trim()
 
-    if (!/^[^\s@]+@nyu\.edu$/.test(normalizedEmail)) {
-      showFieldError(fields.email, 'Please enter a valid NYU email address.')
+    if (!validEmail(normalizedEmail)) {
+      showFieldError(fields.email, 'Please enter a valid email address.')
       return
     }
     if (!/^\d{8}$/.test(code)) {
@@ -174,7 +175,7 @@ function ResetPassword() {
                   ? 'Password updated. Finish verifying your email before signing in.'
                   : 'Password updated. Sign in with your new password.'}
               </p>
-              <Link className="ds-button ds-button--primary" to={canContinueVerification ? '/verify-email' : '/login'}>
+              <Link className="ds-button ds-button--primary" to={canContinueVerification ? '/verify-email' : '/login'} state={{ from: state?.from }}>
                 {canContinueVerification ? 'Continue email verification' : 'Sign in'}
               </Link>
             </>
@@ -265,17 +266,17 @@ function ResetPassword() {
           </>
         ) : (
           <>
-            <p className="ds-account-help">Enter the 8-digit reset code sent to your NYU email.</p>
+            <p className="ds-account-help">Enter the 8-digit reset code sent to your email.</p>
             <form key="code" className="ds-account-form" onSubmit={handleVerify} onChange={clearErrors} noValidate>
               <div className="ds-account-field">
-                <label htmlFor="resetEmail">NYU email</label>
+                <label htmlFor="resetEmail">Email</label>
                 <input
                   className="ds-field"
                   id="resetEmail"
                   name="email"
                   type="email"
                   autoComplete="email"
-                  placeholder="student@nyu.edu"
+                  placeholder="you@example.com"
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
                   aria-invalid={emailError || undefined}

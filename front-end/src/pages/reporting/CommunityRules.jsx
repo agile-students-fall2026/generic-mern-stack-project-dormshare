@@ -22,7 +22,7 @@ function CommunityRules() {
 
   return (
     <main className="ds-page ds-trust report-page">
-      <h1 className="ds-heading">Sharing within NYU</h1>
+      <h1 className="ds-heading">Sharing with the community</h1>
 
       {loading && <p className="ds-status" role="status">Loading rules...</p>}
 

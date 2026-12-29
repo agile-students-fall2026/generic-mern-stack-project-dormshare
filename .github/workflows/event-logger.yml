@@ -1,4 +1,6 @@
-name: log github events
+name: Legacy course event logger
+# Retained as historical course infrastructure. Portfolio changes do not send
+# activity to the course endpoint unless the owner explicitly enables this job.
 on:
   push:
     branches: [main, master, pipfile-experiment]
@@ -7,6 +9,7 @@ on:
     branches: [main, master, pipfile-experiment]
 jobs:
   log:
+    if: vars.COURSE_EVENT_LOGGING_ENABLED == 'true'
     runs-on: ubuntu-latest
     env:
       PIPENV_PIPFILE: .github/workflows/Pipfile # so this script doesn't use the Pipfile in the root directory

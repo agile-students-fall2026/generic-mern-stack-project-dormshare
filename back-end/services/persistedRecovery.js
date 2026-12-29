@@ -1,3 +1,4 @@
+import { validEmail } from "./email.js";
 import { createHmac, randomBytes, randomInt, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
 import { RecoveryError } from "./recovery.js";
@@ -11,7 +12,6 @@ const invalidCode = () => new RecoveryError(400, "This recovery code is invalid 
 const invalidGrant = () => new RecoveryError(400, "This password reset permission is invalid or has expired.");
 const limited = (seconds) => new RecoveryError(429, "Too many attempts. Try again later.", seconds);
 const normalize = (value) => typeof value === "string" ? value.trim().toLowerCase() : "";
-const validEmail = (value) => /^[^\s@]+@nyu\.edu$/.test(value);
 
 export function createPersistedRecovery({ database, accounts, deliver, secret, now = Date.now, repository,
   generateCode = () => randomInt(100000000).toString().padStart(8, "0"),
@@ -144,7 +144,7 @@ export function createPersistedRecovery({ database, accounts, deliver, secret, n
 
   async function requestReset({ email: input, ip }) {
     const email = normalize(input);
-    if (!validEmail(email)) throw new RecoveryError(400, "Enter a valid NYU email.");
+    if (!validEmail(email)) throw new RecoveryError(400, "Enter a valid email address.");
     const request = await run(async (tx) => {
       const time = clock();
       const byIP = await attempt(tx, "request-ip", ipKey(ip), time, 20, hour);
