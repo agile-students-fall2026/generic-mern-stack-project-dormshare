@@ -23,7 +23,7 @@ function cannotCancelReason(booking, isOwner) {
       return 'This rental is completed. The item was already returned.'
     case 'active':
     case 'extension_requested':
-      return 'This item has already been picked up, so the booking can no longer be cancelled. Use the return flow or message the other student.'
+      return 'This item has already been picked up, so the booking can no longer be cancelled. Use the return flow or message the other member.'
     default:
       return 'This booking can no longer be cancelled.'
   }

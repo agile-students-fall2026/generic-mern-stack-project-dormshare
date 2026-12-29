@@ -51,7 +51,23 @@ describe("Public listing routes (#116)", () => {
   }
 
   it("returns published item details for another owner's listing", async () => {
-    expect(await get("/2")).to.deep.equal({ status: 200, body: data.listings[1] });
+    expect(await get("/2")).to.deep.equal({ status: 200, body: { ...data.listings[1], ownerName: "Item borrower" } });
+  });
+
+  it("includes only the owner's public display name for direct guest visits", async () => {
+    Object.assign(data.users[0], { displayName: "Chosen public name", email: "private@example.com",
+      salt: "private salt", passwordHash: "private hash" });
+    const result = await get("/1");
+    expect(result.status).to.equal(200);
+    expect(result.body.ownerName).to.equal("Chosen public name");
+    for (const value of ["private@example.com", "private salt", "private hash"]) {
+      expect(JSON.stringify(result.body)).not.to.include(value);
+    }
+  });
+
+  it("keeps an existing listing readable if its owner account is unavailable", async () => {
+    data.users = data.users.filter((user) => user.id !== "owner-1");
+    expect((await get("/1")).body.ownerName).to.equal("DormShare member");
   });
 
   for (const id of ["3", "4", "999", "missing"]) {

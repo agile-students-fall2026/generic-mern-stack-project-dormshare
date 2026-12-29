@@ -1,7 +1,9 @@
+import { validEmail } from '../../context/email.js'
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AuthContext } from '../../context/AuthContext'
+import { safeReturnPath } from '../../context/returnTo.js'
 import '../../styles/accounts.css'
 
 function VerifyEmail() {
@@ -16,6 +18,8 @@ function VerifyEmail() {
   const mounted = useRef(false)
   const busy = useRef(false)
   const navigate = useNavigate()
+  const destination = safeReturnPath(useLocation().state?.from)
+  const accountState = destination ? { from: destination } : undefined
   const enteringEmail = !pendingSignup || pendingSignup.verified || editingEmail
   const invalidCode = feedback === 'invalid'
   const remaining = Math.max(0, Math.ceil(((pendingSignup?.resendAt ?? 0) - now) / 1000))
@@ -49,7 +53,7 @@ function VerifyEmail() {
     setErrorMessage('')
     try {
       await verifyEmail(code)
-      if (mounted.current) navigate('/login', { replace: true })
+      if (mounted.current) navigate('/login', { replace: true, state: accountState })
     } catch (error) {
       if (mounted.current) {
         setFeedback('invalid')
@@ -64,9 +68,9 @@ function VerifyEmail() {
   async function handleResend(event) {
     event.preventDefault()
     if (busy.current || selectedRemaining > 0) return
-    if (enteringEmail && !/^[^\s@]+@nyu\.edu$/.test(email.trim().toLowerCase())) {
+    if (enteringEmail && !validEmail(email.trim().toLowerCase())) {
       setFeedback('resend-error')
-      setErrorMessage('Please enter a valid NYU email address.')
+      setErrorMessage('Please enter a valid email address.')
       return
     }
     busy.current = true
@@ -96,14 +100,14 @@ function VerifyEmail() {
   return (
     <main className="ds-page ds-account ds-account--form">
       <section className="ds-account-surface">
-        <Link className="ds-text-link" to="/login">Back to sign in</Link>
+        <Link className="ds-text-link" to="/login" state={accountState}>Back to sign in</Link>
         <h1 className="ds-heading">Verify your email</h1>
         {enteringEmail ? (
           <>
-            <p className="ds-account-help">Enter the NYU email you used to create your account. We can send another verification code.</p>
+            <p className="ds-account-help">Enter the email you used to create your account. We can send another verification code.</p>
             <form className="ds-account-form" onSubmit={handleResend}>
               <div className="ds-account-field">
-                <label htmlFor="verificationEmail">NYU email</label>
+                <label htmlFor="verificationEmail">Email</label>
                 <input className="ds-field" id="verificationEmail" name="email" type="email" autoComplete="email"
                   value={email} onChange={(event) => { setEmail(event.target.value); setErrorMessage('') }}
                   disabled={Boolean(working)} maxLength={254} required />

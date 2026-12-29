@@ -125,3 +125,17 @@ test('authentication API exposes only a bounded public retry delay', async (t) =
     status: 429, retryAfterSeconds: 45,
   })
 })
+
+
+test('non-NYU email verification survives a reload and can request a new code', async (t) => {
+  const session = setup(t, { email: 'member@example.com', delivery: 'failed' })
+  assert.equal(readPendingSignup().email, 'member@example.com')
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    assert.equal(path, '/api/auth/resend-verification')
+    assert.deepEqual(JSON.parse(options.body), { email: 'member@example.com' })
+    return Response.json({ message: confirmation, retryAfterSeconds: 60 }, { status: 202 })
+  })
+  await session.actions.resendVerification()
+  assert.equal(session.pending.delivery, 'requested')
+  assert.equal(readPendingSignup().email, 'member@example.com')
+})

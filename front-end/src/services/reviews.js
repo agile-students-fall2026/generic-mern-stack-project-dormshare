@@ -17,7 +17,7 @@ export function getReviewTarget(rental, reviewerId) {
 
 // Reputation and received reviews come directly from Express.
 export function getReputation(userId) {
-  return api(`/users/${encodeURIComponent(userId)}/reputation`)
+  return api(`/users/${encodeURIComponent(userId)}/reputation`, { token: null })
 }
 
 // Short rating line for a user, e.g. "4.7 / 5 · 3 reviews" (the same "/ 5" style as the

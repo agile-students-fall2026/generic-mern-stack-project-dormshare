@@ -13,7 +13,7 @@ describe("Account and sign-in API (#92)", () => {
 
   const details = {
     fullName: "Test Student",
-    email: "student@nyu.edu",
+    email: "student+portfolio@example.com",
     password: "securePassword123",
   };
 
@@ -42,7 +42,7 @@ describe("Account and sign-in API (#92)", () => {
 
   const signup = () => api("POST", "/auth/signup", details);
 
-  it("creates an NYU account without exposing credentials", async () => {
+  it("creates an account with a non-NYU email without exposing credentials", async () => {
     const { status, body } = await signup();
 
     expect(status).to.equal(201);
@@ -63,8 +63,14 @@ describe("Account and sign-in API (#92)", () => {
   it("rejects invalid signup details and duplicate emails", async () => {
     for (const changes of [
       { fullName: "" },
-      { email: "student@gmail.com" },
-      { email: "student@nyu.edu.fake" },
+      { email: "student" },
+      { email: "student@@example.com" },
+      { email: "student@example" },
+      { email: "student@example..com" },
+      { email: "student name@example.com" },
+      { email: "student@-example.com" },
+      { email: null },
+      { email: { address: "student@example.com" } },
       { password: "short" },
       { password: "😀".repeat(100) },
       { fullName: "😀".repeat(50) },

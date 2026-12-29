@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { getListings, loadMockData } from '../src/services/mockDataService.js'
 import { mockResponse } from './fixtures.js'
+import { setSessionToken } from '../src/services/api.js'
 import { getPublicListing, searchListings } from '../src/services/publicListings.js'
 
 test('search sends both filters without treating special characters as query syntax', async (t) => {
@@ -75,4 +76,17 @@ test('a superseded Browse response cannot overwrite newer cached listing data', 
   await oldSearch
 
   assert.deepEqual(getListings().find(({ id }) => id === listing.id), listing)
+})
+
+
+test('public searches work through session changes without exposing a stored token', async (t) => {
+  setSessionToken('expired-token')
+  t.after(() => setSessionToken(null))
+  let complete
+  const fetchMock = t.mock.method(globalThis, 'fetch', () => new Promise((resolve) => { complete = resolve }))
+  const search = searchListings()
+  assert.equal(fetchMock.mock.calls[0].arguments[1].headers?.Authorization, undefined)
+  setSessionToken('restored-token')
+  complete(Response.json([{ id: 20 }]))
+  assert.deepEqual(await search, [{ id: 20 }])
 })

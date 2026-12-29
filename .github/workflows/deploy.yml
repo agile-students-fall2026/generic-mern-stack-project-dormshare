@@ -1,6 +1,6 @@
 # DormShare continuous deployment (#272). Runs only after the CI workflow (#271) has
 # passed for a push to master, and deploys that exact commit. Feature branches and
-# pull requests never deploy. The instructor's event-logger.yml is untouched.
+# pull requests never deploy. Legacy course event logging is disabled by default.
 #
 # Flow: publish the image to GHCR (tag sha-<full commit SHA>) and record its immutable
 # digest, SSH to the Droplet, start that exact digest through deploy/release.sh, check

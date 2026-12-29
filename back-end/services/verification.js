@@ -1,3 +1,4 @@
+import { validEmail } from "./email.js";
 import { createHmac, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
 import { HttpError } from "../errors.js";
@@ -9,7 +10,6 @@ const invalid = () => new HttpError(400, "This verification code is invalid or h
 const unavailable = () => new HttpError(503, "Email verification is temporarily unavailable. Try again later.");
 const limited = (retryAfter) => new HttpError(429, "Too many attempts. Try again later.", { retryAfter });
 const normalize = (email) => typeof email === "string" ? email.trim().toLowerCase() : "";
-const validEmail = (email) => /^[^\s@]+@nyu\.edu$/.test(email);
 
 export function createVerification({ database, deliver, secret, now = Date.now, repository,
   generateCode = () => randomInt(1000000).toString().padStart(6, "0") } = {}) {
@@ -108,7 +108,7 @@ export function createVerification({ database, deliver, secret, now = Date.now, 
 
   async function request({ email: input, ip }) {
     const email = normalize(input);
-    if (!validEmail(email)) throw new HttpError(400, "Enter a valid NYU email.");
+    if (!validEmail(email)) throw new HttpError(400, "Enter a valid email address.");
     const prepared = await begin(email, ip);
     if (!prepared) return { delivery: "not-required", retryAfterSeconds: 60 };
     const job = send(prepared);
@@ -119,7 +119,7 @@ export function createVerification({ database, deliver, secret, now = Date.now, 
 
   async function resend({ email: input, ip }) {
     const email = normalize(input);
-    if (!validEmail(email)) throw new HttpError(400, "Enter a valid NYU email.");
+    if (!validEmail(email)) throw new HttpError(400, "Enter a valid email address.");
     const prepared = await begin(email, ip);
     if (prepared) {
       // Acknowledgement never waits for provider latency or delivery outcome.

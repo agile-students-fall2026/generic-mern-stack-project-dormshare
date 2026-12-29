@@ -16,7 +16,7 @@ describe("Public display names", () => {
     const accounts = createAccounts({ store: { load: async () => ({ users }) } });
     assert.deepEqual(await accounts.directory(), [
       { id: "account-one", name: "Chosen name" }, { id: "demo-one", name: "Demo choice" },
-      { id: "legacy", name: "Legacy name" }, { id: "missing", name: "DormShare student" },
+      { id: "legacy", name: "Legacy name" }, { id: "missing", name: "DormShare member" },
     ]);
     assert.deepEqual(await accounts.directory(["demo-one"]), [{ id: "demo-one", name: "Demo choice" }]);
   });

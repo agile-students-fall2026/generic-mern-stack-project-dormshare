@@ -88,7 +88,7 @@ function SetupProfile() {
           </div>
 
           <div className="ds-account-field">
-            <label htmlFor="campusArea">Campus area</label>
+            <label htmlFor="campusArea">Neighborhood or pickup area</label>
             <input
               className="ds-field"
               id="campusArea"
@@ -102,11 +102,11 @@ function SetupProfile() {
               required
             />
             <p id="profile-area-help" className="ds-account-help">
-              Use a general area, such as Washington Square.
+              Share a neighborhood or public pickup area, such as a community center. Avoid a full street address.
             </p>
             {errors.campusArea && (
               <p id="profile-area-error" className="ds-account-error" role="alert">
-                Please enter a campus area.
+                Please enter a neighborhood or pickup area.
               </p>
             )}
           </div>

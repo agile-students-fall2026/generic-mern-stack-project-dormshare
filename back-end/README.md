@@ -1,5 +1,7 @@
 # DormShare backend
 
+The current portfolio API uses MongoDB persistence, accepts valid email addresses from any domain, and keeps email verification. Public marketplace reads are anonymous. Private reads and user interactions require server-side authentication and participant or ownership checks. Historical issue references below document the implementation history. For current setup and product context, start with the [root README](../README.md).
+
 ## Run locally
 
 From `back-end/`:
@@ -843,7 +845,7 @@ Frontend integration belongs to Issue #98.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
-| POST | `/api/auth/signup` | Create an NYU account |
+| POST | `/api/auth/signup` | Create an account with a valid email address |
 | POST | `/api/auth/verify` | Verify a six-digit emailed code |
 | POST | `/api/auth/resend-verification` | Request another verification email |
 | POST | `/api/auth/login` | Sign in with email and password |

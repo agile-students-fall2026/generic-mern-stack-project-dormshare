@@ -3,7 +3,7 @@ import { describe, it } from "mocha";
 
 const minute = 60000;
 const secret = "Synthetic stable recovery test secret 204";
-const email = "recover@nyu.edu";
+const email = "recover+portfolio@example.com";
 const confirmation = { message: "If an account exists for this email, password reset instructions will be sent." };
 const reject = (promise, status) => assert.rejects(promise, (error) => error.status === status);
 

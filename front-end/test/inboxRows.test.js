@@ -22,6 +22,6 @@ describe('Inbox row labels (#257)', () => {
   })
 
   it('falls back when the listing or student is missing', () => {
-    assert.deepEqual(getInboxRowLabels({ listingId: 9 }, undefined, undefined), { heading: 'Listing unavailable', subheading: 'Student' })
+    assert.deepEqual(getInboxRowLabels({ listingId: 9 }, undefined, undefined), { heading: 'Listing unavailable', subheading: 'Member' })
   })
 })

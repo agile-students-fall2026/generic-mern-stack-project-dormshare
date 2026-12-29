@@ -15,10 +15,10 @@ describe("Repository-backed account routes (#201)", () => {
     try {
       const response = await fetch(`${server.baseUrl}/api/auth/signup`, { method: "POST",
         headers: { "content-type": "application/json" }, body: JSON.stringify({ fullName: " Student ",
-          email: " STUDENT@NYU.EDU ", password: "Synthetic test password", authVersion: 99 }) });
+          email: " STUDENT+PORTFOLIO@EXAMPLE.COM ", password: "Synthetic test password", authVersion: 99 }) });
       assert.equal(response.status, 201);
       const body = await response.json();
-      assert.equal(body.user.email, "student@nyu.edu");
+      assert.equal(body.user.email, "student+portfolio@example.com");
       assert.equal(body.user.displayName, "Student");
       assert.equal(reads, 0);
       assert.equal(Object.hasOwn(body.user, "passwordHash"), false);

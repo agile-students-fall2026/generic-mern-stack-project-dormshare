@@ -1,3 +1,4 @@
+import { validEmail } from "./email.js";
 import { createHash, createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
 
@@ -23,7 +24,6 @@ const unavailable = () => new RecoveryError(503, "Password recovery is temporari
 const invalidCode = () => new RecoveryError(400, "This recovery code is invalid or has expired.");
 const invalidGrant = () => new RecoveryError(400, "This password reset permission is invalid or has expired.");
 const emailOf = (value) => typeof value === "string" ? value.trim().toLowerCase() : "";
-const validEmail = (email) => /^[^\s@]+@nyu\.edu$/.test(email);
 const digestOf = (value) => createHash("sha256").update(value).digest("hex");
 const codeDigestOf = (email, code) => createHmac("sha256", codeKey).update(email).update("\0").update(code).digest();
 
@@ -155,7 +155,7 @@ export function createRecovery({ accounts, deliver, now = Date.now, policy = {} 
 
   async function requestReset({ email: input, ip }) {
     const email = emailOf(input);
-    if (!validEmail(email)) throw new RecoveryError(400, "Enter a valid NYU email.");
+    if (!validEmail(email)) throw new RecoveryError(400, "Enter a valid email address.");
 
     const time = clock();
     enforceLimit(requestIPs(ip, time));

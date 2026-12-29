@@ -107,7 +107,7 @@ function BookingSummary({ bookingId }) {
       <div className="booking-card">
         <h2>Basic rental agreement</h2>
         <p>Return at the agreed time and condition.</p>
-        <p>Contact the other student if plans change.</p>
+        <p>Contact the other member if plans change.</p>
         <p>Report damage or missing items.</p>
       </div>
 

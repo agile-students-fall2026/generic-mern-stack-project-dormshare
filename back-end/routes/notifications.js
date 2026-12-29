@@ -34,7 +34,7 @@ function generate(data, userId) {
 
     const item = titles.get(rental.listingId) ?? "an item";
     const otherId = owner ? rental.borrowerId : rental.ownerId;
-    const other = names.get(otherId) ?? "Another student";
+    const other = names.get(otherId) ?? "Another member";
     const link = `/bookings/${rental.id}`;
     const overdue = ["active", "extension_requested"].includes(rental.status) &&
       rental.endDate < today;
@@ -111,7 +111,7 @@ function generate(data, userId) {
     if (!conversation.participantIds.some((id) => sameId(id, userId))) continue;
     const last = conversation.messages.at(-1);
     if (!last || sameId(last.senderId, userId)) continue;
-    const sender = names.get(last.senderId) ?? "Another student";
+    const sender = names.get(last.senderId) ?? "Another member";
     const item = titles.get(conversation.listingId) ?? "an item";
     const offer = last.type === "offer";
     add(`message-${conversation.id}-${last.id}`, offer ? "Offer received" : "New message",

@@ -1,5 +1,6 @@
 import { useContext, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
+import { returnPathOf } from '../context/returnTo.js'
 import { AuthContext } from '../context/AuthContext'
 import { SavedItemsContext } from '../context/SavedItemsContext.js'
 import Icon from './Icon.jsx'
@@ -21,6 +22,7 @@ export function SavedItemsStatus() {
 
 export default function SaveListingButton({ listing, compact = false }) {
   const { currentUser } = useContext(AuthContext)
+  const location = useLocation()
   const { savedListings, pendingIds, setListingSaved } = useContext(SavedItemsContext)
   const [error, setError] = useState(null)
   const saved = savedListings?.some((item) => item.id === listing.id) ?? false
@@ -36,7 +38,7 @@ export default function SaveListingButton({ listing, compact = false }) {
     }
   }
 
-  if (!currentUser) return <Link className="ds-button ds-button--secondary" to="/login">Sign in to save</Link>
+  if (!currentUser) return <Link className="ds-button ds-button--secondary" to="/login" state={{ from: returnPathOf(location), reason: 'save items' }}>Sign in to save</Link>
 
   return (
     <>

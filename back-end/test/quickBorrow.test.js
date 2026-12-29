@@ -54,7 +54,7 @@ describe("Quick Borrow routes (#114)", () => {
 
   describe("POST /api/quick-borrow", () => {
     const valid = {
-      itemName: "  Stapler ", neededBy: "2026-12-01", neededTime: "14:30",
+      itemName: "  Stapler ", neededBy: "2099-12-01", neededTime: "14:30",
       borrowDuration: "20 minutes", approximateArea: "Library", details: "Just for one form.",
     };
 
@@ -63,7 +63,7 @@ describe("Quick Borrow routes (#114)", () => {
 
       expect(status).to.equal(201);
       expect(body).to.include({
-        id: 3, requesterId: "owner-1", itemName: "Stapler", neededBy: "2026-12-01",
+        id: 3, requesterId: "owner-1", itemName: "Stapler", neededBy: "2099-12-01",
         neededTime: "14:30", borrowDuration: "20 minutes", status: "open",
       });
       expect(body.createdAt).to.be.a("string");
@@ -85,6 +85,18 @@ describe("Quick Borrow routes (#114)", () => {
 
       expect(status).to.equal(201);
       expect(body.neededTime).to.equal("");
+    });
+
+    it("rejects past dates without storing a request", async () => {
+      const result = await api("POST", "", { ...valid, neededBy: "2000-01-01" });
+      expect(result.status).to.equal(400);
+      expect(result.body.error).to.equal("neededBy cannot be in the past.");
+      expect(data.quickBorrowRequests).to.have.length(2);
+    });
+
+    it("accepts a request needed today", async () => {
+      const result = await api("POST", "", { ...valid, neededBy: new Date().toISOString().slice(0, 10) });
+      expect(result.status).to.equal(201);
     });
 
     for (const field of ["itemName", "borrowDuration", "approximateArea", "details"]) {

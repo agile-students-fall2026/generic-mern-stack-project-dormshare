@@ -2,12 +2,13 @@
 import { useContext, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { AuthContext } from '../../context/AuthContext'
-import { getListings, getUser } from '../../services/mockDataService.js'
+import { getUser } from '../../services/mockDataService.js'
 import {
   getReputation,
   getReviewTarget,
   getReviewableRentals,
 } from '../../services/reviews.js'
+import { searchListings } from '../../services/publicListings.js'
 import '../../styles/trust.css'
 import './reviews.css'
 
@@ -20,6 +21,8 @@ function Reputation() {
 function ReputationContent({ userId }) {
   const { currentUser } = useContext(AuthContext)
   const [showListings, setShowListings] = useState(false)
+  const [listingResult, setListingResult] = useState(null)
+  const [listingRetry, setListingRetry] = useState(0)
   const [retry, setRetry] = useState(0)
   const [reviewRetry, setReviewRetry] = useState(0)
 
@@ -91,6 +94,16 @@ function ReputationContent({ userId }) {
     return () => { active = false }
   }, [userId, isOwnProfile, reviewRetry])
 
+  useEffect(() => {
+    if (!showListings) return undefined
+    let active = true
+    searchListings().then(
+      (listings) => { if (active) setListingResult({ listings: listings.filter((listing) => String(listing.ownerId) === String(userId)) }) },
+      (error) => { if (active) setListingResult({ error: error.message }) },
+    )
+    return () => { active = false }
+  }, [showListings, userId, listingRetry])
+
   function retryReputation() {
     setResult({
       status: 'loading',
@@ -121,7 +134,7 @@ function ReputationContent({ userId }) {
     return (
       <main className="ds-page ds-trust review-page">
         <header className="trust-header review-header">
-          <h1 className="ds-heading">Student not found</h1>
+          <h1 className="ds-heading">Member not found</h1>
           <Link to="/browse" className="ds-text-link">
             Back to Browse
           </Link>
@@ -150,7 +163,7 @@ function ReputationContent({ userId }) {
 
   const { user, reviews, averageRating } = result.reputation
 
-  const initials = (user.name || 'Student')
+  const initials = (user.name || 'Member')
     .trim()
     .split(/\s+/)
     .slice(0, 2)
@@ -158,11 +171,7 @@ function ReputationContent({ userId }) {
     .join('')
     .toUpperCase()
 
-  const listings = getListings().filter(
-    (listing) =>
-      String(listing.ownerId) === String(userId) &&
-      listing.status === 'published'
-  )
+  const listings = listingResult?.listings ?? []
 
   const reviewable = reviewableResult.rentals
 
@@ -210,7 +219,7 @@ function ReputationContent({ userId }) {
               >
                 <h3>
                   Review from{' '}
-                  {review.reviewerName ?? getUser(review.reviewerId)?.name ?? 'Student'}
+                  {review.reviewerName ?? getUser(review.reviewerId)?.name ?? 'Member'}
                 </h3>
                 <p>Overall: {review.overallRating} / 5</p>
                 <p className="trust-meta">
@@ -231,12 +240,17 @@ function ReputationContent({ userId }) {
           aria-expanded={showListings}
           aria-controls="reputation-listings"
         >
-          {showListings ? 'Hide listings' : "View student's listings"}
+          {showListings ? 'Hide listings' : "View member's listings"}
         </button>
 
         <section id="reputation-listings" hidden={!showListings}>
           <h2>Available listings</h2>
-          {listings.length === 0 ? (
+          {!listingResult ? <p role="status">Loading listings...</p> : listingResult.error ? (
+            <div className="ds-feedback ds-feedback--error">
+              <p role="alert">Could not load listings. {listingResult.error}</p>
+              <button className="ds-button ds-button--secondary" type="button" onClick={() => { setListingResult(null); setListingRetry((value) => value + 1) }}>Try again</button>
+            </div>
+          ) : listings.length === 0 ? (
             <p className="trust-surface trust-empty">
               No published listings.
             </p>
@@ -298,7 +312,7 @@ function ReputationContent({ userId }) {
                     >
                       <p>
                         Booking #{rental.id} with{' '}
-                        {other?.name ?? 'Student'}
+                        {other?.name ?? 'Member'}
                       </p>
                       <Link
                         to={`/bookings/${rental.id}/review`}

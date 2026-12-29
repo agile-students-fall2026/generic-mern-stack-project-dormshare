@@ -107,7 +107,7 @@ function ConversationView({ initialConversation, initialReference, participants 
   const other = getOtherParticipant(conversation, CURRENT_USER_ID)
   // Students who signed up after the app loaded aren't in the cached user list yet.
   const otherId = conversation.participantIds.find((id) => id !== CURRENT_USER_ID)
-  const otherName = participants.find((student) => student.id === otherId)?.name ?? other?.name ?? 'Student'
+  const otherName = participants.find((student) => student.id === otherId)?.name ?? other?.name ?? 'Member'
   const pendingOffer = getPendingOffer(conversation)
   const latestOffer = getLatestOffer(conversation)
   const canRespond = pendingOffer && pendingOffer.senderId !== CURRENT_USER_ID

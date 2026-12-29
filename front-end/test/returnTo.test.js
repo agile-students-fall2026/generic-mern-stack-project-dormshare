@@ -13,7 +13,7 @@ test('a protected page, its query and its hash are kept for after sign-in (#307)
 test('only same-site destinations other than the sign-in pages are followed (#307)', () => {
   for (const unsafe of [
     undefined, null, 42, '', 'inbox', '//evil.example/inbox', 'https://evil.example/', '/\\evil.example',
-    '/inbox\nSet-Cookie: x', '/', '/login', '/signup', '/setup-profile', '/login?next=/inbox', `/${'a'.repeat(2100)}`,
+    '/inbox\nSet-Cookie: x', '/', '/login', '/signup', '/setup-profile', '/login?next=/inbox', '/verify-email', '/reset-password', '/forgot-password', `/${'a'.repeat(2100)}`,
   ]) {
     assert.equal(safeReturnPath(unsafe), null, String(unsafe))
   }

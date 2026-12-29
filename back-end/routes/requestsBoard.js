@@ -6,6 +6,7 @@
 import { Router } from "express";
 import { quickBorrowStore } from "../services/quickBorrow.js";
 import { itemRequestForViewer, itemRequestStore } from "../services/itemRequests.js";
+import { earliestToday } from "./bookings.js";
 
 export const requestsBoardRouter = Router();
 
@@ -18,9 +19,12 @@ requestsBoardRouter.get("/", async (request, response) => {
   }
 
   const quickBorrowRequests = await (await quickBorrowStore(request.app.locals)).list();
+  const today = earliestToday();
   const itemRequests = await itemRequestStore(request.app).open();
   const requests = [
-    ...quickBorrowRequests.map((item) => ({ ...item, type: "quick" })),
+    // Legacy requests without a status are open. Hide expired dates without rewriting history.
+    ...quickBorrowRequests.filter((item) => (item.status ?? "open") === "open" && item.neededBy >= today)
+      .map((item) => ({ ...item, type: "quick" })),
     ...itemRequests.map((item) => ({ ...itemRequestForViewer(item, request.currentUserId), type: "item" })),
   ];
   const isMine = (item) => String(item.requesterId) === String(request.currentUserId);

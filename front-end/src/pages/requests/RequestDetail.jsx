@@ -126,7 +126,7 @@ function RequestView({ initialRequest }) {
       <Link to="/requests-board" className="ds-text-link">All requests</Link>
 
       <section className="ds-message-surface request-summary">
-        <p className="request-eyebrow">{isOwn ? 'Your request' : `${requester?.name ?? 'A student'} needs`}</p>
+        <p className="request-eyebrow">{isOwn ? 'Your request' : `${requester?.name ?? 'A member'} needs`}</p>
         <h1 className="ds-heading">{request.itemName}</h1>
         <p>
           {formatDate(request.neededBy)} to {formatDate(request.neededUntil)} · {price} · {request.approximateArea}
@@ -140,12 +140,12 @@ function RequestView({ initialRequest }) {
         <section>
           <h2>Replies</h2>
           {request.responses.length === 0 ? (
-            <p>No replies yet. Students who can lend this item will message you.</p>
+            <p>No replies yet. Members who can lend this item will message you.</p>
           ) : (
             <ul className="request-replies">
               {request.responses.map((response) => (
                 <li key={response.conversationId}>
-                  <span>{getUser(response.responderId)?.name ?? 'Student'}</span>
+                  <span>{getUser(response.responderId)?.name ?? 'Member'}</span>
                   <Link className="ds-text-link" to={`/inbox?conversation=${response.conversationId}`}>Open conversation</Link>
                 </li>
               ))}

@@ -1,6 +1,6 @@
 # DormShare Front-End
 
-React front-end for DormShare, built with [Vite](https://vite.dev/). It currently runs on mock data; the Express back-end is integrated in Sprint 2.
+React front-end for DormShare, built with [Vite](https://vite.dev/). The production application uses the Express API and persistent MongoDB data. Fixture servers support isolated tests.
 
 ## Prerequisites
 
@@ -15,11 +15,15 @@ npm install
 npm run dev
 ```
 
-Open <http://localhost:5173>. A page reading "Front-end health check: OK" means you good.
+Open <http://localhost:5173>. Run Express alongside Vite, then open the marketplace.
+
+## Public browsing and account gates
+
+Marketplace search, filters, listing details and public reputation pages are available without signing in. Public pages fetch the data they need without waiting for private bootstrap data. Search state is kept in the URL. Actions that affect another member require sign-in and preserve a safe internal return destination through account setup.
 
 ## Owner listings
 
-Run Express alongside Vite using the [root setup instructions](../README.md#development-setup).
+Run Express alongside Vite using the [root setup instructions](../README.md#run-locally).
 My Listings loads from `GET /api/listings/mine`. The shared listing service uses
 POST to create drafts, PUT to edit details, and PATCH to publish or pause items.
 The `/listings/new` page opens the same form.
@@ -29,7 +33,7 @@ previous listing status. Controls are disabled while saving to prevent duplicate
 requests. Successful responses update the shared client cache so existing Browse
 and booking readers see the changes. Listing images use the supplied HTTPS URL
 or local listing asset, with the local placeholder for missing or failed photos.
-Backend changes stay in memory until Express restarts.
+The production backend persists successful writes in MongoDB. Fixture tests use isolated in-memory stores.
 Reloading My Listings replaces the current owner's cached records with the full
 API response, including an empty response, while preserving other owners' items.
 
@@ -81,11 +85,11 @@ to run a matching scenario on its own.
 
 ## Signup verification emails (#239)
 
-Create an account with your NYU email. Enter the six-digit code from the email
+Create an account with a valid email address. Enter the six-digit code from the email
 within 15 minutes, then sign in. Five incorrect attempts exhaust that code.
 The verification page supports resend after a 60-second cooldown. If the initial
 email fails, your account remains created and you can retry with resend.
-Returning students can choose **Verify your email** on the sign-in page.
+Returning members can choose **Verify your email** on the sign-in page.
 
 Reload preserves only pending email and public delivery/cooldown state. Codes
 are never shown on screen or stored in the browser. The backend owns expiry,
@@ -102,13 +106,13 @@ PLAYWRIGHT_MODULE=/absolute/path/to/playwright/index.mjs BROWSER=webkit node tes
 ```
 
 It covers signup, reload, resend, old-code rejection, verification, sign-in,
-returning students and delivery-failure retry. It sends no live email and cleans
+returning members and delivery-failure retry. It sends no live email and cleans
 up only its random test collections.
 
 ## Password recovery
 
 Choose **Forgot password?** on the sign-in page. Request a code using the
-registered NYU email, then enter that email and the eight-digit emailed code.
+registered email, then enter that email and the eight-digit emailed code.
 After verification, enter **New password** and **Confirm new password**.
 Return to normal sign-in after a successful reset.
 
@@ -142,7 +146,7 @@ front-end/
 │   ├── assets/      # images and other files
 │   ├── App.jsx      # root component
 │   ├── main.jsx     # entry point
-│   └── index.css    # global styles - we could use tailwind
+│   └── index.css    # global styles and Tailwind theme
 ├── index.html
 ├── package.json
 ├── vite.config.js

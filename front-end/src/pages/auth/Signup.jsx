@@ -1,8 +1,10 @@
+import { validEmail } from '../../context/email.js'
 
 import { useContext, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AuthContext } from '../../context/AuthContext'
+import { safeReturnPath } from '../../context/returnTo.js'
 import '../../styles/accounts.css'
 
 function Signup() {
@@ -11,6 +13,8 @@ function Signup() {
   const [message, setMessage] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const navigate = useNavigate()
+  const destination = safeReturnPath(useLocation().state?.from)
+  const accountState = destination ? { from: destination } : undefined
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -26,7 +30,7 @@ function Signup() {
       return
     }
 
-    if (!/^[^\s@]+@nyu\.edu$/.test(email)) {
+    if (!validEmail(email)) {
       flushSync(() => setInvalidField('email'))
       fields.email.focus()
       return
@@ -37,7 +41,7 @@ function Signup() {
 
     try {
       await signUp(fullName, email, password)
-      navigate('/verify-email')
+      navigate('/verify-email', { state: accountState })
     } catch (error) {
       setMessage(error.message || 'Could not create your account.')
     } finally {
@@ -51,7 +55,7 @@ function Signup() {
         <Link className="ds-text-link" to="/">Back</Link>
         <h1 className="ds-heading">Create an account</h1>
         <p className="ds-account-help">
-          Create your NYU account. We will email you a six-digit verification code
+          Create your DormShare account. We will email you a six-digit verification code
           before you sign in.
         </p>
 
@@ -84,21 +88,21 @@ function Signup() {
           </div>
 
           <div className="ds-account-field">
-            <label htmlFor="email">NYU email</label>
+            <label htmlFor="email">Email</label>
             <input
               className="ds-field"
               id="email"
               name="email"
               type="email"
               autoComplete="email"
-              placeholder="name@nyu.edu"
+              placeholder="name@example.com"
               aria-invalid={invalidField === 'email' || undefined}
               aria-describedby={invalidField === 'email' ? 'signup-email-error' : undefined}
               required
             />
             {invalidField === 'email' && (
               <p id="signup-email-error" className="ds-account-error" role="alert">
-                Please use an NYU email address.
+                Please enter a valid email address.
               </p>
             )}
           </div>
@@ -133,7 +137,7 @@ function Signup() {
             >
               {submitting ? 'Creating account...' : 'Create account'}
             </button>
-            <Link className="ds-text-link" to="/login">Sign in instead</Link>
+            <Link className="ds-text-link" to="/login" state={accountState}>Sign in instead</Link>
           </div>
         </form>
       </section>

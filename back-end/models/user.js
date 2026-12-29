@@ -1,3 +1,4 @@
+import { validEmail } from "../services/email.js";
 import { Schema } from "mongoose";
 
 const registered = function () { return this.kind === "registered"; };
@@ -22,7 +23,7 @@ export const userSchema = new Schema({
   name: { type: String, required: true, trim: true, maxlength: 80 },
   displayName: { type: String, required: true, trim: true, maxlength: 80 },
   campusArea: { type: String, default: "", trim: true, maxlength: 80 },
-  email: { type: String, required: registered, trim: true, lowercase: true, match: /^[^\s@]+@nyu\.edu$/ },
+  email: { type: String, required: registered, trim: true, lowercase: true, validate: validEmail },
   emailVerified: { type: Boolean, required: true, default: false },
   authVersion: { type: Number, required: true, default: 0, min: 0, max: Number.MAX_SAFE_INTEGER, validate: Number.isSafeInteger },
   salt: { type: String, required: registered, select: false, match: /^[a-f0-9]{32}$/ },
