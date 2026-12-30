@@ -95,7 +95,7 @@
 .ds-item-section p {
   margin: 0;
   line-height: 1.6;
-  max-width: 70ch;
+  max-width: 65ch;
   white-space: pre-line;
 }
 
@@ -111,6 +111,7 @@
   margin: 0 0 20px;
   color: var(--ds-violet);
   font-size: 32px;
+  font-variant-numeric: tabular-nums;
   font-weight: 700;
   line-height: 1.2;
 }
@@ -121,18 +122,38 @@
   font-weight: 400;
 }
 
-.ds-detail-save {
-  display: grid;
+.ds-rental-actions {
+  display: flex;
+  flex-wrap: wrap;
   gap: 12px;
-  margin-bottom: 24px;
 }
 
-.ds-detail-save > .ds-save-button {
-  width: 100%;
+.ds-rental-actions > .ds-button {
+  flex: 1 1 auto;
 }
 
-.ds-rental-panel > .ds-button {
-  width: 100%;
+.ds-rental-calendar summary {
+  display: list-item;
+  min-height: 44px;
+  padding-block: 10px;
+  color: var(--ds-violet);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  text-underline-offset: 3px;
+}
+
+.ds-rental-calendar summary:hover {
+  text-decoration: underline;
+}
+
+.ds-rental-calendar[open] ~ .ds-rental-availability-state {
+  display: none;
+}
+
+.ds-rental-calendar .ds-availability {
+  max-width: none;
+  margin: 4px 0 0;
 }
 
 .ds-rental-panel > .ds-rental-note {
@@ -203,8 +224,26 @@
 
 @media (min-width: 1024px) {
   .ds-item-layout {
-    grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr);
-    gap: 40px;
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 400px);
+    gap: 48px;
+  }
+
+  .ds-item-image {
+    height: clamp(22.5rem, 34vw, 30rem);
+  }
+
+  .ds-item-image img {
+    height: 100%;
+    max-height: none;
+  }
+
+  .ds-rental-panel {
+    position: sticky;
+    top: calc(var(--ds-top-nav-height, 80px) + 24px);
+  }
+
+  .ds-date-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

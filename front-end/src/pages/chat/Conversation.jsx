@@ -43,8 +43,7 @@ function Conversation({ conversationId, initialReference }) {
 
   const notFound = loaded?.error && [403, 404].includes(loaded.error.status)
   return (
-    <main className="ds-page ds-messages chat-page">
-      <h1 className="ds-heading">Conversation</h1>
+    <section className="chat-thread chat-thread--loading" aria-label="Conversation">
       {!loaded ? (
         <p className="ds-feedback" role="status">Loading conversation...</p>
       ) : notFound ? (
@@ -61,7 +60,7 @@ function Conversation({ conversationId, initialReference }) {
         </>
       )}
       <Link to="/inbox" className="ds-text-link">Back to messages</Link>
-    </main>
+    </section>
   )
 }
 
@@ -75,6 +74,16 @@ function ConversationView({ initialConversation, initialReference, participants 
     return () => { active.current = false }
   }, [])
   const [conversation, setConversation] = useState(initialConversation)
+  const history = useRef(null)
+  const followLatest = useRef(true)
+  const heading = useRef(null)
+  useEffect(() => {
+    if (window.matchMedia('(max-width: 1023px)').matches) heading.current?.focus({ preventScroll: true })
+  }, [])
+  const latestMessageId = conversation.messages.at(-1)?.id
+  useEffect(() => {
+    if (followLatest.current && history.current) history.current.scrollTop = history.current.scrollHeight
+  }, [latestMessageId])
   useReadMessageAlert(conversation)
   const [draft, setDraft] = useState('')
   const [reference, setReference] = useState(initialReference ?? null)
@@ -180,23 +189,26 @@ function ConversationView({ initialConversation, initialReference, participants 
   })
 
   return (
-    <main className="ds-page ds-messages chat-page">
-      <Link to="/inbox" className="ds-text-link">← Messages</Link>
-      <h1 className="ds-heading">Conversation</h1>
+    <section className="chat-thread" aria-labelledby="chat-participant-heading">
+      <Link to="/inbox" className="ds-text-link chat-back">← Messages</Link>
 
-      <div className="ds-message-surface chat-card chat-row">
+      <header className="ds-message-surface chat-card chat-row chat-thread-header">
         {conversation.listingId != null && <ListingImage listingId={conversation.listingId} alt={listing?.title ?? ''} />}
         <div className="chat-row-text">
-          <h2>{otherName}</h2>
+          <h2 id="chat-participant-heading" ref={heading} tabIndex={-1}>{otherName}</h2>
           <p className="chat-item-title">{conversation.listingId == null ? 'Direct conversation' : listing?.title ?? 'Listing unavailable'}</p>
           <p className="chat-time">
             {other?.completedRentals != null && <>{other.completedRentals} completed rentals · </>}
             {listing && <>${listing.price}/day</>}
           </p>
         </div>
-      </div>
+      </header>
 
-      <ol className="chat-messages">
+      <ol className="chat-messages" ref={history} tabIndex={0} aria-label="Message history" onScroll={() => {
+        const element = history.current
+        followLatest.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80
+      }}>
+        {conversation.messages.length === 0 && <li className="chat-history-empty">No messages yet. Send a message to start making plans.</li>}
         {conversation.messages.map((m) => {
           const mine = m.senderId === CURRENT_USER_ID
           return (
@@ -220,57 +232,59 @@ function ConversationView({ initialConversation, initialReference, participants 
         })}
       </ol>
 
-      {actionError && (
-        <p className="ds-feedback ds-feedback--error" role="alert">
-          Could not update this conversation. {actionError.message}
-        </p>
-      )}
-
-      <div className="chat-actions" aria-busy={pending}>
-        {canRespond && (
-          <button type="button" className="ds-button ds-button--primary" disabled={pending} onClick={handleAccept}>
-            {pending ? 'Saving...' : 'Accept and view booking'}
-          </button>
+      <div className="chat-thread-footer">
+        {actionError && (
+          <p className="ds-feedback ds-feedback--error" role="alert">
+            Could not update this conversation. {actionError.message}
+          </p>
         )}
-        <button type="button" className="ds-button ds-button--secondary" disabled={pending || conversation.listingId == null} onClick={(e) => {
-          e.currentTarget.focus()
-          setOfferFormOpen(true)
-        }}>
-          {latestOffer ? 'Make / counter offer' : 'Make an offer'}
-        </button>
-        {canRespond && (
-          <button
-            type="button"
-            className="ds-button ds-button--secondary ds-message-danger"
-            disabled={pending}
-            onClick={handleDecline}
-          >
-            Decline offer
-          </button>
-        )}
-      </div>
 
-      {conversation.listingId == null && <p className="ds-message-meta">To make a rental offer, open a chat from the item's listing.</p>}
-
-      <form className="chat-send" onSubmit={handleSend}>
-        {reference && <MessageReference reference={reference} onRemove={() => { setReference(null); consumeEntryReference() }} />}
-        <label htmlFor="chat-message">Message</label>
-        <div className="chat-send-row">
-          <input
-            id="chat-message"
-            className="ds-field"
-            placeholder="Write a message"
-            maxLength={1000}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-          />
-          <button type="submit" className="ds-button ds-button--primary" disabled={!draft.trim() || pending}>
-            {pending ? 'Sending...' : 'Send'}
+        <div className="chat-actions" aria-busy={pending}>
+          {canRespond && (
+            <button type="button" className="ds-button ds-button--primary" disabled={pending} onClick={handleAccept}>
+              {pending ? 'Saving...' : 'Accept and view booking'}
+            </button>
+          )}
+          <button type="button" className="ds-button ds-button--secondary" disabled={pending || conversation.listingId == null} onClick={(e) => {
+            e.currentTarget.focus()
+            setOfferFormOpen(true)
+          }}>
+            {latestOffer ? 'Make / counter offer' : 'Make an offer'}
           </button>
+          {canRespond && (
+            <button
+              type="button"
+              className="ds-button ds-button--secondary ds-message-danger"
+              disabled={pending}
+              onClick={handleDecline}
+            >
+              Decline offer
+            </button>
+          )}
         </div>
-      </form>
 
-      <Link to={`/report?conversationId=${conversation.id}`} className="ds-text-link">Report conversation</Link>
+        {conversation.listingId == null && <p className="ds-message-meta">To make a rental offer, open a chat from the item's listing.</p>}
+
+        <form className="chat-send" onSubmit={handleSend}>
+          {reference && <MessageReference reference={reference} onRemove={() => { setReference(null); consumeEntryReference() }} />}
+          <label htmlFor="chat-message">Message</label>
+          <div className="chat-send-row">
+            <input
+              id="chat-message"
+              className="ds-field"
+              placeholder="Write a message"
+              maxLength={1000}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+            />
+            <button type="submit" className="ds-button ds-button--primary" disabled={!draft.trim() || pending}>
+              {pending ? 'Sending...' : 'Send'}
+            </button>
+          </div>
+        </form>
+
+        <Link to={`/report?conversationId=${conversation.id}`} className="ds-text-link chat-report">Report conversation</Link>
+      </div>
 
       {offerFormOpen && (
         <OfferForm
@@ -280,7 +294,7 @@ function ConversationView({ initialConversation, initialReference, participants 
           onCancel={() => setOfferFormOpen(false)}
         />
       )}
-    </main>
+    </section>
   )
 }
 

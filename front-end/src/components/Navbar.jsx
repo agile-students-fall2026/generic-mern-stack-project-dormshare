@@ -22,11 +22,17 @@ function NavigationLink({ entry, className = '', showIcon = false, iconOnly = fa
   const { pathname } = useLocation()
   const current = pathname === entry.to
     ? 'page'
-    : entry.to === '/browse' && pathname.startsWith('/browse/')
+    : entry === browse && (pathname.startsWith('/browse/') || /^\/listings\/[^/]+\/request$/.test(pathname))
       ? 'location'
       : entry === requests && ['/requests', '/quick-borrow'].includes(pathname)
         ? 'location'
-        : undefined
+        : entry === rentals && (['/owner-dashboard', '/booking-requests'].includes(pathname) || pathname.startsWith('/bookings/') || pathname.startsWith('/handoff/'))
+          ? 'location'
+          : entry === profile && pathname === '/setup-profile'
+            ? 'location'
+            : entry === list && pathname === '/listings'
+              ? 'location'
+              : undefined
 
   const unreadLabel = entry === messages ? 'conversation' : 'notification'
   const label = unreadCount > 0

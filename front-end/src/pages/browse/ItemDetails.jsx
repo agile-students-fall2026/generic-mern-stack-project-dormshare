@@ -190,18 +190,16 @@ function ListingDetails({ listing }) {
             </div>
           ) : (
             <>
-              <div className="ds-detail-save">
-                <SavedItemsStatus />
+              <SavedItemsStatus />
+              <div className="ds-rental-actions">
                 <SaveListingButton listing={listing} />
+                <MessageButton listingId={listing.id} participantId={listing.ownerId}>
+                  Message {owner?.name ?? 'owner'}
+                </MessageButton>
               </div>
-              <MessageButton listingId={listing.id} participantId={listing.ownerId}>
-                Message {owner?.name ?? 'owner'}
-              </MessageButton>
               {!currentUser && <p className="ds-rental-note">Browse dates and prices freely. Sign in to contact the owner or request this item.</p>}
               <form className="ds-rental-form" onSubmit={handleRequest}>
                 <h2>Select rental dates</h2>
-                <AvailabilityCalendar availability={availability} startDate={startDate} endDate={endDate}
-                  onChange={(dates) => { setStartDate(dates.startDate); setEndDate(dates.endDate); setError('') }} />
                 <div className="ds-date-fields">
                   <label htmlFor="rental-start">
                     Pickup date
@@ -239,6 +237,13 @@ function ListingDetails({ listing }) {
                   </label>
                 </div>
 
+                <details className="ds-rental-calendar">
+                  <summary>Check calendar availability</summary>
+                  <AvailabilityCalendar availability={availability} startDate={startDate} endDate={endDate}
+                    onChange={(dates) => { setStartDate(dates.startDate); setEndDate(dates.endDate); setError('') }} />
+                </details>
+                {availability.error && <p className="ds-date-error ds-rental-availability-state" role="alert">Could not check availability. <button type="button" className="ds-text-link" onClick={availability.retry}>Retry availability</button></p>}
+                {!availability.ready && !availability.error && <p className="ds-rental-note ds-rental-availability-state" role="status">Checking available dates...</p>}
                 {days > 0 && (
                   <p className="ds-rental-estimate" aria-live="polite">
                     {days} {days === 1 ? 'day' : 'days'} · Estimated total: $

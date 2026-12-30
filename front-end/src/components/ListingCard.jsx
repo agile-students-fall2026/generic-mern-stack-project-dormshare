@@ -10,7 +10,7 @@ function ListingCard({ listing }) {
   const location = useLocation()
   return (
     <article className="ds-listing-card">
-      <div className="ds-listing-media">
+      <Link className="ds-listing-media" to={`/browse/${listing.id}`} state={{ browseFrom: returnPathOf(location) }} aria-label={`View ${listing.title}`}>
         <ListingImage
           listingId={listing.id}
           src={listing.image}
@@ -19,7 +19,7 @@ function ListingCard({ listing }) {
           height={240}
           loading="lazy"
         />
-      </div>
+      </Link>
       <div className="ds-listing-content">
         <p className="ds-listing-category">{listing.category}</p>
         <h2>

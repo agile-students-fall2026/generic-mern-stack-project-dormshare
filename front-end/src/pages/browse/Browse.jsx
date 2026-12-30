@@ -14,6 +14,8 @@ function Browse() {
   const search = params.get('search') ?? ''
   const requestedCategory = params.get('category')
   const category = listingCategories.includes(requestedCategory) ? requestedCategory : 'All'
+  const requestedSort = params.get('sort')
+  const sort = ['price-asc', 'price-desc', 'title'].includes(requestedSort) ? requestedSort : ''
 
   function updateFilter(name, value) {
     setParams((current) => {
@@ -43,7 +45,7 @@ function Browse() {
         </Link>
       </header>
 
-      <div className="ds-discovery-filters">
+      <section className="ds-discovery-filters" aria-label="Filter and sort listings">
         <label className="ds-search-field">
           Search items
           <span className="ds-search-input">
@@ -59,9 +61,10 @@ function Browse() {
           </span>
         </label>
 
-        <label>
-          Category
+        <div className="ds-discovery-control">
+          <label htmlFor="listing-category">Category</label>
           <select
+            id="listing-category"
             className="ds-field"
             value={category}
             onChange={(event) => updateFilter('category', event.target.value)}
@@ -73,25 +76,36 @@ function Browse() {
               </option>
             ))}
           </select>
-        </label>
+        </div>
+
+        <div className="ds-discovery-control">
+          <label htmlFor="listing-sort">Sort by</label>
+          <select id="listing-sort" className="ds-field" value={sort} onChange={(event) => updateFilter('sort', event.target.value)}>
+            <option value="">Recently added</option>
+            <option value="price-asc">Price: low to high</option>
+            <option value="price-desc">Price: high to low</option>
+            <option value="title">Name: A to Z</option>
+          </select>
+        </div>
 
         <button className="ds-button ds-button--secondary" type="button" onClick={resetFilters}>
           Clear filters
         </button>
-      </div>
+      </section>
 
       <SavedItemsStatus />
       <ListingResults
         key={JSON.stringify([searchText, category])}
         search={searchText}
         category={category === 'All' ? '' : category}
+        sort={sort}
         onClear={resetFilters}
       />
     </main>
   )
 }
 
-function ListingResults({ search, category, onClear }) {
+function ListingResults({ search, category, sort, onClear }) {
   const [attempt, setAttempt] = useState(0)
   const [result, setResult] = useState(null)
 
@@ -114,7 +128,7 @@ function ListingResults({ search, category, onClear }) {
     <section aria-busy="true">
       <p className="ds-status" role="status">Loading listings...</p>
       <div className="ds-catalog-skeleton" aria-hidden="true">
-        {[0, 1, 2].map((item) => <div className="ds-skeleton-item" key={item}><span /><span /><span /></div>)}
+        {[0, 1, 2, 3].map((item) => <div className="ds-skeleton-item" key={item}><span /><span /><span /></div>)}
       </div>
     </section>
   )
@@ -131,7 +145,11 @@ function ListingResults({ search, category, onClear }) {
     )
   }
 
-  const { listings } = result
+  const listings = [...result.listings]
+  if (!sort) listings.sort((a, b) => b.id - a.id)
+  if (sort === 'price-asc') listings.sort((a, b) => a.price - b.price)
+  if (sort === 'price-desc') listings.sort((a, b) => b.price - a.price)
+  if (sort === 'title') listings.sort((a, b) => a.title.localeCompare(b.title))
   return (
     <>
       <p className="ds-result-count" aria-live="polite">{listings.length} {listings.length === 1 ? 'item' : 'items'} found</p>

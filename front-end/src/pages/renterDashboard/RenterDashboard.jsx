@@ -8,6 +8,7 @@ import { rentalStatuses } from '../../data/options.js'
 import { displayStatus, formatDate } from '../../services/bookings'
 import { getMyRentals } from '../../services/renterDashboard.js'
 import '../../styles/management.css'
+import '../dashboard.css'
 
 function formatStatus(status) {
   const label = status.replaceAll('_', ' ')
@@ -88,8 +89,14 @@ function RentalActivity({ onSettled }) {
             <article className="ds-management-row" key={rental.id}>
               <div>
                 <h3>{rental.listingTitle}</h3>
-                <p className="ds-management-meta">{formatDate(rental.startDate)} to {formatDate(rental.endDate)}</p>
-                <p>Total: ${rental.totalPrice.toFixed(2)}</p>
+              </div>
+              <div className="dashboard-rental-period">
+                <span className="dashboard-detail-label">Rental dates</span>
+                <p>{formatDate(rental.startDate)} to {formatDate(rental.endDate)}</p>
+              </div>
+              <div className="dashboard-rental-total">
+                <span className="dashboard-detail-label">Total</span>
+                <p>${rental.totalPrice.toFixed(2)}</p>
               </div>
               <StatusBadge status={displayStatus(rental)} />
               <Link className="ds-text-link" to={`/bookings/${rental.id}`}>View booking</Link>
@@ -116,7 +123,7 @@ function RenterDashboard() {
   }, [hash, rentalsSettled])
 
   return (
-    <main className="ds-page ds-management">
+    <main className="ds-page ds-management ds-dashboard ds-dashboard--renter">
       <ActivityTabs />
       <header className="ds-management-header">
         <div className="ds-page-intro">
@@ -126,41 +133,43 @@ function RenterDashboard() {
         <Link className="ds-button ds-button--primary" to="/browse">Browse listings</Link>
       </header>
 
-      <section className="ds-management-section" aria-labelledby="renter-rental-activity-heading">
-        <h2 id="renter-rental-activity-heading">Rental activity</h2>
-        <RentalActivity onSettled={settleRentals} />
-      </section>
+      <div className="dashboard-columns">
+        <section className="ds-management-section dashboard-activity" aria-labelledby="renter-rental-activity-heading">
+          <h2 id="renter-rental-activity-heading">Rental activity</h2>
+          <RentalActivity onSettled={settleRentals} />
+        </section>
 
-      <section className="ds-management-section" aria-labelledby="saved-items-heading">
-        <h2 id="saved-items-heading" tabIndex={-1}>Saved listings</h2>
-        <SavedItemsStatus />
+        <section className="ds-management-section dashboard-saved" aria-labelledby="saved-items-heading">
+          <h2 id="saved-items-heading" tabIndex={-1}>Saved listings</h2>
+          <SavedItemsStatus />
 
-        {savedListings?.length === 0 && (
-          <div className="ds-management-empty">
-            <h3>No saved items yet</h3>
-            <p>Save items while you browse to find them here later.</p>
-            <Link className="ds-text-link" to="/browse">Browse listings</Link>
-          </div>
-        )}
+          {savedListings?.length === 0 && (
+            <div className="ds-management-empty">
+              <h3>No saved items yet</h3>
+              <p>Save items while you browse to find them here later.</p>
+              <Link className="ds-text-link" to="/browse">Browse listings</Link>
+            </div>
+          )}
 
-        {savedListings?.length > 0 && <>
-          <p className="ds-management-meta" aria-live="polite">{savedListings.length} saved {savedListings.length === 1 ? 'item' : 'items'}</p>
-          <div className="ds-management-list">
-            {savedListings.map((listing) => (
-              <article className="ds-management-row" key={listing.id}>
-                <div>
-                  <h3><Link className="ds-text-link" to={`/browse/${listing.id}`}>{listing.title}</Link></h3>
-                  <p className="ds-management-meta">{listing.category}</p>
-                  <p>${listing.price.toFixed(2)} per day</p>
-                </div>
-                <div className="ds-management-actions">
-                  <SaveListingButton listing={listing} compact />
-                </div>
-              </article>
-            ))}
-          </div>
-        </>}
-      </section>
+          {savedListings?.length > 0 && <>
+            <p className="ds-management-meta" aria-live="polite">{savedListings.length} saved {savedListings.length === 1 ? 'item' : 'items'}</p>
+            <div className="ds-management-list">
+              {savedListings.map((listing) => (
+                <article className="ds-management-row" key={listing.id}>
+                  <div>
+                    <h3><Link className="ds-text-link" to={`/browse/${listing.id}`}>{listing.title}</Link></h3>
+                    <p className="ds-management-meta">{listing.category}</p>
+                    <p>${listing.price.toFixed(2)} per day</p>
+                  </div>
+                  <div className="ds-management-actions">
+                    <SaveListingButton listing={listing} compact />
+                  </div>
+                </article>
+              ))}
+            </div>
+          </>}
+        </section>
+      </div>
     </main>
   )
 }

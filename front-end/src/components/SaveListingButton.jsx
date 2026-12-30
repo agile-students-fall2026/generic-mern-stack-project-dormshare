@@ -38,7 +38,7 @@ export default function SaveListingButton({ listing, compact = false }) {
     }
   }
 
-  if (!currentUser) return <Link className="ds-button ds-button--secondary" to="/login" state={{ from: returnPathOf(location), reason: 'save items' }}>Sign in to save</Link>
+  if (!currentUser) return <Link className="ds-button ds-button--secondary ds-save-button" to="/login" state={{ from: returnPathOf(location), reason: 'save items' }}>Sign in to save</Link>
 
   return (
     <>
