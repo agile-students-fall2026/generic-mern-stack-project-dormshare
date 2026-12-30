@@ -72,9 +72,16 @@ try {
     await page.getByRole('button', { name: 'Post request', exact: true }).click()
     await page.getByRole('alert').filter({ hasText: 'Synthetic temporary outage' }).waitFor()
     assert.equal(await page.getByLabel('What do you need?', { exact: true }).inputValue(), 'Synthetic telescope')
+    if (width === 320) await page.setViewportSize({ width, height: 203 })
     await page.getByRole('button', { name: 'Post request', exact: true }).click()
     await page.getByRole('heading', { name: 'Synthetic telescope', exact: true }).waitFor()
     await page.getByRole('status').filter({ hasText: 'Your request is posted.' }).waitFor()
+    await page.waitForFunction(() => document.activeElement?.tagName === 'H1')
+    assert.equal(await page.getByRole('heading', { name: 'Synthetic telescope', exact: true }).evaluate((node) => {
+      const bounds = node.getBoundingClientRect()
+      return node === document.activeElement && bounds.top >= 0 && bounds.bottom <= innerHeight
+    }), true)
+    if (width === 320) await page.setViewportSize({ width, height: 850 })
     assert.equal(data.itemRequests.length, 3)
     assert.equal(data.quickBorrowRequests.length, 1)
     assert.equal(data.itemRequests.at(-1).targetPrice, 0)

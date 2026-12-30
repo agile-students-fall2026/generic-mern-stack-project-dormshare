@@ -1,6 +1,6 @@
 import MessageButton from '../../components/MessageButton.jsx'
 import MessageReference from '../../components/MessageReference.jsx'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { formatDate, formatMoney } from '../../services/bookings'
@@ -55,6 +55,8 @@ function RequestDetail({ requestId }) {
 function RequestView({ initialRequest }) {
   const navigate = useNavigate()
   const location = useLocation()
+  const heading = useRef(null)
+  const justPosted = location.state?.requestPosted === true && initialRequest.requesterId === CURRENT_USER_ID
   const [request, setRequest] = useState(initialRequest)
   const listings = getOfferableListings(CURRENT_USER_ID)
   const [form, setForm] = useState({
@@ -67,6 +69,12 @@ function RequestView({ initialRequest }) {
   const [sending, setSending] = useState(false)
   const [closing, setClosing] = useState(false)
   const [closeError, setCloseError] = useState(null)
+
+  useEffect(() => {
+    if (!justPosted) return
+    heading.current?.focus({ preventScroll: true })
+    heading.current?.scrollIntoView({ block: 'start', behavior: 'instant' })
+  }, [justPosted])
 
   const handleClose = async () => {
     if (closing) return
@@ -129,7 +137,7 @@ function RequestView({ initialRequest }) {
 
       <section className="ds-message-surface request-summary">
         <p className="request-eyebrow">{isOwn ? 'Your request' : `${requester?.name ?? 'A member'} needs`}</p>
-        <h1 className="ds-heading">{request.itemName}</h1>
+        <h1 className="ds-heading" ref={heading} tabIndex={justPosted ? -1 : undefined}>{request.itemName}</h1>
         <p>
           {formatDate(request.neededBy)} to {formatDate(request.neededUntil)} · {price} · {request.approximateArea}
         </p>

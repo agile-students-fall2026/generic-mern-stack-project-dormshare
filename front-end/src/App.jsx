@@ -45,16 +45,23 @@ import ReviewParticipant from './pages/reviews/ReviewParticipant'
 import Notifications from './pages/notifications/Notifications'
 
 function PageContent({ children }) {
-  const { pathname, hash } = useLocation()
+  const { pathname, search, hash } = useLocation()
   const content = useRef(null)
-  const previousPath = useRef(null)
+  const previousPage = useRef(null)
+  const requestParams = pathname === '/requests' ? new URLSearchParams(search) : null
+  const pageKey = requestParams
+    ? `${pathname}:${requestParams.has('new') ? 'new' : requestParams.get('request') ?? ''}`
+    : pathname
 
   useEffect(() => {
-    const pathChanged = previousPath.current !== pathname
-    previousPath.current = pathname
+    const pageChanged = previousPage.current !== pageKey
+    previousPage.current = pageKey
     if (!hash) {
       // Changing a filter should keep keyboard focus and scroll position.
-      if (pathChanged) {
+      if (pageChanged) {
+        // A child may already have focused its new form. Keep that useful focus.
+        const active = document.activeElement
+        if (active !== content.current && content.current?.contains(active)) return
         content.current?.focus({ preventScroll: true })
         window.scrollTo(0, 0)
       }
@@ -78,7 +85,7 @@ function PageContent({ children }) {
     observer = new MutationObserver(revealTarget)
     observer.observe(content.current, { childList: true, subtree: true })
     return () => observer.disconnect()
-  }, [pathname, hash])
+  }, [pageKey, hash])
 
   return <div id="main-content" ref={content} tabIndex={-1}>{children}</div>
 }

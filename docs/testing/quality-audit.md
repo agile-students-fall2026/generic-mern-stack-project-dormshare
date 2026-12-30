@@ -38,6 +38,10 @@ The report evidence picker collected filenames without storing files. It was rem
 
 Limits return 429 with Retry-After. Tests cover expiry, clock rollback, metadata saturation, identity/IP rotation, all mutation methods and blocked message/report/listing writes.
 
+## Independent review follow-up
+
+Requirements and code reviewers independently found that creating a request changed the query view without restoring focus or scroll. The fix distinguishes Requests page changes from filter changes and reveals the loaded new-request heading. Regression checks cover all three widths and a 320x203 viewport. Child forms keep their own deliberate initial focus.
+
 ## Dependency and secret checks
 
 Backend and frontend npm audits reported zero advisories after the patched dependency update. Five moderate development-tool advisories were resolved with explicit patched glob/minimatch overrides. Production dependencies were unchanged. The full backend coverage command ran against the new resolved tree.
