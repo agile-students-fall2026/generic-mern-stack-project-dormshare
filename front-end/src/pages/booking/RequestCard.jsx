@@ -28,7 +28,7 @@ function RequestCard({ booking, onDecline, declining = false, disabled = false }
         <Link to={`/bookings/${booking.id}`} className="ds-button ds-button--primary">
           Accept and review booking
         </Link>
-        <MessageButton listingId={booking.listingId} participantId={booking.borrowerId}>
+        <MessageButton listingId={booking.listingId} participantId={booking.borrowerId} sourceRequestId={booking.id}>
           Message / counter offer
         </MessageButton>
         <button type="button" className="ds-button booking-danger" disabled={disabled}

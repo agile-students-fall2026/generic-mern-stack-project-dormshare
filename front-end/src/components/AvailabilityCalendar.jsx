@@ -7,7 +7,13 @@ const isoDate = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).p
 // The return boundary may be used even when the next rental starts that day.
 export function AvailabilityCalendar({ availability, startDate, endDate, onChange }) {
   const heading = useId()
-  const [month, setMonth] = useState(() => new Date(`${isDate(startDate) ? startDate.slice(0, 7) + '-01' : isoDate(new Date()).slice(0, 7) + '-01'}T12:00:00`))
+  const [view, setView] = useState(() => ({ startDate, endDate, month: new Date(`${isDate(startDate) ? startDate.slice(0, 7) + '-01' : isoDate(new Date()).slice(0, 7) + '-01'}T12:00:00`) }))
+  // Follow edited dates once. Month navigation stays independent until another date changes.
+  if (view.startDate !== startDate || view.endDate !== endDate) {
+    const changedDate = view.endDate !== endDate && isDate(endDate) ? endDate : startDate
+    setView({ startDate, endDate, month: isDate(changedDate) ? new Date(`${changedDate.slice(0, 7)}-01T12:00:00`) : view.month })
+  }
+  const { month } = view
   const [choosingReturn, setChoosingReturn] = useState(false)
   const returnControl = useRef(null)
   const focusReturn = useRef(false)
@@ -21,7 +27,7 @@ export function AvailabilityCalendar({ availability, startDate, endDate, onChang
       returnControl.current?.focus()
     }
   }, [pickingReturn, startDate])
-  const moveMonth = (offset) => setMonth((current) => new Date(current.getFullYear(), current.getMonth() + offset, 1, 12))
+  const moveMonth = (offset) => setView((current) => ({ ...current, month: new Date(current.month.getFullYear(), current.month.getMonth() + offset, 1, 12) }))
   return (
     <section className="ds-availability" aria-labelledby={heading}>
       <h3 id={heading}>Item availability</h3>

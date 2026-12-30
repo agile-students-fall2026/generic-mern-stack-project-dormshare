@@ -79,6 +79,17 @@ The client creates new community requests through `/item-requests`. Quick Borrow
 
 ## Data and workflow rules
 
+Chat offers may carry an explicit `sourceRequestId` for a pending rental request
+in the same listing conversation. Acceptance validates the participants and
+source again, then confirms that request in the listing transaction. It keeps
+the original terms and message. Independent offers keep their separate booking
+behavior. Lending returns a derived `displayStatus` for consistent overdue
+filtering and display. Stored workflow status stays unchanged.
+
+The owner can complete a return while an extension is pending. The same update
+closes that extension without changing agreed dates or price, and late answers
+are rejected.
+
 The application shares one injected database connection and model registry. Counter-backed public IDs advance atomically. Features do not open separate connections or allocate IDs from document counts.
 
 Booking, offer, extension, pickup, return and review operations validate the actor and current state. Transactional operations share their database session. User-supplied owner IDs or participant IDs do not replace authenticated identity.

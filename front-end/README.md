@@ -142,6 +142,7 @@ repeatable checks with synthetic data and no inbox.
 | `npm test`        | Run unit and fixture integration tests |
 | `npm run test:desktop` | Check layouts and interactions with local fixtures |
 | `npm run test:polish` | Check titles, calendar focus, sign-in errors and render recovery |
+| `npm run test:usability` | Check complete guest, listing, chat and rental journeys after a build |
 
 CI runs desktop browser checks in Chromium and Firefox. See the
 [browser guide](test/browser/README.md) for setup, optional suites and limits.

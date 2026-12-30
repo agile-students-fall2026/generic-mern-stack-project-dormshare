@@ -5,7 +5,7 @@ import { formatRatingSummary, getReputation } from '../services/reviews.js'
 // A user's average rating and review count, linking to their public reputation page.
 // Shows nothing while loading or if the rating can't load, so the rest of the page
 // is never held up by it.
-function OwnerRating({ userId }) {
+function OwnerRating({ userId, itemFrom }) {
   const [summary, setSummary] = useState(null)
 
   useEffect(() => {
@@ -22,6 +22,7 @@ function OwnerRating({ userId }) {
     <Link
       className="ds-text-link ds-owner-rating"
       to={`/users/${encodeURIComponent(userId)}/reputation`}
+      state={itemFrom ? { itemFrom } : undefined}
     >
       {summary.rated && <span className="ds-owner-rating-star" aria-hidden="true">★</span>}
       <span className="ds-owner-rating-text">{summary.text}</span>

@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import OfferForm from './OfferForm'
 import MessageReference from '../../components/MessageReference.jsx'
-import { createChatSync, draftAfterSend, referenceAfterSend } from './conversationState'
+import { createChatSync, referenceAfterSend } from './conversationState'
 import { useAutoRefresh } from './useAutoRefresh'
+import { useChatDraft } from './useChatDraft.js'
 import { useReadMessageAlert } from './useReadMessageAlert.js'
 import { CURRENT_USER_ID, formatDate, getListing } from '../../services/bookings'
 import ListingImage from '../../components/ListingImage.jsx'
+import { fetchBooking } from '../../services/bookingsApi.js'
 import { formatSentAt, getLatestOffer, getOtherParticipant, getPendingOffer } from '../../services/chat'
 import {
   acceptChatOffer, declineChatOffer, fetchChatParticipants, fetchConversation, loadConversation, sendChatMessage, sendChatOffer,
@@ -22,7 +24,7 @@ const OFFER_STATUS_LABELS = {
 
 // One conversation with messages and rental offers (prototype m19, offer dialog m20).
 // Loads from the API (#104); unknown and other people's conversations show as not found.
-function Conversation({ conversationId, initialReference }) {
+function Conversation({ conversationId, initialReference, sourceRequestId }) {
   const [result, setResult] = useState(null)
   const [attempt, setAttempt] = useState(0)
 
@@ -38,7 +40,7 @@ function Conversation({ conversationId, initialReference }) {
   // A chat switch starts a fresh view and timer after its own data loads.
   const loaded = result?.conversation && String(result.conversation.id) !== String(conversationId) ? null : result
   if (loaded?.conversation) {
-    return <ConversationView key={loaded.conversation.id} initialConversation={loaded.conversation} initialReference={initialReference} participants={loaded.participants} />
+    return <ConversationView key={loaded.conversation.id} initialConversation={loaded.conversation} initialReference={initialReference} sourceRequestId={sourceRequestId} participants={loaded.participants} />
   }
 
   const notFound = loaded?.error && [403, 404].includes(loaded.error.status)
@@ -64,7 +66,7 @@ function Conversation({ conversationId, initialReference }) {
   )
 }
 
-function ConversationView({ initialConversation, initialReference, participants }) {
+function ConversationView({ initialConversation, initialReference, participants, sourceRequestId }) {
   const navigate = useNavigate()
   const location = useLocation()
   const active = useRef(false)
@@ -85,7 +87,8 @@ function ConversationView({ initialConversation, initialReference, participants 
     if (followLatest.current && history.current) history.current.scrollTop = history.current.scrollHeight
   }, [latestMessageId])
   useReadMessageAlert(conversation)
-  const [draft, setDraft] = useState('')
+  const [draft, setDraft, prepareDraftSend] = useChatDraft(initialConversation.id)
+  const messageInput = useRef(null)
   const [reference, setReference] = useState(initialReference ?? null)
   const consumeEntryReference = () => navigate(`${location.pathname}${location.search}`, {
     replace: true, state: { ...location.state, draftReference: null },
@@ -120,6 +123,31 @@ function ConversationView({ initialConversation, initialReference, participants 
   const pendingOffer = getPendingOffer(conversation)
   const latestOffer = getLatestOffer(conversation)
   const canRespond = pendingOffer && pendingOffer.senderId !== CURRENT_USER_ID
+  // Declining an offer does not withdraw the date request. Keep its explicit
+  // binding while that negotiation continues, including after reopening chat.
+  const contextRequestId = sourceRequestId ??
+    (['pending', 'declined'].includes(latestOffer?.status) ? latestOffer.sourceRequestId : undefined)
+  const [sourceResult, setSourceResult] = useState(null)
+  const [sourceAttempt, setSourceAttempt] = useState(0)
+  useEffect(() => {
+    if (!contextRequestId) return undefined
+    let current = true
+    fetchBooking(contextRequestId).then(
+      (booking) => { if (current) setSourceResult({ id: String(contextRequestId), booking }) },
+      (error) => { if (current) setSourceResult({ id: String(contextRequestId), error }) },
+    )
+    return () => { current = false }
+  }, [contextRequestId, sourceAttempt])
+  const source = sourceResult?.id === String(contextRequestId) ? sourceResult : null
+  // An explicit request link and a pending offer keep their stale-state guard.
+  // A declined negotiation whose request has since ended can start a new rental.
+  const requestId = !sourceRequestId && latestOffer?.status === 'declined' &&
+    source?.booking && source.booking.status !== 'requested' ? undefined : contextRequestId
+  const sourceReady = !contextRequestId || (!requestId && Boolean(source?.booking)) ||
+    (source?.booking?.status === 'requested' && source.booking.listingId === conversation.listingId)
+  const offerInitial = requestId
+    ? (latestOffer?.sourceRequestId === Number(requestId) ? latestOffer : source?.booking)
+    : latestOffer
 
   // Runs one change against the API. Buttons are disabled while it is in flight, and a
   // failure keeps the draft. After a failure the conversation is reloaded, so an offer
@@ -136,6 +164,7 @@ function ConversationView({ initialConversation, initialReference, participants 
     } catch (error) {
       if (!active.current) return false
       setActionError(error)
+      if (requestId) setSourceAttempt((value) => value + 1)
       sync.refresh().catch(() => {})
       return false
     } finally {
@@ -149,11 +178,12 @@ function ConversationView({ initialConversation, initialReference, participants 
     const sentDraft = draft
     const text = sentDraft.trim()
     if (!text) return
+    const completeDraftSend = prepareDraftSend()
     const sentReference = reference
     const sent = await run(async () => showConversation(await sendChatMessage(conversation.id, text, sentReference)))
+    if (sent) completeDraftSend(sentDraft)
     // Keep anything typed while the message was sending.
     if (sent && active.current) {
-      setDraft((current) => draftAfterSend(current, sentDraft))
       setReference((current) => referenceAfterSend(current, sentReference))
       consumeEntryReference()
     }
@@ -167,12 +197,16 @@ function ConversationView({ initialConversation, initialReference, participants 
     setPending(true)
     const sentReference = reference
     try {
-      await sync.save(async () => showConversation(await sendChatOffer(conversation.id, offer, sentReference)))
+      await sync.save(async () => showConversation(await sendChatOffer(conversation.id, { ...offer, ...(requestId ? { sourceRequestId: Number(requestId) } : {}) }, sentReference)))
       if (active.current) {
         setReference((current) => referenceAfterSend(current, sentReference))
         consumeEntryReference()
         setOfferFormOpen(false)
+        if (sourceRequestId) navigate(`/inbox?conversation=${conversation.id}`, { replace: true, state: { ...location.state, draftReference: null } })
       }
+    } catch (error) {
+      if (active.current && requestId) setSourceAttempt((value) => value + 1)
+      throw error
     } finally {
       saving.current = false
       if (active.current) setPending(false)
@@ -217,6 +251,7 @@ function ConversationView({ initialConversation, initialReference, participants 
               {m.type === 'offer' ? (
                 <div className={`ds-message-surface chat-offer chat-offer--${m.status}`}>
                   <h3>Rental offer · ${m.totalPrice} total</h3>
+                  {m.sourceRequestId && <p>Updates rental request #{m.sourceRequestId}</p>}
                   <p>{formatDate(m.startDate)} – {formatDate(m.endDate)}</p>
                   <div className="chat-offer-status">
                     <span className="ds-status">{OFFER_STATUS_LABELS[m.status]}</span>
@@ -239,13 +274,18 @@ function ConversationView({ initialConversation, initialReference, participants 
           </p>
         )}
 
+        {requestId && <p className="ds-message-meta">
+          {source?.error ? 'Could not load the rental request.' : !source ? 'Loading rental request...' : sourceReady ? 'This offer updates the pending rental request.' : 'This rental request is no longer pending.'}{' '}
+          {source?.error && <button className="ds-text-link" type="button" onClick={() => { setSourceResult(null); setSourceAttempt((value) => value + 1) }}>Retry request</button>}{' '}
+          <Link className="ds-text-link" to={`/bookings/${requestId}`}>View request</Link>
+        </p>}
         <div className="chat-actions" aria-busy={pending}>
           {canRespond && (
-            <button type="button" className="ds-button ds-button--primary" disabled={pending} onClick={handleAccept}>
+            <button type="button" className="ds-button ds-button--primary" disabled={pending || !sourceReady} onClick={handleAccept}>
               {pending ? 'Saving...' : 'Accept and view booking'}
             </button>
           )}
-          <button type="button" className="ds-button ds-button--secondary" disabled={pending || conversation.listingId == null} onClick={(e) => {
+          <button type="button" className="ds-button ds-button--secondary" disabled={pending || conversation.listingId == null || !sourceReady} onClick={(e) => {
             e.currentTarget.focus()
             setOfferFormOpen(true)
           }}>
@@ -270,6 +310,7 @@ function ConversationView({ initialConversation, initialReference, participants 
           <label htmlFor="chat-message">Message</label>
           <div className="chat-send-row">
             <input
+              ref={messageInput}
               id="chat-message"
               className="ds-field"
               placeholder="Write a message"
@@ -283,13 +324,18 @@ function ConversationView({ initialConversation, initialReference, participants 
           </div>
         </form>
 
+        {draft && <div className="chat-draft-tools">
+          <p className="ds-message-meta">Unsent text is kept during app navigation. Reloading or signing out clears it.</p>
+          <button className="ds-text-link" type="button" disabled={pending} onClick={() => { setDraft(''); messageInput.current?.focus() }}>Discard draft</button>
+        </div>}
+
         <Link to={`/report?conversationId=${conversation.id}`} className="ds-text-link chat-report">Report conversation</Link>
       </div>
 
       {offerFormOpen && (
         <OfferForm
           listing={listing}
-          initialOffer={latestOffer}
+          initialOffer={offerInitial}
           onSubmit={handleOffer}
           onCancel={() => setOfferFormOpen(false)}
         />

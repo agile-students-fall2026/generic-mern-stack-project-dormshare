@@ -28,7 +28,7 @@ const fields = {
   listings: "id ownerId title category description price image rentalTerms status createdAt updatedAt",
   rentals: "id listingId ownerId borrowerId startDate endDate status totalPrice terms createdAt extensionSequence extensionRequest pickupCheck returnCheck sourceOfferId",
   conversations: "id listingId participantIds messages createdAt updatedAt",
-  messages: "id senderId type text sentAt totalPrice startDate endDate status bookingId reference",
+  messages: "id senderId type text sentAt totalPrice startDate endDate status bookingId sourceRequestId reference",
   reviews: "id bookingId reviewerId reviewedUserId communicationRating itemCareRating overallRating comment createdAt",
   itemRequests: "id requesterId itemName neededBy neededUntil approximateArea targetPrice details status createdAt responses",
   quickBorrowRequests: "id requesterId itemName neededBy neededTime borrowDuration approximateArea details status createdAt",
@@ -81,8 +81,10 @@ export function prepareFixtures(input) {
     onlyFields(booking.terms, "pricePerDay rentalTerms message");
     ensure(Number.isFinite(booking.terms.pricePerDay) && booking.terms.pricePerDay >= 0);
     if (booking.extensionRequest != null) {
-      onlyFields(booking.extensionRequest, "newEndDate status");
-      ensure(isCalendarDate(booking.extensionRequest.newEndDate) && ["pending", "approved", "declined"].includes(booking.extensionRequest.status) &&
+      onlyFields(booking.extensionRequest, "newEndDate status resolvedAt");
+      ensure(booking.extensionRequest.resolvedAt === undefined || timestamp(booking.extensionRequest.resolvedAt));
+      ensure(booking.extensionRequest.status !== "cancelled" || booking.status === "completed");
+      ensure(isCalendarDate(booking.extensionRequest.newEndDate) && ["pending", "approved", "declined", "cancelled"].includes(booking.extensionRequest.status) &&
         (booking.extensionRequest.status === "approved" ? booking.extensionRequest.newEndDate === booking.endDate : booking.extensionRequest.newEndDate > booking.endDate));
     }
     for (const key of ["pickupCheck", "returnCheck"]) if (booking[key] != null) {
@@ -111,9 +113,15 @@ export function prepareFixtures(input) {
         ensure(source && conversation.participantIds.includes(source.ownerId ?? source.requesterId));
       }
       if (message.type === "text") {
-        ensure(text(message.text) && ["totalPrice", "startDate", "endDate", "status", "bookingId"].every((field) => message[field] === undefined));
+        ensure(text(message.text) && ["totalPrice", "startDate", "endDate", "status", "bookingId", "sourceRequestId"].every((field) => message[field] === undefined));
       } else {
         ensure(conversation.listingId !== null && message.totalPrice >= 0 && dateRange(message.startDate, message.endDate) && message.text === undefined);
+        if (message.sourceRequestId !== undefined) {
+          const source = bookings.get(message.sourceRequestId);
+          ensure(isPositiveId(message.sourceRequestId) && source && source.listingId === conversation.listingId &&
+            conversation.participantIds.includes(source.ownerId) && conversation.participantIds.includes(source.borrowerId) &&
+            (message.status !== "accepted" || source.id === message.bookingId));
+        }
         if (message.status === "accepted") {
           const booking = bookings.get(message.bookingId);
           ensure(booking && booking.listingId === conversation.listingId &&

@@ -1,6 +1,7 @@
 
 import { useContext, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
+import { itemReturnPath } from '../browse/listingNavigation.js'
 import { AuthContext } from '../../context/AuthContext'
 import { getUser } from '../../services/mockDataService.js'
 import {
@@ -20,6 +21,7 @@ function Reputation() {
 
 function ReputationContent({ userId }) {
   const { currentUser } = useContext(AuthContext)
+  const itemFrom = itemReturnPath(useLocation().state?.itemFrom)
   const [showListings, setShowListings] = useState(false)
   const [listingResult, setListingResult] = useState(null)
   const [listingRetry, setListingRetry] = useState(0)
@@ -135,8 +137,8 @@ function ReputationContent({ userId }) {
       <main className="ds-page ds-trust review-page">
         <header className="trust-header review-header">
           <h1 className="ds-heading">Member not found</h1>
-          <Link to="/browse" className="ds-text-link">
-            Back to Browse
+          <Link to={itemFrom ?? '/browse'} className="ds-text-link">
+            {itemFrom ? 'Back to item' : 'Back to Browse'}
           </Link>
         </header>
       </main>
@@ -157,6 +159,9 @@ function ReputationContent({ userId }) {
         >
           Try again
         </button>
+        <Link to={itemFrom ?? '/browse'} className="ds-text-link">
+          {itemFrom ? 'Back to item' : 'Back to Browse'}
+        </Link>
       </main>
     )
   }
@@ -198,8 +203,8 @@ function ReputationContent({ userId }) {
             </p>
           </div>
         </div>
-        <Link to="/browse" className="ds-text-link">
-          Back to Browse
+        <Link to={itemFrom ?? '/browse'} className="ds-text-link">
+          {itemFrom ? 'Back to item' : 'Back to Browse'}
         </Link>
       </header>
 

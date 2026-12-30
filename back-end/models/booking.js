@@ -45,7 +45,7 @@ export const bookingSchema = new Schema({
   extensionRequest: {
     type: new Schema({
       newEndDate: { ...calendarDate, required: true },
-      status: { type: String, required: true, enum: ["pending", "approved", "declined"] },
+      status: { type: String, required: true, enum: ["pending", "approved", "declined", "cancelled"] },
       // Recorded once when this extension request is answered.
       resolvedAt: { type: String, validate: isIsoTime },
     }, { _id: false }),

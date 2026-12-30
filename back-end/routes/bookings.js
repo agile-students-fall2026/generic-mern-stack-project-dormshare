@@ -67,7 +67,7 @@ const timestampTransition = (changes) => {
   const extension = changes.extensionRequest;
   return {
     ...changes,
-    ...(extension && ["approved", "declined"].includes(extension.status)
+    ...(extension && ["approved", "declined", "cancelled"].includes(extension.status)
       ? { extensionRequest: { ...extension, resolvedAt: now } }
       : {}),
     notificationEventAt: now,
@@ -313,10 +313,10 @@ bookingsRouter.patch("/:id/status", async (request, response) => {
   }
   if (rental.status !== "requested") return fail(response, 409, `Booking is already ${rental.status}.`);
 
-  // A decline frees nothing up and holds nothing, so a conditional update is
-  // enough: one of two competing answers wins, the other gets 409.
+  // A decline shares the listing lock with source-bound chat offers. Only one
+  // answer can resolve the request, whether it comes from this page or chat.
   if (status === "declined") {
-    const updated = await bookings.transition(rental, "requested", { status });
+    const updated = await bookings.holdingDates(rental.listingId, (store) => store.transition(rental, "requested", { status }));
     if (updated) return response.json(updated);
     const current = await bookings.find(rental.id);
     return fail(response, 409, `Booking is already ${current?.status ?? "changed"}.`);
@@ -438,7 +438,8 @@ bookingsRouter.post("/:id/cancel", async (request, response) => {
     return fail(response, 409, reason);
   }
 
-  const updated = await bookings.transition(rental, rental.status, { status: "cancelled" });
+  const fromStatus = rental.status;
+  const updated = await bookings.holdingDates(rental.listingId, (store) => store.transition(rental, fromStatus, { status: "cancelled" }));
   if (!updated) {
     // Changed in between (picked up, declined, or already cancelled).
     const current = await bookings.find(rental.id);

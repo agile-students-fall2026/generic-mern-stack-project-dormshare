@@ -45,11 +45,12 @@ function NavigationLink({ entry, className = '', showIcon = false, iconOnly = fa
       to={entry.to}
       className={`ds-navbar-link ${className}`.trim()}
       aria-current={current}
-      aria-label={label}
+      aria-label={iconOnly ? label : undefined}
     >
       {(showIcon || iconOnly) && <span className="ds-navbar-icon"><Icon name={entry.icon} />{badge}</span>}
       {!iconOnly && <span>{children || entry.label}</span>}
       {!showIcon && !iconOnly && badge}
+      {!iconOnly && unreadCount > 0 && <span className="ds-navbar-unread-text">, {unreadCount} unread {unreadLabel}{unreadCount === 1 ? '' : 's'}</span>}
     </Link>
   )
 }

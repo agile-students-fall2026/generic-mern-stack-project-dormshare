@@ -4,12 +4,18 @@ import { publicDisplayName } from "../services/publicUser.js";
 
 export const ownerDashboardRouter = Router();
 
+// The response and the filter use the same comparison day. A browser in another
+// time zone displays this result instead of recalculating it from its local day.
+export function ownerRentalDisplayStatus(rental, today = new Date().toISOString().slice(0, 10)) {
+  return ["active", "extension_requested"].includes(rental.status) && rental.endDate < today ? "overdue" : rental.status;
+}
+
 ownerDashboardRouter.get("/dashboard", async (request, response) => {
   const query = request.query;
   const { search = "", status = "all" } = query;
   if (Object.keys(query).some((key) => !["search", "status"].includes(key)) ||
       typeof search !== "string" || typeof status !== "string" ||
-      (status !== "all" && !rentalStatuses.includes(status))) {
+      (status !== "all" && status !== "overdue" && !rentalStatuses.includes(status))) {
     return response.status(400).json({ error: "Invalid dashboard filters." });
   }
 
@@ -53,13 +59,16 @@ ownerDashboardRouter.get("/dashboard", async (request, response) => {
     // Compensate for floating-point error at half-cent boundaries.
     recordedIncome: Math.round((income + Number.EPSILON * Math.max(1, income)) * 100) / 100,
   };
+  const today = new Date().toISOString().slice(0, 10);
   const filteredRentals = ownedRentals.filter((rental) => {
-    if (status !== "all" && rental.status !== status) return false;
+    const overdue = ownerRentalDisplayStatus(rental, today) === "overdue";
+    if (status === "overdue" ? !overdue : status !== "all" && rental.status !== status) return false;
     return [listings.get(rental.listingId)?.title ?? "", users.get(rental.borrowerId)?.name ?? "", rental.borrowerId]
       .some((value) => value.toLowerCase().includes(searchText));
   });
   const rentals = filteredRentals.map((rental) => ({
     ...rental,
+    displayStatus: ownerRentalDisplayStatus(rental, today),
     listingTitle: listings.get(rental.listingId)?.title ?? "Listing unavailable",
     borrowerName: users.get(rental.borrowerId)?.name ?? rental.borrowerId,
   }));

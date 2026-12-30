@@ -43,6 +43,8 @@ const validateOffer = validateRequest([
   referenceBody(),
   body("totalPrice").custom((value) => Number.isFinite(value) && value >= 0)
     .withMessage("totalPrice must be a number of 0 or more."),
+  body("sourceRequestId").optional().custom((value) => Number.isSafeInteger(value) && value > 0)
+    .withMessage("sourceRequestId must be a positive integer."),
   calendarDate("startDate"),
   calendarDate("endDate"),
 ], { message: "Invalid offer details." });
@@ -155,7 +157,7 @@ conversationsRouter.post("/:id/messages", validateMessage, async (request, respo
 
 conversationsRouter.post("/:id/offers", validateOffer, async (request, response) => {
   if (!request.conversation.listingId) throw new HttpError(409, "Open a listing conversation to make a rental offer.");
-  const { totalPrice, startDate, endDate, reference } = request.validated.body;
+  const { totalPrice, startDate, endDate, reference, sourceRequestId } = request.validated.body;
   const card = reference ? await requireReference(request.app, reference, request.conversation) : undefined;
   if (endDate <= startDate) {
     return response.status(400).json({ error: "startDate and endDate must be YYYY-MM-DD, with endDate after startDate." });
@@ -167,11 +169,28 @@ conversationsRouter.post("/:id/offers", validateOffer, async (request, response)
   const total = roundCents(totalPrice);
   if (!Number.isFinite(total)) return response.status(400).json({ error: "Offer total is too large." });
 
-  const offer = await request.chats.addOffer(request.conversation, request.currentUserId, {
-    totalPrice: total, startDate, endDate,
-  }, { reference });
+  const bookings = await bookingStore(request.app);
+  const offer = await bookings.holdingDates(request.conversation.listingId, async (store) => {
+    if (sourceRequestId !== undefined) await requireSourceRequest(store, request.conversation, sourceRequestId);
+    return request.chats.addOffer(request.conversation, request.currentUserId, {
+      totalPrice: total, startDate, endDate, ...(sourceRequestId !== undefined ? { sourceRequestId } : {}),
+    }, { reference, session: store.session });
+  });
   response.status(201).json({ ...offer, ...(card ? { reference: card } : {}) });
 });
+
+// Validate the explicit request at both send and accept. Never match by dates:
+// the same pair may have several independent requests for the same listing.
+async function requireSourceRequest(store, conversation, id) {
+  const source = await store.find(id);
+  if (!source || source.listingId !== conversation.listingId ||
+      !conversation.participantIds.includes(source.ownerId) ||
+      !conversation.participantIds.includes(source.borrowerId)) {
+    throw new HttpError(400, "This request does not belong to this listing conversation.");
+  }
+  if (source.status !== "requested") throw new HttpError(409, "This rental request has already changed. Open its booking summary before making another offer.");
+  return source;
+}
 
 // Only the other participant can answer an offer, and only while it is pending.
 // Sends the error response and returns null when the offer cannot be answered.
@@ -226,13 +245,14 @@ conversationsRouter.post("/:id/offers/:messageId/accept", async (request, respon
     const { session } = store;
     const current = await chats.findOffer(conversation, offer.id, { session });
     if (current?.status !== "pending") return { status: 409, error: `Offer is already ${current?.status ?? "answered"}.` };
+    const source = current.sourceRequestId ? await requireSourceRequest(store, conversation, current.sourceRequestId) : null;
     const dates = { startDate: current.startDate, endDate: current.endDate };
     if (await store.hasOverlap({ listingId: listing.id, ...dates })) return { status: 409, error: DATES_TAKEN };
 
-    const id = await store.newId();
+    const id = source?.id ?? await store.newId();
     const accepted = await chats.answerOffer(conversation, offer.id, { status: "accepted", bookingId: id }, { session });
     if (!accepted) return { status: 409, error: "Offer was answered meanwhile. Try again." };
-    const booking = await store.create({
+    const fields = {
       id,
       listingId: listing.id,
       ownerId: listing.ownerId,
@@ -245,7 +265,16 @@ conversationsRouter.post("/:id/offers/:messageId/accept", async (request, respon
       extensionRequest: null,
       // Private guard against a second booking for the same offer (#197).
       ...(store.persistent ? { sourceOfferId: offer.id } : {}),
-    });
+    };
+    // Keep the original request ID and its creation date. The offer answer and
+    // booking update share one transaction, including concurrent source answers.
+    const booking = source
+      ? await store.transition(source, "requested", {
+        startDate: fields.startDate, endDate: fields.endDate, totalPrice: fields.totalPrice,
+        terms: source.terms, status: "confirmed", ...(store.persistent ? { sourceOfferId: offer.id } : {}),
+      })
+      : await store.create(fields);
+    if (!booking) throw new HttpError(409, "This rental request has already changed. Open its booking summary.");
     return { status: 201, offer: accepted, booking };
   });
   if (result.error) return response.status(result.status).json({ error: result.error });
@@ -255,7 +284,9 @@ conversationsRouter.post("/:id/offers/:messageId/accept", async (request, respon
 conversationsRouter.post("/:id/offers/:messageId/decline", async (request, response) => {
   const offer = answerableOffer(request, response);
   if (!offer) return;
-  const declined = await request.chats.answerOffer(request.conversation, offer.id, { status: "declined" });
+  const bookings = await bookingStore(request.app);
+  const declined = await bookings.holdingDates(request.conversation.listingId, (store) =>
+    request.chats.answerOffer(request.conversation, offer.id, { status: "declined" }, { session: store.session }));
   if (!declined) return alreadyAnswered(request, response, offer);
   response.json(declined);
 });

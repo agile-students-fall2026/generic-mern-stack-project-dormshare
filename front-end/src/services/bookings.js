@@ -119,4 +119,4 @@ export const canConfirmPickup = (booking, userId) =>
   Boolean(booking) && booking.status === 'confirmed' && sameId(booking.borrowerId, userId)
 
 export const canConfirmReturn = (booking, userId) =>
-  Boolean(booking) && booking.status === 'active' && sameId(booking.ownerId, userId)
+  Boolean(booking) && ['active', 'extension_requested'].includes(booking.status) && sameId(booking.ownerId, userId)

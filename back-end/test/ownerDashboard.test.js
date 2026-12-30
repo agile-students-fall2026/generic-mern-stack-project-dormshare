@@ -58,10 +58,10 @@ describe("Owner dashboard API (#110)", () => {
   it("adds listing and borrower display names while preserving the rental fields", async () => {
     const response = await dashboard();
     expect(response.body.rentals[0]).to.deep.equal({
-      ...data.rentals[0], listingTitle: "Desk lamp", borrowerName: "Item borrower",
+      ...data.rentals[0], displayStatus: "completed", listingTitle: "Desk lamp", borrowerName: "Item borrower",
     });
     expect(response.body.rentals[3]).to.deep.equal({
-      ...data.rentals[3], listingTitle: "Vacuum", borrowerName: "Hana Sheikh",
+      ...data.rentals[3], displayStatus: "overdue", listingTitle: "Vacuum", borrowerName: "Hana Sheikh",
     });
   });
 
@@ -176,7 +176,7 @@ describe("Owner dashboard API (#110)", () => {
   });
 
   for (const query of [
-    "status=", "status=overdue", "status=ACTIVE", "status=all&status=active",
+    "status=", "status=ACTIVE", "status=all&status=active",
     "search=lamp&search=vacuum", "status[]=active", "status[name]=active",
     "search[]=lamp", "search[name]=lamp", "ownerId=student-2", "sort=price",
   ]) {

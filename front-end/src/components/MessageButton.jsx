@@ -6,7 +6,7 @@ import { fetchMessageReference, startConversation } from '../services/chatApi'
 
 // Opens the chat with another student about a listing, starting one if needed, and
 // shows the server's message if that isn't allowed.
-function MessageButton({ listingId, participantId, reference, className = 'ds-button ds-button--secondary', children }) {
+function MessageButton({ listingId, participantId, sourceRequestId, reference, className = 'ds-button ds-button--secondary', children }) {
   const navigate = useNavigate()
   const location = useLocation()
   const { currentUser } = useContext(AuthContext)
@@ -27,7 +27,7 @@ function MessageButton({ listingId, participantId, reference, className = 'ds-bu
       const conversation = await startConversation({ listingId, participantId, ...(listingId == null ? { reference: source } : {}) })
       const draftReference = await fetchMessageReference(conversation.id, source)
       if (!active.current) return
-      navigate(`/inbox?conversation=${conversation.id}`, { state: { draftReference, entryId: crypto.randomUUID() } })
+      navigate(`/inbox?conversation=${conversation.id}${sourceRequestId ? `&request=${sourceRequestId}` : ''}`, { state: { draftReference, entryId: crypto.randomUUID() } })
     } catch (startError) {
       if (!active.current) return
       setError(startError)

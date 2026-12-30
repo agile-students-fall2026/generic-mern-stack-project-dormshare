@@ -188,7 +188,7 @@ describe("Booking changes on the database path (#208)", () => {
       expectNoOverlaps();
     });
 
-    it("bumps the listing's lock for confirmations and approvals only", async () => {
+    it("shares the listing lock across request answers and approvals", async () => {
       const { BookingLock } = database.models;
       Booking.rows.push(booking(pendingExtension()), booking({
         id: 11, borrowerId: "student-3", startDate: "2030-02-01", endDate: "2030-02-02", status: "requested", totalPrice: 5,
@@ -197,10 +197,10 @@ describe("Booking changes on the database path (#208)", () => {
       }));
       await api("PATCH", "/12/status", { status: "declined" }, "owner-1");
       await api("POST", "/12/cancel", undefined, "student-3");
-      expect(BookingLock.bumps).to.equal(0);
+      expect(BookingLock.bumps).to.equal(1);
       await api("PATCH", "/11/status", { status: "confirmed" }, "owner-1");
       await api("PATCH", "/10/extensions", { approve: true }, "owner-1");
-      expect(BookingLock.bumps).to.equal(2);
+      expect(BookingLock.bumps).to.equal(3);
     });
   });
 });

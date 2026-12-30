@@ -24,6 +24,40 @@ function formatStatus(status) {
   return status.charAt(0).toUpperCase() + status.slice(1)
 }
 
+function DiscardListingChanges({ onKeep, onDiscard }) {
+  const dialog = useRef(null)
+  const keepButton = useRef(null)
+  const restoreFocus = useRef(true)
+
+  useEffect(() => {
+    const opener = document.activeElement
+    const element = dialog.current
+    element.showModal()
+    keepButton.current.focus()
+    return () => {
+      element.close()
+      if (restoreFocus.current && opener?.isConnected) opener.focus()
+    }
+  }, [])
+
+  return (
+    <dialog ref={dialog} className="ds-listing-discard" aria-labelledby="listing-discard-heading" aria-describedby="listing-discard-description" onCancel={(event) => {
+      event.preventDefault()
+      onKeep()
+    }}>
+      <h2 id="listing-discard-heading">Discard unsaved changes?</h2>
+      <p id="listing-discard-description">Your changes have not been saved. Discarding will also remove any photo changes.</p>
+      <div className="ds-management-actions">
+        <button ref={keepButton} className="ds-button ds-button--primary" type="button" onClick={onKeep}>Keep editing</button>
+        <button className="ds-button ds-button--secondary" type="button" onClick={() => {
+          restoreFocus.current = false
+          onDiscard()
+        }}>Discard changes</button>
+      </div>
+    </dialog>
+  )
+}
+
 function MyListings({ initialFormOpen = false }) {
   const navigate = useNavigate()
   const [listings, setListings] = useState([])
@@ -40,8 +74,10 @@ function MyListings({ initialFormOpen = false }) {
   const [formOpen, setFormOpen] = useState(initialFormOpen)
   const [editingId, setEditingId] = useState(null)
   const [form, setForm] = useState(emptyForm)
+  const [savedForm, setSavedForm] = useState(emptyForm)
   const [photo, setPhoto] = useState(noPhotoChange)
   const [savedPhoto, setSavedPhoto] = useState('')
+  const [discardAction, setDiscardAction] = useState(null)
   const [previewId, setPreviewId] = useState(null)
   const [listingSearch, setListingSearch] = useState('')
   const [listingStatus, setListingStatus] = useState('all')
@@ -87,12 +123,31 @@ function MyListings({ initialFormOpen = false }) {
   })
 
   const previewListing = listings.find((listing) => listing.id === previewId)
+  const editingPublished = listings.find((listing) => listing.id === editingId)?.status === 'published'
+  const formChanged = Object.keys(emptyForm).some((field) => form[field] !== savedForm[field]) || Boolean(photo.file) || (photo.remove && Boolean(savedPhoto))
+
+  function focusOpenForm() {
+    setFormReveal((count) => count + 1)
+  }
+
+  function requestNewListing() {
+    if (formOpen && editingId === null) return focusOpenForm()
+    if (formOpen && formChanged) return setDiscardAction({ type: 'new' })
+    startNewListing()
+  }
+
+  function requestEditing(listing) {
+    if (formOpen && editingId === listing.id) return focusOpenForm()
+    if (formOpen && formChanged) return setDiscardAction({ type: 'edit', listing })
+    startEditing(listing)
+  }
 
   function startNewListing() {
     setFieldErrors({})
     setSaveError('')
     setEditingId(null)
     setForm(emptyForm)
+    setSavedForm(emptyForm)
     setPhoto(noPhotoChange)
     setSavedPhoto('')
     setPreviewId(null)
@@ -104,13 +159,15 @@ function MyListings({ initialFormOpen = false }) {
     setFieldErrors({})
     setSaveError('')
     setEditingId(listing.id)
-    setForm({
+    const details = {
       title: listing.title,
       category: listing.category,
       description: listing.description,
       price: String(listing.price),
       rentalTerms: listing.rentalTerms,
-    })
+    }
+    setForm(details)
+    setSavedForm(details)
     setPhoto(noPhotoChange)
     setSavedPhoto(listing.image && !listing.image.endsWith('/placeholder.png') ? listing.image : '')
     setPreviewId(null)
@@ -151,6 +208,7 @@ function MyListings({ initialFormOpen = false }) {
         ? await createListing(details)
         : await updateListing(editingId, details)
       const created = editingId === null
+      setSavedForm(form)
       setListings((current) => created
         ? [savedListing, ...current]
         : current.map((listing) => listing.id === savedListing.id ? savedListing : listing))
@@ -171,6 +229,7 @@ function MyListings({ initialFormOpen = false }) {
       setFormOpen(false)
       setEditingId(null)
       setForm(emptyForm)
+      setSavedForm(emptyForm)
       setPhoto(noPhotoChange)
       setSavedPhoto('')
       setFieldErrors({})
@@ -211,6 +270,7 @@ function MyListings({ initialFormOpen = false }) {
     setFormOpen(false)
     setEditingId(null)
     setForm(emptyForm)
+    setSavedForm(emptyForm)
     setPhoto(noPhotoChange)
     setSavedPhoto('')
     navigate('/listings')
@@ -227,7 +287,7 @@ function MyListings({ initialFormOpen = false }) {
         <button
           className="ds-button ds-button--primary"
           type="button"
-          onClick={startNewListing}
+          onClick={requestNewListing}
           disabled={disabled}
         >
           <Icon name="plus" />Add listing
@@ -251,6 +311,7 @@ function MyListings({ initialFormOpen = false }) {
       {formOpen && (
         <form className="ds-listing-form" ref={formElement} onSubmit={saveListing} aria-busy={pending}>
           <h2>{editingId === null ? 'New listing' : 'Edit listing'}</h2>
+          {editingPublished && <p className="ds-listing-live-note">Changes to this published listing go live when you save.</p>}
 
           <label>
             <span id="listing-title-label">Item name</span>
@@ -348,7 +409,7 @@ function MyListings({ initialFormOpen = false }) {
 
           <div className="ds-management-actions">
             <button className="ds-button ds-button--primary" type="submit" disabled={disabled}>
-              {pending ? 'Saving...' : 'Save and preview'}
+              {pending ? 'Saving...' : editingPublished ? 'Save changes' : 'Save and preview'}
             </button>
             <button className="ds-button ds-button--secondary" type="button" onClick={closeForm} disabled={pending}>
               Cancel
@@ -360,9 +421,10 @@ function MyListings({ initialFormOpen = false }) {
       {previewListing && (
         <section className="ds-listing-preview" ref={previewElement} tabIndex={-1} aria-labelledby="listing-preview-heading">
           <div className="ds-listing-preview-heading">
-            <h2 id="listing-preview-heading">Listing preview</h2>
+            <h2 id="listing-preview-heading">{previewListing.status === 'published' ? 'Published listing' : 'Listing preview'}</h2>
             <span className={`ds-listing-status ds-listing-status--${previewListing.status}`}>{formatStatus(previewListing.status)}</span>
           </div>
+          {previewListing.status === 'published' && <p role="status">Changes saved. This listing is live.</p>}
           <ListingImage className="ds-listing-thumbnail" src={previewListing.image} listingId={previewListing.id} alt={previewListing.title} />
           <p>{previewListing.category}</p>
           <h3>{previewListing.title}</h3>
@@ -375,21 +437,23 @@ function MyListings({ initialFormOpen = false }) {
             <button
               className="ds-button ds-button--secondary"
               type="button"
-              onClick={() => startEditing(previewListing)}
+              onClick={() => requestEditing(previewListing)}
               disabled={disabled}
             >
               Edit
             </button>
-            <button
+            {previewListing.status === 'published' ? (
+              <Link className="ds-button ds-button--primary" to={`/browse/${previewListing.id}`}>View live listing</Link>
+            ) : <button
               className="ds-button ds-button--primary"
               type="button"
               onClick={() => changeListingStatus(previewListing.id, 'published')}
-              disabled={disabled || previewListing.status === 'published'}
+              disabled={disabled}
             >
-              {previewListing.status === 'published' ? 'Already published' : 'Publish listing'}
-            </button>
+              Publish listing
+            </button>}
             <button className="ds-button ds-button--secondary" type="button" onClick={() => setPreviewId(null)} disabled={pending}>
-              Close preview
+              {previewListing.status === 'published' ? 'Close details' : 'Close preview'}
             </button>
           </div>
         </section>
@@ -450,7 +514,7 @@ function MyListings({ initialFormOpen = false }) {
                 </div>
 
                 <div className="ds-management-actions">
-                  <button className="ds-button ds-button--secondary" type="button" onClick={() => startEditing(listing)} disabled={disabled}>
+                  <button className="ds-button ds-button--secondary" type="button" onClick={() => requestEditing(listing)} disabled={disabled}>
                     Edit
                   </button>
                   {listing.status === 'draft' ? (
@@ -478,6 +542,12 @@ function MyListings({ initialFormOpen = false }) {
           </div>
         )}
       </section>}
+      {discardAction && <DiscardListingChanges onKeep={() => setDiscardAction(null)} onDiscard={() => {
+        const action = discardAction
+        setDiscardAction(null)
+        if (action.type === 'new') startNewListing()
+        else startEditing(action.listing)
+      }} />}
     </main>
   )
 }

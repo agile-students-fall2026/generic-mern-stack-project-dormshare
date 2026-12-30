@@ -35,10 +35,10 @@ try {
       const header = page.getByRole('navigation', { name: viewport.width >= 768 ? 'Desktop navigation' : 'Mobile header actions', exact: true })
       const messageLink = nav.locator('a[href="/inbox"]')
       const bell = header.locator('a[href="/notifications"]')
-      const waitMessages = (count) => page.waitForFunction(({ selector, count }) => {
-        const link = document.querySelector(selector)
-        return link && (count ? link.getAttribute('aria-label') === `Messages, ${count} unread conversation${count === 1 ? '' : 's'}` : !link.querySelector('.ds-navbar-badge'))
-      }, { selector: `${viewport.width >= 768 ? '.ds-desktop-nav' : '.ds-mobile-nav'} a[href="/inbox"]`, count })
+      const waitMessages = async (count) => {
+        if (count) await nav.getByRole('link', { name: new RegExp(`Messages\\s*, ${count} unread conversation${count === 1 ? '' : 's'}$`) }).waitFor()
+        else await messageLink.locator('.ds-navbar-badge').waitFor({ state: 'detached' })
+      }
 
       await page.goto(`${origin}/login`)
       await page.getByLabel('Sample user', { exact: true }).selectOption('student-2')
@@ -109,7 +109,8 @@ try {
       await page.goto(`${origin}/login`)
       await page.getByLabel('Sample user', { exact: true }).selectOption('owner-1')
       await page.getByRole('button', { name: 'Sign in to demo', exact: true }).click()
-      await page.waitForURL('**/browse')
+      // A protected return destination may be retained during the sign-out transition.
+      await page.waitForURL((url) => ['/browse', '/profile'].includes(url.pathname))
       await bell.locator('.ds-navbar-badge').waitFor()
       await waitMessages(0)
       assert.deepEqual(errors, [])
