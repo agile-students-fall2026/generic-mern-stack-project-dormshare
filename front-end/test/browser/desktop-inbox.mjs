@@ -18,8 +18,8 @@ data.conversations.push({ id: 2, listingId: 1, participantIds: ['owner-1', 'stud
 const backend = await startTestServer(createTestApp({ store: { load: async () => data }, demoLogin: true }))
 let vite, browser
 try {
-  vite = await createServer({ root: fileURLToPath(new URL('../../', import.meta.url)), configLoader: 'runner',
-    cacheDir: '/tmp/dormshare-desktop-inbox-vite', server: { host: '127.0.0.1', port: 0, proxy: { '/api': backend.baseUrl } } })
+  vite = await createServer({ root: fileURLToPath(new URL('../../', import.meta.url)),
+    server: { host: '127.0.0.1', port: 0, proxy: { '/api': backend.baseUrl } } })
   await vite.listen()
   const origin = `http://127.0.0.1:${vite.httpServer.address().port}`
   browser = await chromium.launch({ headless: true, ...(process.env.BROWSER_EXECUTABLE ? { executablePath: process.env.BROWSER_EXECUTABLE } : {}) })
