@@ -22,6 +22,21 @@ const OFFER_STATUS_LABELS = {
   countered: 'Replaced by a new offer',
 }
 
+// Reveal the full control and its focus outline inside a crowded desktop footer.
+function revealFooterFocus({ currentTarget: footer, target }) {
+  const control = target.closest('a, button, input, select, textarea')
+  if (!control || getComputedStyle(footer).overflowY !== 'auto') return
+  requestAnimationFrame(() => {
+    if (!footer.isConnected || document.activeElement !== control) return
+    const bounds = control.getBoundingClientRect()
+    const area = footer.getBoundingClientRect()
+    const top = area.top + footer.clientTop + 6
+    const bottom = area.top + footer.clientTop + footer.clientHeight - 6
+    if (bounds.top < top) footer.scrollTop -= top - bounds.top
+    else if (bounds.bottom > bottom) footer.scrollTop += bounds.bottom - bottom
+  })
+}
+
 // One conversation with messages and rental offers (prototype m19, offer dialog m20).
 // Loads from the API (#104); unknown and other people's conversations show as not found.
 function Conversation({ conversationId, initialReference, sourceRequestId }) {
@@ -267,7 +282,7 @@ function ConversationView({ initialConversation, initialReference, participants,
         })}
       </ol>
 
-      <div className="chat-thread-footer">
+      <div className="chat-thread-footer" onFocusCapture={revealFooterFocus}>
         {actionError && (
           <p className="ds-feedback ds-feedback--error" role="alert">
             Could not update this conversation. {actionError.message}

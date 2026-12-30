@@ -31,6 +31,11 @@ status. Draft completion checks both the account revision and write generation.
 Final stress testing also checks that the visible date draft and URL agree before
 immediate reload, so navigation cannot restore the previous selection.
 
+Firefox CI found a crowded footer could reveal only part of the focused report
+link. Focus handling now reveals the complete control and its outline within the
+footer. The existing long-name, attached-reference and failed-send regression
+checks the full input, Send and report control bounds after focus settles.
+
 ## Coverage
 
 - The final local backend coverage run passed 920 tests with 98.07% statement coverage over its configured set. The frontend suite passed 323 tests, lint and production build.
