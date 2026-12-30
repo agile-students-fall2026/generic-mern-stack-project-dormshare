@@ -24,7 +24,7 @@ New requests open their own detail page after submission. The board separates Co
 | Notifications | Read/unread, mark all, empty unread state and reload. |
 | Profile | Edit name/area, return to profile and reload. |
 | Reports | Specific missing subjects cannot silently become general reports; retry and text-evidence submission keep their context. |
-| Keyboard and mobile | Skip link, route focus, fragment targets and query-only focus retention; 390 focus observations including 354 native Tab/Shift+Tab steps across six views. |
+| Keyboard and mobile | Skip link, route focus, fragment targets and query-only focus retention; over 380 focus observations including over 340 native Tab/Shift+Tab steps across six views. |
 
 The report evidence picker collected filenames without storing files. It was removed. The UI now states the supported written-evidence behavior. Device camera capture is outside these fixture checks.
 
@@ -67,3 +67,5 @@ Reproducible browser commands are in [the browser test guide](../../front-end/te
 - Photo resource limits are verified with synthetic fixtures. Production peak-memory profiling has not been performed.
 - Device camera and real mobile browser permission behavior require device testing.
 - The local Docker daemon was unavailable. GitHub CI still builds and inspects the production image. No container OS vulnerability scan is claimed here.
+
+Independent requirements, code and defensive security reviews are complete. The request focus finding was fixed and independently retested at all three widths, including 320x203. No unresolved review blocker remains. The final frontend suite, eight signed-in browser workflows and mobile focus checks also pass after the fix.
