@@ -225,8 +225,10 @@ try {
       assert.ok(await footer.evaluate((node) => node.scrollHeight > node.clientHeight), 'crowded footer has a scroll fallback')
       for (const control of [page.getByLabel('Message', { exact: true }), page.getByRole('button', { name: 'Send', exact: true }), page.getByRole('link', { name: 'Report conversation', exact: true })]) {
         await control.focus()
+        // Firefox finishes native focus scrolling on its rendering frames.
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
         const bounds = await control.boundingBox()
-        assert.ok(bounds.y >= footerBounds.y - 1 && bounds.y + bounds.height <= footerBounds.y + footerBounds.height + 1, 'focused chat controls can be fully revealed')
+        assert.ok(bounds.y >= footerBounds.y - 1 && bounds.y + bounds.height <= footerBounds.y + footerBounds.height + 1, `focused chat controls can be fully revealed: ${JSON.stringify({ text: await control.innerText(), bounds, footerBounds, scroll: await footer.evaluate((node) => ({ top: node.scrollTop, height: node.clientHeight, total: node.scrollHeight })) })}`)
       }
       data.users[1].name = originalName
       data.listings[1].title = originalTitle
