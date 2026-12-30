@@ -1,5 +1,5 @@
-// Quick Borrow requests are posted to the back-end (#114). The board reads them
-// back through requestsBoard.js.
+// Legacy API support. The UI creates new requests through itemRequests.js.
+// Existing Quick Borrow records remain on the shared board and in message references.
 import { api } from './api.js'
 
 // The server sets the ID, requester, status and creation time.

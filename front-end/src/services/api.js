@@ -1,7 +1,7 @@
 // Shared helper for calling the Express back-end.
 // Vite proxies /api during development; Express serves it in production.
 
-const NOT_RUNNING = 'Could not reach the back-end. Is it running?'
+const NOT_RUNNING = 'Could not connect to DormShare. Please try again.'
 
 let activeSessionToken = null
 let sessionRevision = 0
@@ -115,7 +115,7 @@ export async function api(path, { method = 'GET', body, token } = {}) {
   } catch {
     ensureCurrentSession()
     throw new ApiError(
-      'Could not read the response from the back-end.',
+      'DormShare returned an unreadable response. Please try again.',
       response.status,
     )
   }

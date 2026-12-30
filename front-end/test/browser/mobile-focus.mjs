@@ -22,7 +22,7 @@ const failures = []
 let steps = 0
 let keyboardSteps = 0
 const views = [
-  ['/quick-borrow', '#itemName'],
+  ['/quick-borrow', '#request-create-itemName'],
   ['/listings/new', 'textarea[name="description"]'],
   ['/report', '#description'],
   ['/inbox?conversation=1', '#chat-message'],
@@ -34,7 +34,7 @@ try {
   vite = await createServer({ root, server: { host: '127.0.0.1', port: 0, proxy: { '/api': api.baseUrl } } })
   await vite.listen()
   const origin = `http://127.0.0.1:${vite.httpServer.address().port}`
-  browser = await chromium.launch({ headless: true })
+  browser = await chromium.launch({ headless: true, ...(process.env.BROWSER_EXECUTABLE ? { executablePath: process.env.BROWSER_EXECUTABLE } : {}) })
 
   for (const [width, height] of [[320, 500], [390, 500], [320, 203]]) {
     const context = await browser.newContext({ viewport: { width, height } })

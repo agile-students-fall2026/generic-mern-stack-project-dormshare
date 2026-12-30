@@ -63,5 +63,8 @@ test('revealing the listing form scrolls it into view and focuses the title fiel
   calls.length = 0
   revealListingForm(form, () => ({ matches: true }))
   assert.equal(calls[0][1].behavior, 'auto')
+  calls.length = 0
+  revealListingForm(form, () => ({ matches: false }), false)
+  assert.equal(calls[0][1].behavior, 'auto')
   assert.doesNotThrow(() => revealListingForm(null))
 })

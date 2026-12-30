@@ -1,5 +1,6 @@
 
-import { BrowserRouter, Routes, Route, Link } from 'react-router-dom'
+import { useEffect, useRef } from 'react'
+import { BrowserRouter, Routes, Route, Link, useLocation } from 'react-router-dom'
 
 import Navbar from './components/Navbar'
 import MockData from './components/MockData'
@@ -43,11 +44,59 @@ import Reputation from './pages/reviews/Reputation'
 import ReviewParticipant from './pages/reviews/ReviewParticipant'
 import Notifications from './pages/notifications/Notifications'
 
+function PageContent({ children }) {
+  const { pathname, search, hash } = useLocation()
+  const content = useRef(null)
+  const previousPage = useRef(null)
+  const requestParams = pathname === '/requests' ? new URLSearchParams(search) : null
+  const pageKey = requestParams
+    ? `${pathname}:${requestParams.has('new') ? 'new' : requestParams.get('request') ?? ''}`
+    : pathname
+
+  useEffect(() => {
+    const pageChanged = previousPage.current !== pageKey
+    previousPage.current = pageKey
+    if (!hash) {
+      // Changing a filter should keep keyboard focus and scroll position.
+      if (pageChanged) {
+        // A child may already have focused its new form. Keep that useful focus.
+        const active = document.activeElement
+        if (active !== content.current && content.current?.contains(active)) return
+        content.current?.focus({ preventScroll: true })
+        window.scrollTo(0, 0)
+      }
+      return
+    }
+
+    let id
+    try { id = decodeURIComponent(hash.slice(1)) } catch { return }
+    // Referenced request cards can arrive after the route's loading screen.
+    let observer
+    const revealTarget = () => {
+      const target = document.getElementById(id)
+      if (!target) return false
+      if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1')
+      target.focus({ preventScroll: true })
+      target.scrollIntoView({ block: 'start' })
+      observer?.disconnect()
+      return true
+    }
+    if (revealTarget()) return
+    observer = new MutationObserver(revealTarget)
+    observer.observe(content.current, { childList: true, subtree: true })
+    return () => observer.disconnect()
+  }, [pageKey, hash])
+
+  return <div id="main-content" ref={content} tabIndex={-1}>{children}</div>
+}
+
 function App() {
   return (
     <BrowserRouter>
+      <a href="#main-content" className="ds-skip-link">Skip to content</a>
       <Navbar />
 
+      <PageContent>
       <Routes>
         <Route element={<SavedItemsProvider />}>
           {/* Authentication */}
@@ -113,6 +162,7 @@ function App() {
           <Route path="*" element={<main className="ds-page"><h1 className="ds-heading">Page not found</h1><p>This page may have moved.</p><Link className="ds-button ds-button--primary" to="/browse">Browse items</Link></main>} />
         </Route>
       </Routes>
+      </PageContent>
     </BrowserRouter>
   )
 }

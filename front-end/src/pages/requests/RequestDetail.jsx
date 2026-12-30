@@ -1,8 +1,8 @@
 import MessageButton from '../../components/MessageButton.jsx'
 import MessageReference from '../../components/MessageReference.jsx'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { formatDate, formatMoney } from '../../services/bookings'
 import {
   closeItemRequest, fetchItemRequest, getOfferableListings, sendItemRequestResponse,
@@ -54,6 +54,9 @@ function RequestDetail({ requestId }) {
 // Responding opens a chat with the requester about one of your published listings.
 function RequestView({ initialRequest }) {
   const navigate = useNavigate()
+  const location = useLocation()
+  const heading = useRef(null)
+  const justPosted = location.state?.requestPosted === true && initialRequest.requesterId === CURRENT_USER_ID
   const [request, setRequest] = useState(initialRequest)
   const listings = getOfferableListings(CURRENT_USER_ID)
   const [form, setForm] = useState({
@@ -66,6 +69,12 @@ function RequestView({ initialRequest }) {
   const [sending, setSending] = useState(false)
   const [closing, setClosing] = useState(false)
   const [closeError, setCloseError] = useState(null)
+
+  useEffect(() => {
+    if (!justPosted) return
+    heading.current?.focus({ preventScroll: true })
+    heading.current?.scrollIntoView({ block: 'start', behavior: 'instant' })
+  }, [justPosted])
 
   const handleClose = async () => {
     if (closing) return
@@ -83,7 +92,7 @@ function RequestView({ initialRequest }) {
   const requester = getUser(request.requesterId)
   const isOwn = request.requesterId === CURRENT_USER_ID
   const isOpen = request.status === 'open'
-  const price = request.targetPrice != null ? `Target ${formatMoney(request.targetPrice)}` : 'No target price'
+  const price = request.targetPrice != null ? `Total budget ${formatMoney(request.targetPrice)}` : 'No budget specified'
 
   const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value })
 
@@ -124,10 +133,11 @@ function RequestView({ initialRequest }) {
   return (
     <main className="ds-page ds-messages">
       <Link to="/requests-board" className="ds-text-link">All requests</Link>
+      {location.state?.requestPosted && isOwn && <p className="ds-feedback" role="status">Your request is posted. You can read replies and close it here when you have what you need.</p>}
 
       <section className="ds-message-surface request-summary">
         <p className="request-eyebrow">{isOwn ? 'Your request' : `${requester?.name ?? 'A member'} needs`}</p>
-        <h1 className="ds-heading">{request.itemName}</h1>
+        <h1 className="ds-heading" ref={heading} tabIndex={justPosted ? -1 : undefined}>{request.itemName}</h1>
         <p>
           {formatDate(request.neededBy)} to {formatDate(request.neededUntil)} · {price} · {request.approximateArea}
         </p>
@@ -140,7 +150,7 @@ function RequestView({ initialRequest }) {
         <section>
           <h2>Replies</h2>
           {request.responses.length === 0 ? (
-            <p>No replies yet. Members who can lend this item will message you.</p>
+            <p>No replies yet. Members can message you or send an offer. Check Messages for direct conversations too.</p>
           ) : (
             <ul className="request-replies">
               {request.responses.map((response) => (

@@ -34,6 +34,7 @@ function BookingSummary({ bookingId }) {
   const { currentUser } = useContext(AuthContext)
   const reviewerId = currentUser?.id
   const [reviewStatus, setReviewStatus] = useState(null)
+  const [reviewAttempt, setReviewAttempt] = useState(0)
 
   useEffect(() => {
     if (!getReviewTarget(booking, reviewerId)) return undefined
@@ -44,11 +45,11 @@ function BookingSummary({ bookingId }) {
         if (active) setReviewStatus({ id: booking.id, reviewerId, available: !review })
       },
       () => {
-        if (active) setReviewStatus({ id: booking.id, reviewerId, available: false })
+        if (active) setReviewStatus({ id: booking.id, reviewerId, error: true })
       },
     )
     return () => { active = false }
-  }, [booking, reviewerId])
+  }, [booking, reviewerId, reviewAttempt])
 
   if (!booking) return <BookingLoadState loadError={loadError} retry={retry} />
 
@@ -66,6 +67,7 @@ function BookingSummary({ bookingId }) {
 
   return (
     <main className="ds-page booking-page ds-booking">
+      <Link className="ds-text-link" to={isOwner ? '/owner-dashboard' : '/renter-dashboard'}>Back to rental activity</Link>
       <h1 className="ds-heading">Booking summary</h1>
 
       {booking.status === 'cancelled' && (
@@ -116,6 +118,14 @@ function BookingSummary({ bookingId }) {
       {actionError && (
         <p className="field-error" role="alert">Could not update this booking. {actionError.message}</p>
       )}
+
+      {reviewStatus?.error && <div className="ds-feedback ds-feedback--error">
+        <p role="alert">Could not check review availability.</p>
+        <button className="ds-button ds-button--secondary" type="button" onClick={() => {
+          setReviewStatus(null)
+          setReviewAttempt((value) => value + 1)
+        }}>Retry review status</button>
+      </div>}
 
       <div className="booking-actions" aria-busy={pending}>
         {canRespond && (

@@ -60,7 +60,7 @@ test('a successful response with malformed JSON throws', async (t) => {
     assert.ok(error instanceof ApiError)
     assert.equal(
       error.message,
-      'Could not read the response from the back-end.'
+      'DormShare returned an unreadable response. Please try again.'
     )
     assert.equal(error.status, 200)
     return true
@@ -81,7 +81,7 @@ test('a successful response whose body fails to read throws', async (t) => {
 
   await assert.rejects(api('/mock-data'), {
     name: 'ApiError',
-    message: 'Could not read the response from the back-end.',
+    message: 'DormShare returned an unreadable response. Please try again.',
     status: 200,
   })
 })
@@ -129,7 +129,7 @@ test('says the back-end is not running when the proxy or network fails', async (
   )
 
   await assert.rejects(api('/mock-data'), {
-    message: /Is it running\?/,
+    message: /Could not connect to DormShare/,
     status: 502,
   })
 
@@ -138,7 +138,7 @@ test('says the back-end is not running when the proxy or network fails', async (
   })
 
   await assert.rejects(api('/mock-data'), {
-    message: /Is it running\?/,
+    message: /Could not connect to DormShare/,
     status: 0,
   })
 })

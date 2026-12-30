@@ -1,5 +1,5 @@
 import { validEmail } from "../services/email.js";
-import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { HttpError } from "../errors.js";
 import { Router } from "express";
 import { body } from "express-validator";
@@ -64,10 +64,12 @@ accountRouter.post("/auth/signup", validateRequest([textRule("fullName"), emailR
   const verification = request.app.locals.verification;
   if (!verification.available()) throw new HttpError(503, "Email verification is temporarily unavailable. Try again later.");
   const { fullName: name, email, password } = request.validated.body;
+  const protection = request.app.locals.authProtection;
+  protection.attempt("signup", { email, ip: request.ip });
   const user = { id: `account-${randomBytes(8).toString("hex")}`, kind: "registered", authVersion: 0,
     name, displayName: name, email, campusArea: "", emailVerified: false };
   const salt = randomBytes(16).toString("hex");
-  const snapshot = await request.app.locals.accounts.create(user, { salt, hash: scryptSync(password, salt, 32) });
+  const snapshot = await request.app.locals.accounts.create(user, { salt, hash: await protection.hash(password, salt) });
   let result;
   try { result = await verification.request({ email, ip: request.ip }); }
   catch (error) { result = { delivery: "failed", retryAfterSeconds: error.retryAfter ?? 60 }; }
@@ -92,13 +94,17 @@ accountRouter.post("/auth/resend-verification", validateRequest([emailRule()], {
 accountRouter.post("/auth/login", async (request, response) => {
   const email = typeof request.body?.email === "string" ? request.body.email.trim().toLowerCase() : "";
   const password = request.body?.password;
+  const protection = request.app.locals.authProtection;
+  protection.attempt("login", { email, ip: request.ip });
   if (!validEmail(email) || typeof password !== "string" || password.length > 128) {
     return fail(response, 401, "Invalid email or password.");
   }
   const accounts = request.app.locals.accounts;
   const snapshot = await accounts.findByEmail(email);
   const credentials = snapshot?.credentials;
-  if (!credentials || !timingSafeEqual(scryptSync(password, credentials.salt, 32), credentials.hash) ||
+  // Unknown accounts still perform bounded password work before the same 401.
+  const hash = await protection.hash(password, credentials?.salt ?? "dormshare-missing-account");
+  if (!credentials || !timingSafeEqual(hash, credentials.hash) ||
       !await accounts.isCurrent(snapshot)) return fail(response, 401, "Invalid email or password.");
   if (!snapshot.user.emailVerified) return fail(response, 403, "Verify your email first.");
   response.json(await session(request, snapshot.user));

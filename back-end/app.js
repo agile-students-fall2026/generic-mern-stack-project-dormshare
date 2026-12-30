@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import { currentUser, requireUser } from "./middleware/currentUser.js";
 import { errorHandler } from "./middleware/errorHandler.js";
+import { authenticatedWrites, createWriteAdmission } from "./middleware/authenticatedWrites.js";
+import { noStore, securityHeaders } from "./middleware/securityHeaders.js";
 import { bookingsRouter } from "./routes/bookings.js";
 import { conversationsRouter } from "./routes/conversations.js";
 import { handoffRouter } from "./routes/handoff.js";
@@ -24,6 +26,7 @@ import { accountRouter } from "./routes/accounts.js";
 import { reviewsRouter } from "./routes/reviews.js";
 import { createNotificationsRouter } from "./routes/notifications.js";
 import { createAccounts } from "./services/accounts.js";
+import { createAuthProtection } from "./services/authProtection.js";
 import { createAccountDirectory } from "./services/accountDirectory.js";
 import { createListingPhotos, photoUrlPrefix } from "./services/listingPhotos.js";
 
@@ -35,9 +38,12 @@ const listingImages = fileURLToPath(
 // restarts, redeployments and rollbacks; this default is for local development only.
 const defaultUploads = fileURLToPath(new URL("../uploads/", import.meta.url));
 
-export function createApp({ store = createMemoryStore(), recovery, verification, demoLogin = false, database, accounts, tokens, trustProxy = false, frontendFolder = frontendDist, uploadsDir = defaultUploads, photoStorage = {} } = {}) {
+export function createApp({ store = createMemoryStore(), recovery, verification, demoLogin = false, database, accounts, tokens, trustProxy = false, frontendFolder = frontendDist, uploadsDir = defaultUploads, photoStorage = {}, authProtection = createAuthProtection(), writeAdmission = createWriteAdmission() } = {}) {
   if (typeof tokens?.issue !== "function" || typeof tokens?.verify !== "function") throw new Error("Configure the JWT token service before creating the app.");
   const app = express();
+  app.disable("x-powered-by");
+  app.use(securityHeaders);
+  app.use("/api", noStore);
   // Behind exactly this many reverse proxies (host Nginx, #262), request.ip is the client
   // address the proxy saw. Off by default so a direct client cannot spoof X-Forwarded-For.
   if (trustProxy) app.set("trust proxy", trustProxy);
@@ -45,6 +51,8 @@ export function createApp({ store = createMemoryStore(), recovery, verification,
   app.locals.listingPhotos = createListingPhotos({ ...photoStorage, directory: uploadsDir });
   app.locals.database = database;
   app.locals.auth = { credentials: new Map() };
+  app.locals.authProtection = authProtection;
+  app.locals.writeAdmission = writeAdmission;
   if (database && !database.models?.User && !accounts) throw new Error("Register the shared User model before creating the app.");
   app.locals.accounts = accounts ?? createAccounts({ User: database?.models.User, store, auth: app.locals.auth });
   app.locals.mockDataStore = app.locals.accounts.persistent ? createAccountDirectory(store, app.locals.accounts) : store;
@@ -59,9 +67,8 @@ export function createApp({ store = createMemoryStore(), recovery, verification,
     next();
   });
   app.use(express.json());
-  app.use("/api/auth", (_request, response, next) => { response.set("Cache-Control", "no-store"); next(); });
   app.use("/api/auth", createRecoveryRouter(app.locals.recovery));
-  app.use("/api", currentUser);
+  app.use("/api", currentUser, authenticatedWrites);
   app.use("/api", accountRouter);
   app.use("/api", reviewsRouter);
   app.use("/api", createNotificationsRouter());

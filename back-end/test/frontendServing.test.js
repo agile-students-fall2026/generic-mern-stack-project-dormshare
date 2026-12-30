@@ -35,6 +35,10 @@ describe("Serving the built frontend (#263)", () => {
     expect(response.status).to.equal(200);
     expect(await response.text()).to.equal(shell);
     expect(response.headers.get("cache-control")).to.equal("no-cache");
+    expect(response.headers.get("x-content-type-options")).to.equal("nosniff");
+    expect(response.headers.get("x-frame-options")).to.equal("DENY");
+    expect(response.headers.get("referrer-policy")).to.equal("strict-origin-when-cross-origin");
+    expect(response.headers.get("x-powered-by")).to.equal(null);
   });
 
   // Query strings may contain dots (tokens, emails); only the path decides "is this a file".

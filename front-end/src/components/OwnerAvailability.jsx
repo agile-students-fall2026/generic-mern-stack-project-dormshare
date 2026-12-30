@@ -39,8 +39,8 @@ export default function OwnerAvailability({ listing, onSaved }) {
       }
       void save(mergeRanges([...ranges, { startDate, endDate }]))
     }} aria-busy={pending}>
-      <label>Unavailable from<input className="ds-field" type="date" required value={startDate} onChange={(event) => setStart(event.target.value)} /></label>
-      <label>Available again<input className="ds-field" type="date" required min={startDate || undefined} value={endDate} onChange={(event) => setEnd(event.target.value)} /></label>
+      <label>Unavailable from<input className="ds-field" type="date" disabled={pending} required value={startDate} onChange={(event) => setStart(event.target.value)} /></label>
+      <label>Available again<input className="ds-field" type="date" disabled={pending} required min={startDate || undefined} value={endDate} onChange={(event) => setEnd(event.target.value)} /></label>
       <button type="submit" className="ds-button ds-button--secondary" disabled={pending}>{pending ? 'Saving dates...' : 'Block dates'}</button>
     </form>
     {error && <p role="alert">{error}</p>}

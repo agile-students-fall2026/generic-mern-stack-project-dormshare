@@ -35,6 +35,7 @@ function MyListings({ initialFormOpen = false }) {
   const [fieldErrors, setFieldErrors] = useState({})
   const mutationPending = useRef(false)
   const formElement = useRef(null)
+  const previewElement = useRef(null)
   const [formReveal, setFormReveal] = useState(initialFormOpen ? 1 : 0)
   const [formOpen, setFormOpen] = useState(initialFormOpen)
   const [editingId, setEditingId] = useState(null)
@@ -65,8 +66,14 @@ function MyListings({ initialFormOpen = false }) {
   // New listing / Edit open the form at the top of the page, which can be off screen. Bring it
   // into view and focus its first field so the change is obvious (#303).
   useEffect(() => {
-    if (formReveal > 0) revealListingForm(formElement.current, window.matchMedia?.bind(window))
-  }, [formReveal])
+    if (formReveal > 0) revealListingForm(formElement.current, window.matchMedia?.bind(window), !(initialFormOpen && formReveal === 1))
+  }, [formReveal, initialFormOpen])
+
+  useEffect(() => {
+    if (previewId === null || formOpen) return
+    previewElement.current?.scrollIntoView({ block: 'start', behavior: 'auto' })
+    previewElement.current?.focus({ preventScroll: true })
+  }, [previewId, formOpen])
 
   const disabled = pending || loading || Boolean(loadError)
 
@@ -105,7 +112,7 @@ function MyListings({ initialFormOpen = false }) {
       rentalTerms: listing.rentalTerms,
     })
     setPhoto(noPhotoChange)
-    setSavedPhoto(listing.image?.startsWith('/uploads/listings/') ? listing.image : '')
+    setSavedPhoto(listing.image && !listing.image.endsWith('/placeholder.png') ? listing.image : '')
     setPreviewId(null)
     setFormOpen(true)
     setFormReveal((count) => count + 1)
@@ -156,7 +163,7 @@ function MyListings({ initialFormOpen = false }) {
         setListings((current) => current.map((listing) => listing.id === savedListing.id ? savedListing : listing))
       } catch (photoError) {
         setEditingId(savedListing.id)
-        setSavedPhoto(savedListing.image?.startsWith('/uploads/listings/') ? savedListing.image : '')
+        setSavedPhoto(savedListing.image && !savedListing.image.endsWith('/placeholder.png') ? savedListing.image : '')
         setSaveError(`The listing was saved, but the photo was not: ${photoError.message}`)
         return
       }
@@ -351,12 +358,12 @@ function MyListings({ initialFormOpen = false }) {
       )}
 
       {previewListing && (
-        <section className="ds-listing-preview" aria-labelledby="listing-preview-heading">
+        <section className="ds-listing-preview" ref={previewElement} tabIndex={-1} aria-labelledby="listing-preview-heading">
           <div className="ds-listing-preview-heading">
             <h2 id="listing-preview-heading">Listing preview</h2>
             <span className={`ds-listing-status ds-listing-status--${previewListing.status}`}>{formatStatus(previewListing.status)}</span>
           </div>
-          <ListingImage className="ds-listing-thumbnail" listingId={previewListing.id} alt={previewListing.title} />
+          <ListingImage className="ds-listing-thumbnail" src={previewListing.image} listingId={previewListing.id} alt={previewListing.title} />
           <p>{previewListing.category}</p>
           <h3>{previewListing.title}</h3>
           <p>{previewListing.description}</p>
@@ -377,9 +384,9 @@ function MyListings({ initialFormOpen = false }) {
               className="ds-button ds-button--primary"
               type="button"
               onClick={() => changeListingStatus(previewListing.id, 'published')}
-              disabled={disabled}
+              disabled={disabled || previewListing.status === 'published'}
             >
-              Publish listing
+              {previewListing.status === 'published' ? 'Already published' : 'Publish listing'}
             </button>
             <button className="ds-button ds-button--secondary" type="button" onClick={() => setPreviewId(null)} disabled={pending}>
               Close preview

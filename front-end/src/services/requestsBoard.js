@@ -1,5 +1,4 @@
-// Shared requests board service. The board loads one list of Quick Borrow and
-// item requests from the back-end (#114) instead of reading each source itself.
+// The board combines current requests and records from the earlier Quick Borrow form.
 import { api } from './api.js'
 
 // Item requests use the same field names as quick borrow requests at a minimum:
@@ -14,7 +13,7 @@ export const REQUEST_TYPES = {
 export const fetchBoardRequests = (type = 'all') =>
   api(`/requests-board?type=${encodeURIComponent(type)}`)
 
-// The tabs the board can show. 'answered' is your own requests that have a response.
+// Supported URL filters, including saved links from the earlier board. 'answered' is your own requests that have a response.
 export const BOARD_TABS = ['all', ...Object.keys(REQUEST_TYPES), 'mine', 'answered']
 
 // The active tab for a ?tab= value; anything unknown falls back to 'all'.

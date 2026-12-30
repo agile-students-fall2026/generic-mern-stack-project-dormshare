@@ -55,3 +55,20 @@ printed loopback URL and use the demo accounts. Ctrl+C closes both fixture serve
 The product owner verified the complete standalone script at 1280px and 390px
 on functional commit `8aff76e`. After integrating #250, rerun this command on
 the updated branch. Combined unit/integration results are recorded in the #253 design.
+
+
+## Requests flow
+
+`requests-flow.mjs` runs local React and Express servers with disposable fixture
+accounts. It checks the protected legacy creation redirect, one Requests form,
+field validation, failed submission and retry, the new request detail destination,
+closing a request, board filters, legacy request cards and message links. It also
+checks the keyboard skip link, focus on a linked card, query-only focus retention
+and horizontal overflow at 1280, 390 and 320 pixels.
+
+```sh
+PLAYWRIGHT_MODULE=/tmp/dormshare-browser/node_modules/playwright/index.mjs node front-end/test/browser/requests-flow.mjs
+```
+
+Set `BROWSER_EXECUTABLE` to an installed Chrome executable if needed. The script
+does not connect to a database or send email.

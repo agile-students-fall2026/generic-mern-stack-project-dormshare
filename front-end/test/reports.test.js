@@ -7,6 +7,7 @@ import {
   createReport,
   getCommunityRules,
   getReport,
+  loadReportSubject,
   resolveReportSubject,
 } from '../src/services/reports.js'
 import { mockResponse } from './fixtures.js'
@@ -98,4 +99,24 @@ test('unknown ids and a general report resolve to nothing', () => {
     const { booking, conversation, listing } = resolveReportSubject(subject)
     assert.ok(!booking && !conversation && !listing)
   }
+})
+
+
+test('report subjects are checked with the server instead of silently becoming general reports', async (t) => {
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => Response.json({ error: 'Subject not found.' }, { status: 404 }))
+  for (const subject of [{ rentalId: '999' }, { conversationId: '999' }, { listingId: '999' }]) {
+    await assert.rejects(loadReportSubject(subject), (error) => error.status === 404)
+  }
+  assert.deepEqual(fetchMock.mock.calls.map(({ arguments: [path] }) => path), [
+    '/api/bookings/999', '/api/conversations/999', '/api/listings/999',
+  ])
+  assert.deepEqual(await loadReportSubject(), {})
+})
+
+test('a report uses the latest rental details returned by the server', async (t) => {
+  const booking = { ...mockResponse().rentals[0], endDate: '2099-04-03' }
+  t.mock.method(globalThis, 'fetch', async () => Response.json(booking))
+  const result = await loadReportSubject({ rentalId: booking.id })
+  assert.equal(result.booking.endDate, '2099-04-03')
+  assert.equal(result.listing.id, booking.listingId)
 })

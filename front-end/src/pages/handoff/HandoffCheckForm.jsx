@@ -8,6 +8,7 @@ function HandoffCheckForm({ conditionLabel, accessoriesLabel, submitLabel, onSub
 
   const handleSubmit = (e) => {
     e.preventDefault()
+    if (pending) return
     const { condition, accessoriesComplete, notes } = e.currentTarget.elements
     if (!condition.value) {
       flushSync(() => setError('Choose the item condition.'))
@@ -23,10 +24,10 @@ function HandoffCheckForm({ conditionLabel, accessoriesLabel, submitLabel, onSub
   }
 
   return (
-    <form className="booking-form" onSubmit={handleSubmit} onChange={() => setError('')} noValidate>
+    <form className="booking-form" onSubmit={handleSubmit} aria-busy={pending} onChange={() => setError('')} noValidate>
       <label htmlFor="handoff-condition">
         <span id="handoff-condition-label">{conditionLabel}</span>
-        <select name="condition" id="handoff-condition" className="ds-field" defaultValue=""
+        <select name="condition" id="handoff-condition" className="ds-field" defaultValue="" disabled={pending}
           aria-labelledby="handoff-condition-label" aria-invalid={error ? true : undefined}
           aria-describedby={error ? 'handoff-condition-error' : undefined}>
           <option value="" disabled>Select condition</option>
@@ -36,13 +37,13 @@ function HandoffCheckForm({ conditionLabel, accessoriesLabel, submitLabel, onSub
       </label>
 
       <label className="booking-check">
-        <input type="checkbox" name="accessoriesComplete" />
+        <input type="checkbox" disabled={pending} name="accessoriesComplete" />
         {accessoriesLabel}
       </label>
 
       <label htmlFor="handoff-notes">
         <span id="handoff-notes-label">Notes (optional)</span>
-        <textarea name="notes" id="handoff-notes" className="ds-field" aria-labelledby="handoff-notes-label"
+        <textarea name="notes" disabled={pending} id="handoff-notes" className="ds-field" aria-labelledby="handoff-notes-label"
           placeholder="Anything to note about the item" />
       </label>
 

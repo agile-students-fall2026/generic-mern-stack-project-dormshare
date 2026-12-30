@@ -223,3 +223,63 @@ body {
     --ds-gutter: 32px;
   }
 }
+
+
+/* Shared keyboard and touch feedback also covers native controls and card links. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: var(--ds-focus-ring);
+  outline-offset: 3px;
+}
+
+:where(h1, h2, h3, p, li, dd) {
+  overflow-wrap: anywhere;
+}
+
+:where(h1, h2, h3) {
+  text-wrap: balance;
+}
+
+:where(main, [id]) {
+  scroll-margin-block-start: var(--ds-space-6);
+}
+
+.ds-button {
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 160ms ease;
+}
+
+.ds-button:active:not(:disabled):not([aria-disabled="true"]) {
+  transform: translateY(1px);
+}
+
+.booking-facts, .ds-detail-price, .ds-rental-estimate {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+
+.ds-skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: calc(var(--ds-layer-modal) + 1);
+  padding: 12px 20px;
+  border-radius: var(--ds-radius);
+  background: var(--ds-violet);
+  color: var(--ds-surface);
+  font-weight: 700;
+  transform: translateY(-200%);
+}
+
+.ds-skip-link:focus {
+  transform: translateY(0);
+  outline: 3px solid var(--ds-surface);
+  outline-offset: 2px;
+}

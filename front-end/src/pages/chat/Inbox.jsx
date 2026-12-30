@@ -79,7 +79,7 @@ function ConversationList() {
           }}>Try again</button>
         </>
       ) : result.conversations.length === 0 ? (
-        <p className="ds-feedback">No conversations yet.</p>
+        <div className="ds-feedback"><h2>No conversations yet</h2><p>Open a listing to ask its owner a question or arrange a rental.</p><Link className="ds-text-link" to="/browse">Browse items</Link></div>
       ) : (
         result.conversations.map((c) => {
           const listing = getListing(c.listingId)
