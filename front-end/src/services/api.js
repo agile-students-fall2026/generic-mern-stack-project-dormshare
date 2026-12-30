@@ -29,7 +29,8 @@ export class ApiError extends Error {
 
 // Explicit token overrides the active session.
 // Public authentication routes never inherit an existing session.
-export async function api(path, { method = 'GET', body, token } = {}) {
+export async function api(path, { method = 'GET', body, token, signal } = {}) {
+  signal?.throwIfAborted()
   const inheritsSession = token === undefined && !path.startsWith('/auth/')
   const requestToken = token === undefined
     ? (inheritsSession ? activeSessionToken : null)
@@ -37,6 +38,7 @@ export async function api(path, { method = 'GET', body, token } = {}) {
   const requestRevision = sessionRevision
 
   const ensureCurrentSession = () => {
+    signal?.throwIfAborted()
     if (inheritsSession && requestRevision !== sessionRevision) {
       throw new ApiError('Session changed. Please try again.', 401)
     }
@@ -47,7 +49,9 @@ export async function api(path, { method = 'GET', body, token } = {}) {
   const options = {
     method,
     // Photo uploads can be several MB on a slow mobile connection.
-    signal: AbortSignal.timeout(isUpload ? 60000 : 15000),
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(isUpload ? 60000 : 15000)])
+      : AbortSignal.timeout(isUpload ? 60000 : 15000),
   }
 
   const headers = {}
@@ -73,8 +77,11 @@ export async function api(path, { method = 'GET', body, token } = {}) {
   try {
     response = await fetch(`/api${path}`, options)
   } catch {
+    signal?.throwIfAborted()
     throw new ApiError(NOT_RUNNING, 0)
   }
+
+  signal?.throwIfAborted()
 
   if (!response.ok) {
     const data = await response.json().catch(() => null)

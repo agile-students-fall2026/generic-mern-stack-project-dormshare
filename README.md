@@ -62,6 +62,7 @@ The production Docker image builds the Vite frontend and serves it through Expre
 - **Account verification stays private.** Codes have expiry and attempt limits. Recovery permissions are short lived, and resetting a password revokes older sessions.
 - **Uploads are treated as untrusted input.** Photos have a size limit, are decoded and re-encoded as WebP, and lose embedded metadata. Stable image paths keep listing and chat references compatible across storage changes.
 - **Errors preserve useful work.** Forms retain input on failed requests, shared caches update only after successful writes, and outdated responses are ignored.
+- **Recovery is part of the interface.** Unexpected render failures show reload and marketplace actions. Calendar transitions preserve keyboard focus, and browser tabs use useful titles without private details.
 - **Tests use isolated fixtures.** Normal checks run without production credentials, live email or a shared database. Atlas integration checks require an explicitly separate test database.
 
 ## Run locally
@@ -115,7 +116,7 @@ node --test deploy/test/*.test.cjs
 
 [GitHub Actions](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/workflows/ci.yml) runs backend tests, frontend lint and tests, a production build, Chromium and Firefox browser checks, deployment script checks and a Docker image build. Render waits for passing CI before deploying `master`.
 
-The test suite covers public access, protected actions, account verification, recovery, ownership, listing persistence, availability, booking state changes, offers, handoffs, messaging, notifications, reviews and photo storage failures. CI also checks dependency advisories and runs a pinned, redacted scan of committed history. The [quality and security audit](docs/testing/quality-audit.md) and [desktop verification report](docs/testing/desktop-experience.md) record tested workflows and remaining verification limits. See the [frontend guide](front-end/README.md) for additional browser checks, and the [backend guide](back-end/README.md) for isolated Atlas checks.
+The test suite covers public access, protected actions, account verification, recovery, ownership, listing persistence, availability, booking state changes, offers, handoffs, messaging, notifications, reviews and photo storage failures. CI also checks dependency advisories and runs a pinned, redacted scan of committed history. The [quality and security audit](docs/testing/quality-audit.md), [desktop report](docs/testing/desktop-experience.md) and [final polish report](docs/testing/final-release-polish.md) record tested workflows and remaining verification limits. See the [frontend guide](front-end/README.md) for additional browser checks, and the [backend guide](back-end/README.md) for isolated Atlas checks.
 
 ## Explore the repository
 

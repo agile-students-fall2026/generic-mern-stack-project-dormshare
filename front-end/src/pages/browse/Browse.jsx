@@ -108,6 +108,7 @@ function Browse() {
 function ListingResults({ search, category, sort, onClear }) {
   const [attempt, setAttempt] = useState(0)
   const [result, setResult] = useState(null)
+  const hasFilters = Boolean(search || category)
 
   useEffect(() => {
     const request = new AbortController()
@@ -162,11 +163,13 @@ function ListingResults({ search, category, sort, onClear }) {
       ) : (
         <section className="ds-feedback ds-empty-state">
           <Icon name="search" size={28} />
-          <h2>No items found</h2>
-          <p>Try another search or clear your filters.</p>
-          <button className="ds-button ds-button--primary" type="button" onClick={onClear}>
-            Show all items
-          </button>
+          <h2>{hasFilters ? 'No items found' : 'No items available yet'}</h2>
+          <p>{hasFilters ? 'Try another search or clear your filters.' : 'Check back soon, or share an item of your own.'}</p>
+          {hasFilters ? (
+            <button className="ds-button ds-button--primary" type="button" onClick={onClear}>Show all items</button>
+          ) : (
+            <Link className="ds-button ds-button--primary" to="/listings/new">List an item</Link>
+          )}
         </section>
       )}
     </>

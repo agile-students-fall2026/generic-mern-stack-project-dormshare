@@ -11,11 +11,12 @@ React front-end for DormShare, built with [Vite](https://vite.dev/). The product
 
 ```bash
 cd front-end
-npm install
+npm ci
 npm run dev
 ```
 
-Open <http://localhost:5173>. Run Express alongside Vite, then open the marketplace.
+Open the URL Vite prints, usually <http://localhost:5173>. Follow the
+[root setup guide](../README.md#run-locally) to configure and start Express too.
 
 ## Public browsing and account gates
 
@@ -56,11 +57,13 @@ Follow the same pattern as other feature APIs replace their local data operation
 
 ## JWT sessions
 
-The signed-in bearer is kept in per-tab sessionStorage. A refresh validates it
+The signed-in bearer is kept in localStorage. A refresh validates it
 through `/api/users/me` before account identity or private data is shown.
 Passwords, profile copies and recovery permissions are not stored with it.
-Closing the tab ends its stored session. The backend enforces JWT expiry and
-password-reset revocation. There are no refresh tokens or persistent sessions.
+The session survives closing the browser until its three-day expiry or sign-out.
+Tabs follow changes to the shared session. The backend enforces JWT expiry and
+password-reset revocation. There are no refresh tokens. If browser storage is
+unavailable, sign-in works in memory for that page.
 
 Rejected sessions clear the token and account caches. Connection failures keep
 the token and offer **Try again** or **Continue signed out**. Public login,
@@ -70,14 +73,16 @@ browse listings; saving requires sign-in.
 `npm test` covers storage, restoration, rejection and overlapping requests.
 The optional browser regression uses synthetic fixture accounts and a local
 backend. It sends no email and does not access the application database.
-Install Playwright outside the repository, then run from `front-end`:
+Playwright is pinned as a development dependency. Install the desired browser,
+then run from `front-end`:
 
 ```bash
-PLAYWRIGHT_MODULE=/absolute/path/to/playwright/index.mjs node test/browser/session-restoration.mjs
-PLAYWRIGHT_MODULE=/absolute/path/to/playwright/index.mjs BROWSER=webkit node test/browser/session-restoration.mjs
+npx playwright install chromium
+node test/browser/session-restoration.mjs
 ```
 
-Use `BROWSER_EXECUTABLE=/absolute/path/to/browser` to select an installed browser.
+Use `PLAYWRIGHT_MODULE` for a separate SDK or
+`BROWSER_EXECUTABLE=/absolute/path/to/browser` to select a compatible executable.
 The browser checks cover reload, expiry, revocation, retry, recovery navigation,
 anonymous access, pending save/unsave across page navigation, and delayed
 saved-item responses after switching accounts. Use `SESSION_SCENARIO='pending save'`
@@ -120,7 +125,7 @@ The code expires after 15 minutes. Five wrong attempts exhaust it. The password
 step expires five minutes after verification. Request a new code if either
 step expires or the page reloads. The app keeps recovery secrets only in memory.
 
-Recovery requires the backend's [Brevo configuration](../back-end/README.md#password-recovery-139).
+Recovery requires the backend's [Brevo configuration](../back-end/README.md#configuration).
 It works with a local app and needs no deployed reset URL. Request and code
 pages are public and do not depend on shared mock-data loading.
 See the [recovery test guide](../docs/testing/139-account-recovery.md) for
@@ -134,6 +139,12 @@ repeatable checks with synthetic data and no inbox.
 | `npm run build`   | Create a production build in `dist/`    |
 | `npm run preview` | Serve the production build locally      |
 | `npm run lint`    | Check the code with ESLint              |
+| `npm test`        | Run unit and fixture integration tests |
+| `npm run test:desktop` | Check layouts and interactions with local fixtures |
+| `npm run test:polish` | Check titles, calendar focus, sign-in errors and render recovery |
+
+CI runs desktop browser checks in Chromium and Firefox. See the
+[browser guide](test/browser/README.md) for setup, optional suites and limits.
 
 ## Structure
 

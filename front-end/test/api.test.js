@@ -18,6 +18,54 @@ test('GET returns the parsed JSON from an /api path', async (t) => {
   assert.equal(options.body, undefined)
 })
 
+test('an already cancelled request never starts a network call', async (t) => {
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => Response.json([]))
+  const request = new AbortController()
+  request.abort()
+
+  await assert.rejects(api('/listings', { signal: request.signal }), { name: 'AbortError' })
+  assert.equal(fetchMock.mock.callCount(), 0)
+})
+
+test('caller cancellation while reading a response preserves the abort reason', async (t) => {
+  const request = new AbortController()
+  const reading = Promise.withResolvers()
+  const body = Promise.withResolvers()
+  t.mock.method(globalThis, 'fetch', async () => ({
+    ok: true,
+    status: 200,
+    json() { reading.resolve(); return body.promise },
+  }))
+
+  const result = api('/listings', { signal: request.signal })
+  await reading.promise
+  request.abort()
+  body.reject(request.signal.reason)
+
+  await assert.rejects(result, { name: 'AbortError' })
+})
+
+test('caller cancellation support keeps the request timeout and network error message', async (t) => {
+  const deadline = new AbortController()
+  const timeout = t.mock.method(AbortSignal, 'timeout', () => deadline.signal)
+  let networkSignal
+  t.mock.method(globalThis, 'fetch', (_path, { signal }) => {
+    networkSignal = signal
+    return new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+    })
+  })
+
+  const request = new AbortController()
+  const result = api('/listings', { signal: request.signal })
+  deadline.abort(new DOMException('The operation timed out.', 'TimeoutError'))
+
+  assert.equal(networkSignal.aborted, true)
+  assert.equal(request.signal.aborted, false)
+  assert.equal(timeout.mock.calls[0].arguments[0], 15000)
+  await assert.rejects(result, { name: 'ApiError', status: 0, message: /Could not connect to DormShare/ })
+})
+
 test('POST sends the body as JSON', async (t) => {
   const fetchMock = t.mock.method(globalThis, 'fetch', async () =>
     Response.json({ id: 9 }, { status: 201 }))

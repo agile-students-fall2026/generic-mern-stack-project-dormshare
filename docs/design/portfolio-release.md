@@ -47,14 +47,15 @@ DormShare began as a class group project. It is now being adapted into a public 
 
 ## Outstanding account setup
 
-The approved free Render service is `dormshare-gsqz`. Its initial container build passed, but startup stopped because private configuration had not yet been supplied. Production database access and Cloudinary API credentials still need verification. New signing secrets were authorized by the owner. Never seed or reset production as part of this release.
+The approved free Render service is `dormshare-gsqz`. All required runtime keys are saved privately. The last startup attempt did not establish a MongoDB connection. Access to the existing Atlas project is still pending, so the cause and live provider behavior remain unverified. New signing secrets were authorized by the owner. Never seed or reset production as part of this release.
 
 ## Implementation checks
 
-- Backend: 885 tests pass, including public reads, 49 anonymous protected-route rejections, cross-user protection, general email validation and Quick Borrow expiry.
-- Frontend: 304 tests, lint and production build pass.
-- Browser fixtures: desktop, 390 px and 320 px checks pass for direct and refreshed public browsing, filters, error and retry states, action gates, public reputation and the full non-NYU signup return journey.
-- Screenshots: four real rendered views with synthetic data are stored in `docs/screenshots/`.
+- The initial public release verified public reads, 49 anonymous protected-route rejections, cross-user protection, general email validation and Quick Borrow expiry. Its browser fixtures covered direct and refreshed browsing, account gates and the non-NYU signup return journey.
+- The later [quality audit](../testing/quality-audit.md) records 901 backend tests and 306 frontend tests, lint, production build and signed-in workflow checks.
+- The [desktop release](../testing/desktop-experience.md) adds 162 layout measurements per browser across nine viewport sizes, plus keyboard, search, messaging and scroll checks. Chromium and Firefox passed in Linux CI on final desktop head `7bedaa4`.
+- Real rendered screenshots with synthetic data are stored in `docs/screenshots/`. They show the desktop release and a mobile marketplace view.
+- The [final polish report](../testing/final-release-polish.md) covers route titles, calendar focus, sign-in errors, request cancellation, render recovery and empty marketplace behavior.
 - Course logger: disabled in GitHub and gated by an explicit opt-in repository variable in source.
 - Hosting: all required environment keys are saved privately in the approved free Render service. Live verification is still pending and must be recorded after it passes.
 
