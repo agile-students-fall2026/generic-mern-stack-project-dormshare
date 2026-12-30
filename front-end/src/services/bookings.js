@@ -80,15 +80,17 @@ export const getExtensionRequests = (ownerId) =>
 
 // Today as YYYY-MM-DD in the viewer's local time.
 export const todayISO = () => new Date().toLocaleDateString('en-CA')
+// Workflow status uses the server's UTC day in every view. Date fields stay local.
+const statusTodayISO = () => new Date().toISOString().slice(0, 10)
 
 // Overdue is derived, never stored (#56): an item that was picked up
 // (active or waiting on an extension) and is past its return date.
-export function isOverdue(booking, today = todayISO()) {
+export function isOverdue(booking, today = statusTodayISO()) {
   return ['active', 'extension_requested'].includes(booking.status) && booking.endDate < today
 }
 
 // Status to show in the UI: the stored status, or "overdue" when derived.
-export const displayStatus = (booking, today = todayISO()) =>
+export const displayStatus = (booking, today = statusTodayISO()) =>
   isOverdue(booking, today) ? 'overdue' : booking.status
 
 // Bookings can be cancelled before pickup (#56). The borrower can withdraw a

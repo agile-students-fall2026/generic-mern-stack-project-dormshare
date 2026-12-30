@@ -168,11 +168,12 @@ for (const [timezoneId, time, expected] of [
   ['America/Vancouver', '01:00:00Z', 'overdue'],
   ['Asia/Tokyo', '23:00:00Z', 'active'],
 ]) {
-  test(`Lending keeps badge and filter consistent across midnight in ${timezoneId}`, async t => {
+  test(`Lending, booking and borrowing agree across midnight in ${timezoneId}`, async t => {
     const { data, origin, signIn } = await fixture(t)
     const today = new Date().toISOString().slice(0, 10)
     const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86400000).toISOString().slice(0, 10)
-    data.rentals.push(rental(10, { endDate: expected === 'overdue' ? yesterday : today }))
+    const startDate = new Date(Date.parse(`${yesterday}T00:00:00Z`) - 86400000).toISOString().slice(0, 10)
+    data.rentals.push(rental(10, { startDate, endDate: expected === 'overdue' ? yesterday : today }))
     const owner = await signIn('owner-1', { timezoneId })
     await owner.clock.install({ time: new Date(`${today}T${time}`) })
     await owner.goto(`${origin}/owner-dashboard`)
@@ -181,5 +182,13 @@ for (const [timezoneId, time, expected] of [
     await owner.getByRole('combobox', { name: /Rental status/ }).selectOption('overdue')
     await owner.getByText(`${expected === 'overdue' ? '1 rental' : '0 rentals'} found`, { exact: true }).waitFor()
     assert.equal(await owner.locator('.status-badge--overdue').count(), expected === 'overdue' ? 1 : 0)
+    await owner.goto(`${origin}/bookings/10`)
+    await owner.getByRole('heading', { name: 'Booking summary', exact: true }).waitFor()
+    assert.equal(await owner.locator(`.status-badge--${expected}`).count(), 1, 'booking summary agrees with Lending')
+    const borrower = await signIn('student-2', { timezoneId })
+    await borrower.clock.install({ time: new Date(`${today}T${time}`) })
+    await borrower.goto(`${origin}/renter-dashboard`)
+    await borrower.getByText('1 rental found', { exact: true }).waitFor()
+    assert.equal(await borrower.locator(`.status-badge--${expected}`).count(), 1, 'Borrowing agrees with Lending')
   })
 }

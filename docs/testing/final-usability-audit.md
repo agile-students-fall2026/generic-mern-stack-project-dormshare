@@ -27,6 +27,8 @@ mutable listing, an overdue time-zone mismatch, and a same-text draft rewrite
 race. Each was fixed and covered by a regression. Counter acceptance preserves
 the saved source terms. Overdue filtering and display share the server-derived
 status. Draft completion checks both the account revision and write generation.
+The same UTC status day is used by Lending, Borrowing and booking summaries,
+including midnight checks in Vancouver and Tokyo. Date-entry helpers stay local.
 
 Final stress testing also checks that the visible date draft and URL agree before
 immediate reload, so navigation cannot restore the previous selection.
@@ -38,7 +40,7 @@ checks the full input, Send and report control bounds after focus settles.
 
 ## Coverage
 
-- The final local backend coverage run passed 920 tests with 98.07% statement coverage over its configured set. The frontend suite passed 323 tests, lint and production build.
+- The final local backend coverage run passed 920 tests with 98.07% statement coverage over its configured set. The frontend suite passed 325 tests, lint and production build.
 - Full backend tests and configured coverage are required before merge. Focused tests cover source authorization, stale requests, unrelated sources, changed dates, competing counters, accept/decline races, extension cycles, return fencing and seed/schema compatibility.
 - Frontend unit tests cover safe navigation helpers and draft isolation, completion, bounds and write generations.
 - Guest fixtures run at 1280, 390 and 320px through signup, verification, setup, Save, Message, review visits, reload, blocked dates and calendar edits.
