@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { isDate, rangeUnavailable } from '../../../shared/availability.mjs'
 import './AvailabilityCalendar.css'
 
@@ -9,10 +9,18 @@ export function AvailabilityCalendar({ availability, startDate, endDate, onChang
   const heading = useId()
   const [month, setMonth] = useState(() => new Date(`${isDate(startDate) ? startDate.slice(0, 7) + '-01' : isoDate(new Date()).slice(0, 7) + '-01'}T12:00:00`))
   const [choosingReturn, setChoosingReturn] = useState(false)
+  const returnControl = useRef(null)
+  const focusReturn = useRef(false)
   const today = isoDate(new Date())
   const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
   const blank = new Date(month.getFullYear(), month.getMonth(), 1).getDay()
   const pickingReturn = choosingReturn && isDate(startDate)
+  useLayoutEffect(() => {
+    if (focusReturn.current && pickingReturn) {
+      focusReturn.current = false
+      returnControl.current?.focus()
+    }
+  }, [pickingReturn, startDate])
   const moveMonth = (offset) => setMonth((current) => new Date(current.getFullYear(), current.getMonth() + offset, 1, 12))
   return (
     <section className="ds-availability" aria-labelledby={heading}>
@@ -22,7 +30,7 @@ export function AvailabilityCalendar({ availability, startDate, endDate, onChang
       <p className="ds-availability-note">Grey dates are booked or unavailable. You can return an item on the first day of its next unavailable period.</p>
       <div className="ds-availability-controls">
         <button type="button" onClick={() => setChoosingReturn(false)} aria-pressed={!pickingReturn}>Choose pickup</button>
-        <button type="button" onClick={() => setChoosingReturn(true)} disabled={!isDate(startDate)} aria-pressed={pickingReturn}>Choose return</button>
+        <button ref={returnControl} type="button" onClick={() => setChoosingReturn(true)} disabled={!isDate(startDate)} aria-pressed={pickingReturn}>Choose return</button>
       </div>
       <div className="ds-availability-month">
         <button type="button" aria-label="Previous month" onClick={() => moveMonth(-1)}>‹</button>
@@ -49,6 +57,7 @@ export function AvailabilityCalendar({ availability, startDate, endDate, onChang
             onClick={() => {
               if (pickingReturn) onChange({ startDate, endDate: date })
               else {
+                focusReturn.current = true
                 onChange({ startDate: date, endDate: endDate > date && !rangeUnavailable(availability.ranges, date, endDate) ? endDate : '' })
                 setChoosingReturn(true)
               }

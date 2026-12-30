@@ -6,7 +6,7 @@ export async function searchListings({ search = '', category = '', signal } = {}
   if (search) params.set('search', search)
   if (category) params.set('category', category)
   const query = params.toString()
-  const listings = await api(query ? `/listings?${query}` : '/listings', { token: null })
+  const listings = await api(query ? `/listings?${query}` : '/listings', { token: null, signal })
   // Existing save and booking flows still read from the shared client cache.
   if (!signal?.aborted) listings.forEach(cacheListing)
   return listings

@@ -1,0 +1,27 @@
+.ds-page.ds-app-error {
+  max-width: 704px;
+  padding-block: clamp(32px, 8vh, 96px);
+}
+
+.ds-app-error-brand {
+  margin: 0 0 28px;
+  color: var(--ds-violet);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -1px;
+}
+
+.ds-app-error > h1 {
+  margin-bottom: 20px;
+}
+
+.ds-app-error > p {
+  max-width: 60ch;
+}
+
+.ds-app-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 28px;
+}

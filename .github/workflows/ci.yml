@@ -170,6 +170,11 @@ jobs:
         working-directory: front-end
         env:
           DESKTOP_BROWSER: ${{ matrix.browser }}
+      - name: Check launch polish and render recovery
+        run: npm run test:polish
+        working-directory: front-end
+        env:
+          DESKTOP_BROWSER: ${{ matrix.browser }}
 
   security:
     name: Secret history scan

@@ -11,6 +11,7 @@ import '../../styles/accounts.css'
 function Login() {
   const { signIn, pendingSignup } = useContext(AuthContext)
   const [message, setMessage] = useState('')
+  const [emailError, setEmailError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [demoBusy, setDemoBusy] = useState(false)
   const mounted = useRef(false)
@@ -34,12 +35,13 @@ function Login() {
     const password = fields.password.value
 
     if (!validEmail(email)) {
-      flushSync(() => setMessage('Please enter a valid email address.'))
+      flushSync(() => setEmailError('Please enter a valid email address.'))
       emailInput.focus()
       return
     }
 
     setSubmitting(true)
+    setEmailError('')
     setMessage('')
 
     try {
@@ -76,14 +78,14 @@ function Login() {
               disabled={demoBusy}
               placeholder="you@example.com"
               defaultValue={pendingSignup?.email ?? ''}
-              onChange={() => setMessage('')}
-              aria-invalid={Boolean(message) || undefined}
-              aria-describedby={message ? 'login-email-error' : undefined}
+              onChange={() => { setEmailError(''); setMessage('') }}
+              aria-invalid={Boolean(emailError) || undefined}
+              aria-describedby={emailError ? 'login-email-error' : undefined}
               required
             />
-            {message && (
+            {emailError && (
               <p id="login-email-error" className="ds-account-error" role="alert">
-                {message}
+                {emailError}
               </p>
             )}
           </div>
@@ -102,6 +104,8 @@ function Login() {
             />
             <Link className="ds-text-link" to="/forgot-password" state={accountState}>Forgot password?</Link>
           </div>
+
+          {message && <p className="ds-account-error" role="alert">{message}</p>}
 
           <div className="ds-account-actions">
             <button className="ds-button ds-button--primary" type="submit" disabled={submitting || demoBusy}>

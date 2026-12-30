@@ -73,9 +73,26 @@ test('a superseded Browse response cannot overwrite newer cached listing data', 
   oldRequest.abort()
   await searchListings({ search: 'new' })
   finishOldSearch(Response.json([outdated]))
-  await oldSearch
+  await assert.rejects(oldSearch, { name: 'AbortError' })
 
   assert.deepEqual(getListings().find(({ id }) => id === listing.id), listing)
+})
+
+test('superseded Browse searches abort the pending network request', async (t) => {
+  let networkSignal
+  t.mock.method(globalThis, 'fetch', (_path, { signal }) => {
+    networkSignal = signal
+    return new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+    })
+  })
+
+  const request = new AbortController()
+  const search = searchListings({ search: 'lamp', signal: request.signal })
+  request.abort()
+
+  assert.equal(networkSignal.aborted, true)
+  await assert.rejects(search, { name: 'AbortError' })
 })
 
 

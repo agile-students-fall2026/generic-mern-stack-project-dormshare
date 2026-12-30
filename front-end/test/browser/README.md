@@ -1,5 +1,18 @@
 # Browser regression checks
 
+## Launch polish and render recovery
+
+`npm --prefix front-end run test:polish` runs the real app against local synthetic
+fixtures. It checks route titles, calendar keyboard focus, sign-in failure states
+and recovery from an injected render failure. CI runs it in Chromium and Firefox.
+Use `DESKTOP_BROWSER` and `BROWSER_EXECUTABLE` as described below.
+
+The render test injects its failure through a test-only Vite transform. There is
+no crash trigger in the application or production build. It checks a safe error
+screen, focus, retained stored session, reload and marketplace navigation at
+1280px and 320px. The boundary handles React render and lifecycle errors; API
+failures still use their existing retry behavior.
+
 ## Desktop experience
 
 `desktop-experience.mjs` starts Vite and an isolated Express fixture API. It checks

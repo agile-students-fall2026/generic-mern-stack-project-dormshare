@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 import { BrowserRouter, Routes, Route, Link, useLocation } from 'react-router-dom'
 
 import Navbar from './components/Navbar'
+import RouteTitle from './components/RouteTitle.jsx'
 import MockData from './components/MockData'
 import SessionBoundary, { GuestOnly } from './components/SessionBoundary.jsx'
 import SavedItemsProvider from './context/SavedItemsProvider.jsx'
@@ -93,6 +94,7 @@ function PageContent({ children }) {
 function App() {
   return (
     <BrowserRouter>
+      <RouteTitle />
       <a href="#main-content" className="ds-skip-link">Skip to content</a>
       <Navbar />
 
