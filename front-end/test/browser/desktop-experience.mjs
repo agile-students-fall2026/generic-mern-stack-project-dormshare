@@ -197,6 +197,40 @@ try {
       assert.equal(await page.locator('.chat-sidebar').isVisible(), true)
       assert.equal(await page.locator('.chat-row[aria-current="true"]').count(), 1)
     }
+    if (width === 1280) {
+      // A preserved reference and send error must remain usable on short laptops.
+      const originalName = data.users[1].name
+      const originalTitle = data.listings[1].title
+      data.users[1].name = 'Jamie Christopher Bennett Williams Alexandra Morgan Rivera Chen Community Member'.padEnd(80, 's')
+      data.listings[1].title = 'Portable multimedia projector with adjustable stand and presentation accessories'.padEnd(80, 's')
+      await visit('/browse', '.ds-listing-card')
+      await page.evaluate(({ title }) => {
+        history.pushState({ usr: { entryId: 'crowded-desktop-regression', draftReference: {
+          type: 'listing', id: 2, available: true, title, href: '/browse/2',
+        } }, key: 'crowded-desktop-regression' }, '', '/inbox?conversation=1')
+        dispatchEvent(new PopStateEvent('popstate'))
+      }, { title: data.listings[1].title })
+      await page.locator('.chat-send .ds-message-reference').waitFor()
+      await page.route('**/api/conversations/1/messages', (route) => route.fulfill({
+        status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'Temporary send failure. Please try again.' }),
+      }))
+      await page.getByLabel('Message', { exact: true }).fill('Keep this draft after the failed send.')
+      await page.getByRole('button', { name: 'Send', exact: true }).click()
+      await page.getByRole('alert').filter({ hasText: 'Could not update this conversation.' }).waitFor()
+      assert.equal(await page.getByLabel('Message', { exact: true }).inputValue(), 'Keep this draft after the failed send.')
+      const footer = page.locator('.chat-thread-footer')
+      const footerBounds = await footer.boundingBox()
+      const panelBounds = await page.locator('.chat-workspace-panels').boundingBox()
+      assert.ok(footerBounds.y + footerBounds.height <= panelBounds.y + panelBounds.height + 1, 'crowded footer stays inside the panel')
+      assert.ok(await footer.evaluate((node) => node.scrollHeight > node.clientHeight), 'crowded footer has a scroll fallback')
+      for (const control of [page.getByLabel('Message', { exact: true }), page.getByRole('button', { name: 'Send', exact: true }), page.getByRole('link', { name: 'Report conversation', exact: true })]) {
+        await control.focus()
+        const bounds = await control.boundingBox()
+        assert.ok(bounds.y >= footerBounds.y - 1 && bounds.y + bounds.height <= footerBounds.y + footerBounds.height + 1, 'focused chat controls can be fully revealed')
+      }
+      data.users[1].name = originalName
+      data.listings[1].title = originalTitle
+    }
     await context.close()
   }
   assert.deepEqual(errors, [], 'React page errors')

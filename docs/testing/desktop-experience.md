@@ -37,6 +37,12 @@ filters, error retry, empty results, date estimates, authentication gates, brows
 history, responsive chat drafts and stale sidebar responses. Frontend unit tests,
 lint and production build are required alongside these browser checks.
 
+Independent reviews found that a long draft reference plus a failed send could
+clip controls in the fixed desktop chat panel. The header and footer now have
+scroll fallbacks. A regression at 1280×720 checks long names and titles, a pending
+offer, a retained reference, a failed send and keyboard access to the input, send
+button and report link.
+
 CI runs the main desktop suite in Chromium and Firefox on Linux. Install a browser
 and run it from the repository root:
 
