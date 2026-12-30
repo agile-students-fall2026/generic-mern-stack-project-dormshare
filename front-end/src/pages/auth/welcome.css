@@ -2,7 +2,27 @@
 .ds-welcome .ds-welcome-intro { max-width: 600px; }
 .ds-welcome .ds-welcome-actions { display: grid; gap: 12px; }
 .ds-welcome .ds-welcome-note { margin: 24px 0 0; }
+.ds-welcome .ds-welcome-eyebrow { color: var(--ds-violet); font-size: var(--ds-text-small); font-weight: 700; margin-bottom: 16px; }
+.ds-welcome-search { display: grid; gap: 8px; margin-top: 24px; }
+.ds-welcome-search > label { font-size: var(--ds-text-small); font-weight: 700; }
+.ds-welcome-search-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.ds-welcome-how { min-width: 0; border-top: 1px solid var(--ds-line); padding-top: 32px; }
+.ds-welcome-how ol { display: grid; gap: 20px; padding-inline-start: 24px; margin-block: 24px 0; }
+.ds-welcome-how li { min-width: 0; padding-inline-start: 4px; }
+.ds-welcome-how li::marker { color: var(--ds-violet); font-weight: 700; }
+.ds-welcome-how strong { display: block; margin-bottom: 8px; }
+.ds-welcome .ds-welcome-how p { max-width: 48ch; color: var(--ds-muted); font-size: var(--ds-text-small); margin: 0; }
 @media (min-width: 768px) {
-  .ds-account.ds-welcome { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); padding-block: 64px; gap: 48px; }
+  .ds-account.ds-welcome { grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr); padding-block: 48px; gap: 40px; }
   .ds-welcome .ds-account-surface { margin: 0; }
+  .ds-welcome-how { grid-column: 1 / -1; }
+  .ds-welcome-how ol { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; }
+}
+@media (min-width: 1024px) {
+  .ds-account.ds-welcome { grid-template-columns: minmax(0, 1.6fr) minmax(300px, 0.9fr); gap: 48px 64px; padding-block: 56px; }
+  .ds-welcome .ds-welcome-intro { max-width: 760px; }
+  .ds-welcome h1.ds-heading { max-width: 19ch; font-size: clamp(2.75rem, 4vw, 3.75rem); line-height: 1.08; }
+  .ds-welcome-intro > p:not(.ds-welcome-eyebrow) { max-width: 52ch; font-size: 1.125rem; }
+  .ds-welcome-search-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .ds-welcome .ds-account-surface { max-width: 440px; justify-self: end; padding: 32px; }
 }

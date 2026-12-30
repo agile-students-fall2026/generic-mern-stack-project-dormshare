@@ -8,7 +8,8 @@
     "build": "vite build",
     "lint": "eslint .",
     "test": "node --test test/*.test.js",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:desktop": "node test/browser/desktop-experience.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",
@@ -26,6 +27,7 @@
     "eslint-plugin-react-refresh": "^0.5.7",
     "globals": "^17.13.0",
     "tailwindcss": "^4.3.3",
-    "vite": "^8.3.4"
+    "vite": "^8.3.4",
+    "playwright": "1.66.1"
   }
 }

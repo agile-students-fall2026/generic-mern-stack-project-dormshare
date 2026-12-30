@@ -3,7 +3,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 24px;
-  margin-bottom: 32px;
+  margin-bottom: 24px;
 }
 
 .ds-page-intro {
@@ -21,12 +21,13 @@
   display: flex;
   align-items: flex-end;
   gap: 16px;
-  padding-bottom: 24px;
-  margin-bottom: 24px;
+  padding-bottom: 16px;
+  margin-bottom: 16px;
   border-bottom: 1px solid var(--ds-line);
 }
 
-.ds-discovery-filters label {
+.ds-discovery-filters label,
+.ds-discovery-control {
   display: grid;
   gap: 8px;
   min-width: 0;
@@ -58,13 +59,14 @@
 }
 
 .ds-discovery-filters select {
-  min-width: 190px;
+  width: 210px;
+  max-width: 100%;
 }
 
 .ds-result-count {
   color: var(--ds-muted);
   font-size: 14px;
-  margin: 0 0 20px;
+  margin: 0 0 12px;
 }
 
 .ds-catalog-grid,
@@ -85,8 +87,10 @@
 }
 
 .ds-listing-media {
+  display: block;
   position: relative;
   min-width: 0;
+  overflow: hidden;
   background: #f3eef7;
 }
 
@@ -97,6 +101,17 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
+  transition: transform 180ms ease;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .ds-listing-media:hover img {
+    transform: scale(1.035);
+  }
+}
+
+.ds-discovery .ds-listing-media:focus-visible {
+  outline-offset: -4px;
 }
 
 .ds-listing-content {
@@ -109,7 +124,7 @@
 }
 
 .ds-listing-content h2 {
-  font-size: 20px;
+  font-size: 19px;
   line-height: 1.3;
   margin: 0;
 }
@@ -155,6 +170,7 @@
 .ds-listing-price {
   color: var(--ds-violet);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   font-size: 18px;
 }
 
@@ -225,7 +241,7 @@
   }
 
   .ds-listing-media {
-    aspect-ratio: 3 / 2;
+    aspect-ratio: 16 / 9;
   }
 
   .ds-listing-content {
@@ -239,6 +255,13 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
+}
+
+@media (min-width: 1440px) {
+  .ds-catalog-grid,
+  .ds-catalog-skeleton {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 767px) {
@@ -258,7 +281,7 @@
 
   .ds-discovery-filters {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
 
@@ -267,10 +290,13 @@
   }
 
   .ds-discovery-filters select {
+    width: 100%;
     min-width: 0;
   }
 
   .ds-discovery-filters > .ds-button {
+    grid-column: 1 / -1;
+    justify-self: start;
     padding-inline: 12px;
   }
 

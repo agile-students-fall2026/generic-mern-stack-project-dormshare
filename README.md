@@ -22,6 +22,8 @@ Screenshots show the real React application running against isolated synthetic d
 
 More views: [welcome](docs/screenshots/welcome-desktop.png), [booking summary](docs/screenshots/booking-summary-desktop.png) and [chat offers](docs/screenshots/conversation-offer-desktop.png).
 
+The desktop layout uses a wider catalog, visible search and sorting, a rental panel beside item details, and a conversation list beside the selected chat. Navigation stays available while scrolling. Reading pages and forms keep a comfortable width. The same workflows adapt to smaller screens. See [listing management](docs/screenshots/my-listings-desktop.png) and [item requests](docs/screenshots/requests-desktop.png) for more desktop views.
+
 ## What you can do
 
 - **Discover items:** Search and filter public listings, inspect details and check date availability.
@@ -106,12 +108,14 @@ npm --prefix back-end run test:coverage
 npm --prefix front-end test
 npm --prefix front-end run lint
 npm --prefix front-end run build
+npx --prefix front-end playwright install chromium
+npm --prefix front-end run test:desktop
 node --test deploy/test/*.test.cjs
 ```
 
-[GitHub Actions](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/workflows/ci.yml) runs backend tests, frontend lint and tests, a production build, deployment script checks and a Docker image build. Render waits for passing CI before deploying `master`.
+[GitHub Actions](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/workflows/ci.yml) runs backend tests, frontend lint and tests, a production build, Chromium and Firefox browser checks, deployment script checks and a Docker image build. Render waits for passing CI before deploying `master`.
 
-The test suite covers public access, protected actions, account verification, recovery, ownership, listing persistence, availability, booking state changes, offers, handoffs, messaging, notifications, reviews and photo storage failures. CI also checks dependency advisories and runs a pinned, redacted scan of committed history. The [quality and security audit](docs/testing/quality-audit.md) records tested workflows, fixes and remaining verification limits. See the [frontend guide](front-end/README.md) for optional browser checks, and the [backend guide](back-end/README.md) for isolated Atlas checks.
+The test suite covers public access, protected actions, account verification, recovery, ownership, listing persistence, availability, booking state changes, offers, handoffs, messaging, notifications, reviews and photo storage failures. CI also checks dependency advisories and runs a pinned, redacted scan of committed history. The [quality and security audit](docs/testing/quality-audit.md) and [desktop verification report](docs/testing/desktop-experience.md) record tested workflows and remaining verification limits. See the [frontend guide](front-end/README.md) for additional browser checks, and the [backend guide](back-end/README.md) for isolated Atlas checks.
 
 ## Explore the repository
 

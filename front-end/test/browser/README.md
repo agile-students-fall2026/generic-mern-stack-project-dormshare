@@ -1,4 +1,32 @@
-# Optional mobile browser regression
+# Browser regression checks
+
+## Desktop experience
+
+`desktop-experience.mjs` starts Vite and an isolated Express fixture API. It checks
+162 route and viewport combinations, plus search, keyboard navigation, focus,
+messaging, scrolling and dialogs. It uses synthetic data and blocks external
+requests. It requires no database, provider credentials or production build.
+
+From the repository root, after installing both applications:
+
+```sh
+npx --prefix front-end playwright install chromium
+npm --prefix front-end run test:desktop
+```
+
+CI runs the suite with Chromium and Firefox on Linux. To use Firefox locally,
+install it with `npx --prefix front-end playwright install firefox` and run
+`DESKTOP_BROWSER=firefox npm --prefix front-end run test:desktop`.
+
+Optional variables include `SCREENSHOT_DIR` for screenshots, `DESKTOP_METRICS` for
+a JSON report, `PLAYWRIGHT_MODULE` for a separate Playwright install, and
+`BROWSER_EXECUTABLE` for a compatible browser executable. The coverage and limits
+are described in [the desktop report](../../../docs/testing/desktop-experience.md).
+
+`desktop-inbox.mjs` covers split messaging, history, stale sidebar responses,
+drafts and responsive transitions. `scripts/desktop-marketplace.browser.mjs`
+covers sorting, empty and failed results, item dates and authentication gates.
+These focused checks also use local fixtures and can use `PLAYWRIGHT_MODULE`.
 
 ## Unread navigation (#298)
 
@@ -19,7 +47,8 @@ also apply to this script.
 
 `mobile-focus.mjs` starts the real app and Express API with synthetic fixtures. It needs no Mockaroo key or live records. It checks native Tab and Shift+Tab through six affected views at 320 by 500, 390 by 500, and 320 by 203px. A focused control must have a visible portion above the fixed phone bar.
 
-Install Playwright outside the project if it is not already available:
+The main desktop suite uses the pinned project dependency. Older scripts can
+also use a separate Playwright installation:
 
 ```sh
 npm install --prefix /tmp/dormshare-browser playwright

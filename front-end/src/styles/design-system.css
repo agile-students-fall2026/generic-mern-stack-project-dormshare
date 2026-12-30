@@ -34,6 +34,7 @@
   --ds-reading-width: 720px;
   --ds-gutter: 16px;
   --ds-nav-height: 5.5rem;
+  --ds-top-nav-height: 0px;
   --ds-layer-navigation: 20;
   --ds-layer-modal: 30;
 }
@@ -221,6 +222,17 @@ body {
 @media (min-width: 1024px) {
   :root {
     --ds-gutter: 32px;
+    --ds-top-nav-height: 80px;
+  }
+
+  html {
+    scroll-padding-block-start: var(--ds-top-nav-height);
+  }
+}
+
+@media (min-width: 1440px) {
+  :root {
+    --ds-page-width: 1392px;
   }
 }
 

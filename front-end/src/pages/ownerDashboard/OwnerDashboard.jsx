@@ -5,6 +5,7 @@ import StatusBadge from '../../components/StatusBadge.jsx'
 import { rentalStatuses } from '../../data/options.js'
 import { getOwnerDashboard } from '../../services/ownerDashboard.js'
 import '../../styles/management.css'
+import '../dashboard.css'
 
 function formatStatus(status) {
   return status.replace(/_/g, ' ')
@@ -39,7 +40,7 @@ function OwnerDashboard() {
   const hasFilters = rentalSearch !== '' || rentalStatus !== 'all'
 
   return (
-    <main className="ds-page ds-management">
+    <main className="ds-page ds-management ds-dashboard ds-dashboard--owner">
       <ActivityTabs />
       <header className="ds-management-header">
         <div className="ds-page-intro">
@@ -64,7 +65,7 @@ function OwnerDashboard() {
         </article>
       </section>}
 
-      <section className="ds-management-section" aria-labelledby="owner-rental-activity-heading">
+      <section className="ds-management-section dashboard-activity" aria-labelledby="owner-rental-activity-heading">
         <h2 id="owner-rental-activity-heading">Rental activity</h2>
 
         <div className="ds-management-filters">
@@ -135,8 +136,14 @@ function OwnerDashboard() {
                   <div>
                     <h3>{rental.listingTitle}</h3>
                     <p>Borrower: {rental.borrowerName}</p>
-                    <p className="ds-management-meta">{rental.startDate} to {rental.endDate}</p>
-                    <p>Total: ${rental.totalPrice.toFixed(2)}</p>
+                  </div>
+                  <div className="dashboard-rental-period">
+                    <span className="dashboard-detail-label">Rental dates</span>
+                    <p>{rental.startDate} to {rental.endDate}</p>
+                  </div>
+                  <div className="dashboard-rental-total">
+                    <span className="dashboard-detail-label">Total</span>
+                    <p>${rental.totalPrice.toFixed(2)}</p>
                   </div>
                   <StatusBadge status={rental.status} />
                   <Link className="ds-text-link" to={`/bookings/${rental.id}`}>View booking</Link>

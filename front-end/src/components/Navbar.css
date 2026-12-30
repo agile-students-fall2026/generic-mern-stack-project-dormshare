@@ -250,8 +250,14 @@
 }
 
 @media (min-width: 1024px) {
+  .ds-navbar {
+    position: sticky;
+    top: 0;
+    z-index: var(--ds-layer-navigation);
+  }
+
   .ds-navbar-inner {
-    min-height: 88px;
+    min-height: var(--ds-top-nav-height);
   }
 
   .ds-desktop-nav {
