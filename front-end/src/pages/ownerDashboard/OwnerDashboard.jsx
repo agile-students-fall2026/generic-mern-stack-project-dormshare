@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import ActivityTabs from '../../components/ActivityTabs.jsx'
 import StatusBadge from '../../components/StatusBadge.jsx'
 import { rentalStatuses } from '../../data/options.js'
+import { displayStatus, formatDate } from '../../services/bookings.js'
 import { getOwnerDashboard } from '../../services/ownerDashboard.js'
 import '../../styles/management.css'
 import '../dashboard.css'
@@ -94,7 +95,7 @@ function OwnerDashboard() {
               }}
             >
               <option value="all">All</option>
-              {rentalStatuses.map((status) => (
+              {[...rentalStatuses, 'overdue'].map((status) => (
                 <option key={status} value={status}>
                   {formatStatus(status)}
                 </option>
@@ -139,13 +140,13 @@ function OwnerDashboard() {
                   </div>
                   <div className="dashboard-rental-period">
                     <span className="dashboard-detail-label">Rental dates</span>
-                    <p>{rental.startDate} to {rental.endDate}</p>
+                    <p>{formatDate(rental.startDate)} to {formatDate(rental.endDate)}</p>
                   </div>
                   <div className="dashboard-rental-total">
                     <span className="dashboard-detail-label">Total</span>
                     <p>${rental.totalPrice.toFixed(2)}</p>
                   </div>
-                  <StatusBadge status={rental.status} />
+                  <StatusBadge status={rental.displayStatus ?? displayStatus(rental)} />
                   <Link className="ds-text-link" to={`/bookings/${rental.id}`}>View booking</Link>
                 </article>
               ))}

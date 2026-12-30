@@ -81,9 +81,10 @@ try {
       ['Sign in to message', '/browse/2'],
       ['Sign in to report this listing', '/report?listingId=2'],
     ]) {
+      const expectedDestination = label === 'Sign in to report this listing' ? destination : new URL(page.url()).pathname + new URL(page.url()).search
       await page.getByRole('link', { name: label, exact: true }).click()
       await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor()
-      assert.equal(await page.evaluate(() => history.state.usr.from), destination)
+      assert.equal(await page.evaluate(() => history.state.usr.from), expectedDestination)
       await visit('/browse/2')
     }
     await page.getByLabel('Pickup date', { exact: true }).fill('2030-03-01')

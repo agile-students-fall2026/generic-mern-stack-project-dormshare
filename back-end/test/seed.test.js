@@ -75,6 +75,23 @@ describe("Demo fixture validation and mapping (#199)", () => {
     assert.throws(() => prepareFixtures(fixtures), SeedError);
   });
 
+  it("validates explicit source requests on counter offers", () => {
+    const fixtures = offerFixtures();
+    fixtures.conversations[0].messages[1].sourceRequestId = 102;
+    const prepared = prepareFixtures(fixtures);
+    assert.equal(prepared.messages[1].sourceRequestId, 102);
+    fixtures.conversations[0].messages[1].sourceRequestId = 101;
+    assert.throws(() => prepareFixtures(fixtures), SeedError);
+  });
+
+  it("accepts an extension closed by a completed return and rejects it on an active rental", () => {
+    const fixtures = demoFixtures();
+    fixtures.rentals[0].extensionRequest = { newEndDate: "2026-11-05", status: "cancelled", resolvedAt: "2026-11-03T09:00:00Z" };
+    assert.equal(prepareFixtures(fixtures).rentals[0].extensionRequest.status, "cancelled");
+    fixtures.rentals[0].status = "active";
+    assert.throws(() => prepareFixtures(fixtures), SeedError);
+  });
+
   it("validates embedded extension and pickup/return records rather than accepting opaque objects", () => {
     const fixtures = demoFixtures();
     fixtures.rentals[0].extensionRequest = { newEndDate: "2026-11-03", status: "approved" };

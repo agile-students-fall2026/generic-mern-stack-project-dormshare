@@ -64,14 +64,14 @@ function mockChats(store) {
       return message;
     },
     // A new offer replaces any offer that is still waiting for an answer.
-    async addOffer(conversation, senderId, { totalPrice, startDate, endDate }, { reference } = {}) {
+    async addOffer(conversation, senderId, { totalPrice, startDate, endDate, sourceRequestId }, { reference } = {}) {
       const data = await load();
       for (const message of conversation.messages) {
         if (message.type === "offer" && message.status === "pending") message.status = "countered";
       }
       const offer = {
         id: nextMessageId(data.conversations), senderId, type: "offer",
-        totalPrice, startDate, endDate, status: "pending", sentAt: now(), ...(reference ? { reference } : {}),
+        totalPrice, startDate, endDate, ...(sourceRequestId ? { sourceRequestId } : {}), status: "pending", sentAt: now(), ...(reference ? { reference } : {}),
       };
       conversation.messages.push(offer);
       return offer;
@@ -155,7 +155,7 @@ function databaseChats({ connection, models, allocateId }) {
     // so a failure can't leave the chat with no pending offer. Updating the
     // conversation first makes two offers sent at the same moment conflict, and the
     // retried one then counters the other, so only one offer stays pending.
-    async addOffer(conversation, senderId, { totalPrice, startDate, endDate }, { session: callerSession, reference } = {}) {
+    async addOffer(conversation, senderId, { totalPrice, startDate, endDate, sourceRequestId }, { session: callerSession, reference } = {}) {
       const send = async (session) => {
         await Conversation.updateOne({ id: conversation.id }, { $set: { updatedAt: new Date() } }, { session });
         await Message.updateMany(
@@ -165,7 +165,7 @@ function databaseChats({ connection, models, allocateId }) {
         );
         const [created] = await Message.create([{
           id: await allocateId("message", { session }), conversationId: conversation.id, senderId,
-          type: "offer", totalPrice, startDate, endDate, status: "pending", sentAt: now(), ...(reference ? { reference } : {}),
+          type: "offer", totalPrice, startDate, endDate, ...(sourceRequestId ? { sourceRequestId } : {}), status: "pending", sentAt: now(), ...(reference ? { reference } : {}),
         }], { session });
         return publicMessage(created.toObject());
       };

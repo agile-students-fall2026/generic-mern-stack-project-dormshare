@@ -188,7 +188,7 @@ function BookingSummary({ bookingId }) {
           </Link>
         )}
 
-        <MessageButton listingId={booking.listingId} participantId={isOwner ? booking.borrowerId : booking.ownerId}>
+        <MessageButton listingId={booking.listingId} participantId={isOwner ? booking.borrowerId : booking.ownerId} sourceRequestId={booking.status === 'requested' ? booking.id : undefined}>
           Message {isOwner ? 'borrower' : 'owner'}
         </MessageButton>
 

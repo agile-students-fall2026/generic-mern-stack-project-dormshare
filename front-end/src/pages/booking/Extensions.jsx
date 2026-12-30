@@ -86,6 +86,7 @@ function ExtensionPage({ bookingId }) {
       <p className="booking-note">
         {request?.status === 'approved' && `Extension approved. New return date: ${formatDate(booking.endDate)}. `}
         {request?.status === 'declined' && 'Extension declined. '}
+        {request?.status === 'cancelled' && 'The extension request was closed when the item was returned. '}
         {booking.status !== 'active' && 'Extensions can only be requested for active rentals.'}
       </p>
     )

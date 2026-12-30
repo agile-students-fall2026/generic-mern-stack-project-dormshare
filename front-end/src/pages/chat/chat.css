@@ -311,6 +311,19 @@
   font-size: 13px;
 }
 
+.ds-messages .chat-draft-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  font-size: 13px;
+}
+
+.ds-messages .chat-draft-tools p {
+  flex: 1 1 260px;
+}
+
 .ds-messages .chat-history-empty {
   margin: auto;
   padding: 24px;

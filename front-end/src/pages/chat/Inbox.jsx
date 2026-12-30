@@ -46,7 +46,7 @@ function Inbox() {
       <div className="chat-workspace-panels">
         {(desktop || !conversationId) && <ConversationList selectedId={conversationId} />}
         {conversationId ? (
-          <Conversation key={`${conversationId}:${location.state?.entryId ?? 'messages'}`} conversationId={conversationId} initialReference={location.state?.draftReference ?? null} />
+          <Conversation key={`${conversationId}:${location.state?.entryId ?? 'messages'}`} conversationId={conversationId} sourceRequestId={searchParams.get('request')} initialReference={location.state?.draftReference ?? null} />
         ) : desktop && (
           <section className="chat-thread chat-thread--empty" aria-label="Conversation">
             <div>

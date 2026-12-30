@@ -1,7 +1,7 @@
 import { rangeUnavailable } from '../../../../shared/availability.mjs'
 import { AvailabilityCalendar } from '../../components/AvailabilityCalendar.jsx'
 import { useListingAvailability } from '../../hooks/useListingAvailability.js'
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   getUser,
@@ -11,7 +11,7 @@ import { cacheListing } from '../../services/mockDataService.js'
 import { getPublicListing } from '../../services/publicListings.js'
 import SaveListingButton, { SavedItemsStatus } from '../../components/SaveListingButton.jsx'
 import { AuthContext } from '../../context/AuthContext'
-import { safeReturnPath } from '../../context/returnTo.js'
+import { browseReturnPath, listingDateDraft, listingDetailsPath } from './listingNavigation.js'
 import Icon from '../../components/Icon.jsx'
 import MessageButton from '../../components/MessageButton.jsx'
 import OwnerRating from '../../components/OwnerRating.jsx'
@@ -77,10 +77,16 @@ function ListingDetails({ listing }) {
   const navigate = useNavigate()
   const location = useLocation()
   const { currentUser } = useContext(AuthContext)
-  const requestedBrowsePath = safeReturnPath(location.state?.browseFrom)
-  const browsePath = requestedBrowsePath && new URL(requestedBrowsePath, 'https://dormshare.invalid').pathname === '/browse' ? requestedBrowsePath : '/browse'
-  const [startDate, setStartDate] = useState('')
-  const [endDate, setEndDate] = useState('')
+  const browsePath = browseReturnPath(new URLSearchParams(location.search).get('browseFrom')) ?? browseReturnPath(location.state?.browseFrom) ?? '/browse'
+  // Local updates keep calendar focus immediate. Write the URL before painting the draft.
+  const [draft, setDraft] = useState(() => listingDateDraft(location.search))
+  const { startDate, endDate } = draft
+  const itemPath = listingDetailsPath(listing.id, { startDate, endDate, browseFrom: browsePath })
+  useLayoutEffect(() => {
+    if (`${location.pathname}${location.search}` !== itemPath) {
+      navigate(itemPath, { replace: true, state: location.state })
+    }
+  }, [itemPath, location.pathname, location.search, location.state, navigate])
   const [error, setError] = useState('')
   const owner = getUser(listing.ownerId)
   const isOwnListing = Boolean(currentUser && String(listing.ownerId) === String(currentUser.id))
@@ -98,13 +104,19 @@ function ListingDetails({ listing }) {
 
   const pickupInvalid = Boolean(error && (!startDate || startDate < todayString))
   const returnInvalid = Boolean(error && (!endDate || (startDate && endDate <= startDate)))
+  const unavailableRange = Boolean(startDate && endDate && rangeUnavailable(availability.ranges, startDate, endDate))
+
+  function changeDates(dates) {
+    setDraft((current) => ({ ...current, ...dates }))
+    setError('')
+  }
 
   function handleRequest(event) {
     event.preventDefault()
 
-    if (!currentUser) {
-      const dates = startDate && endDate ? `?${new URLSearchParams({ start: startDate, end: endDate })}` : ''
-      navigate('/login', { state: { from: `/listings/${listing.id}/request${dates}`, reason: 'request a rental' } })
+    // A complete guest selection must be usable before sending someone through sign-in.
+    if (!currentUser && !startDate && !endDate) {
+      navigate('/login', { state: { from: `/listings/${listing.id}/request`, reason: 'request a rental' } })
       return
     }
 
@@ -127,7 +139,12 @@ function ListingDetails({ listing }) {
       return
     }
 
-    if (!availability.ready || rangeUnavailable(availability.ranges, startDate, endDate)) {
+    if (!availability.ready) {
+      setError(availability.error ? 'Could not check availability. Retry the check before continuing.' : 'Wait for the availability check before continuing.')
+      return
+    }
+
+    if (rangeUnavailable(availability.ranges, startDate, endDate)) {
       setError('Those dates are unavailable. Choose a different range or retry availability.')
       return
     }
@@ -138,7 +155,9 @@ function ListingDetails({ listing }) {
       end: endDate,
     })
 
-    navigate(`/listings/${listing.id}/request?${query.toString()}`)
+    const destination = `/listings/${listing.id}/request?${query.toString()}`
+    if (!currentUser) navigate('/login', { state: { from: destination, reason: 'request a rental' } })
+    else navigate(destination)
   }
 
   return (
@@ -165,7 +184,7 @@ function ListingDetails({ listing }) {
             <span className="ds-owner-icon"><Icon name="profile" size={22} /></span>
             <div className="ds-item-owner-text">
               <p>Listed by <strong>{listing.ownerName ?? owner?.name ?? 'Community member'}</strong></p>
-              <OwnerRating userId={listing.ownerId} />
+              <OwnerRating userId={listing.ownerId} itemFrom={itemPath} />
             </div>
           </div>
 
@@ -213,8 +232,7 @@ function ListingDetails({ listing }) {
                       aria-invalid={pickupInvalid || undefined}
                       aria-describedby={pickupInvalid ? 'rental-dates-error' : undefined}
                       onChange={(event) => {
-                        setStartDate(event.target.value)
-                        setError('')
+                        changeDates({ startDate: event.target.value, endDate })
                       }}
                     />
                   </label>
@@ -230,8 +248,7 @@ function ListingDetails({ listing }) {
                       aria-invalid={returnInvalid || undefined}
                       aria-describedby={returnInvalid ? 'rental-dates-error' : undefined}
                       onChange={(event) => {
-                        setEndDate(event.target.value)
-                        setError('')
+                        changeDates({ startDate, endDate: event.target.value })
                       }}
                     />
                   </label>
@@ -240,7 +257,7 @@ function ListingDetails({ listing }) {
                 <details className="ds-rental-calendar">
                   <summary>Check calendar availability</summary>
                   <AvailabilityCalendar availability={availability} startDate={startDate} endDate={endDate}
-                    onChange={(dates) => { setStartDate(dates.startDate); setEndDate(dates.endDate); setError('') }} />
+                    onChange={changeDates} />
                 </details>
                 {availability.error && <p className="ds-date-error ds-rental-availability-state" role="alert">Could not check availability. <button type="button" className="ds-text-link" onClick={availability.retry}>Retry availability</button></p>}
                 {!availability.ready && !availability.error && <p className="ds-rental-note ds-rental-availability-state" role="status">Checking available dates...</p>}
@@ -252,7 +269,7 @@ function ListingDetails({ listing }) {
                 )}
                 {startDate && endDate && rangeUnavailable(availability.ranges, startDate, endDate) && <p className="ds-date-error" role="alert">Those dates are unavailable. Choose a different range.</p>}
                 {error && <p className="ds-date-error" id="rental-dates-error" role="alert">{error}</p>}
-                <button className="ds-button ds-button--primary" type="submit" disabled={Boolean(currentUser) && (!availability.ready || (Boolean(startDate && endDate) && rangeUnavailable(availability.ranges, startDate, endDate)))} formNoValidate={!currentUser}>{currentUser ? 'Request rental' : 'Sign in to request rental'}</button>
+                <button className="ds-button ds-button--primary" type="submit" disabled={unavailableRange || (Boolean(currentUser) && !availability.ready)} formNoValidate={!currentUser}>{currentUser ? 'Request rental' : 'Sign in to request rental'}</button>
                 <p className="ds-rental-note">Payment is arranged directly with the owner.</p>
               </form>
               <Link className="ds-text-link ds-report-link" to={currentUser ? `/report?listingId=${listing.id}` : '/login'} state={currentUser ? undefined : { from: `/report?listingId=${listing.id}`, reason: 'report a listing' }}>{currentUser ? 'Report this listing' : 'Sign in to report this listing'}</Link>

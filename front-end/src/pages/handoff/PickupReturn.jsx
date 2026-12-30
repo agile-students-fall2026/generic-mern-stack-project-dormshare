@@ -80,6 +80,9 @@ function Handoff({ rentalId }) {
     body = (
       <>
         <CheckSummary title="Pickup check" check={booking.pickupCheck} />
+        {booking.extensionRequest?.status === 'pending' && <p className="booking-note">
+          Confirming return will close the pending extension request. The agreed price stays the same.
+        </p>}
         <HandoffCheckForm
           conditionLabel="Condition of the item returned"
           accessoriesLabel="All accessories were returned"

@@ -1,5 +1,30 @@
 # Browser regression checks
 
+## Complete usability journeys
+
+Build the frontend, then run `npm --prefix front-end run test:usability` from the
+repository root. The suite uses synthetic local accounts and Express stores. CI
+runs Chromium and Firefox. It covers guest date and review detours, listing work
+protection, unsent chat drafts, counter offers, pending-extension returns and
+overdue Lending filters. `DESKTOP_BROWSER` selects the engine and
+`BROWSER_EXECUTABLE` optionally selects a compatible executable.
+
+The lifecycle fixture serves the production build, while the other checks use
+Vite. No live email, Atlas or provider credentials are needed. Chat text drafts
+remain in page memory, are scoped to the current account, and are cleared by
+reload or sign-out. They are not stored in localStorage or sessionStorage.
+
+## Guest rental intent
+
+`guest-intent.mjs` runs local synthetic accounts at 1280, 390 and 320 pixels. It
+checks selected dates through Save signup and Message sign-in, filtered browse
+context through owner reputation and reload, blocked guest ranges, and typed
+calendar dates with manual month navigation. It blocks external requests and
+requires no provider credentials or database.
+
+Run `node front-end/test/browser/guest-intent.mjs` from the repository root.
+`DESKTOP_BROWSER`, `BROWSER_EXECUTABLE` and `PLAYWRIGHT_MODULE` work as below.
+
 ## Launch polish and render recovery
 
 `npm --prefix front-end run test:polish` runs the real app against local synthetic

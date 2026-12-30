@@ -131,4 +131,37 @@ describe("Handoff routes on the database path (#209)", () => {
     expect(stored()).to.include({ status: "extension_requested" });
     expect(stored()).to.not.have.property("returnCheck");
   });
+  it("closes a pending extension on return without changing agreed dates, price or pickup", async () => {
+    const pickupCheck = { ...good, confirmedBy: "student-2", confirmedAt: "2030-01-01T09:00:00.000Z" };
+    Booking.rows.push(booking({ status: "extension_requested", pickupCheck, extensionSequence: 2,
+      extensionRequest: { newEndDate: "2030-01-08", status: "pending" } }));
+    const returned = await api("POST", "/10/return", good, "owner-1");
+    expect(returned.status).to.equal(200);
+    expect(stored()).to.include({ status: "completed", endDate: "2030-01-03", totalPrice: 10, extensionSequence: 2 });
+    expect(stored().pickupCheck).to.deep.equal(pickupCheck);
+    expect(stored().extensionRequest).to.include({ newEndDate: "2030-01-08", status: "cancelled" });
+    expect(Date.parse(stored().extensionRequest.resolvedAt)).to.not.be.NaN;
+    const snapshot = structuredClone(stored());
+    expect((await api("POST", "/10/return", good, "owner-1")).status).to.equal(409);
+    for (const approve of [true, false]) {
+      const response = await fetch(`${server.baseUrl}/api/bookings/10/extensions`, {
+        method: "PATCH", headers: { authorization: `Bearer ${tokens["owner-1"]}`, "content-type": "application/json" },
+        body: JSON.stringify({ approve }),
+      });
+      expect(response.status).to.equal(409);
+    }
+    expect(stored()).to.deep.equal(snapshot);
+  });
+
+  it("does not replace a newer pending extension cycle with a delayed return", async () => {
+    Booking.rows.push(booking({ status: "extension_requested", extensionSequence: 1,
+      pickupCheck: { ...good, confirmedBy: "student-2", confirmedAt: "2030-01-01T09:00:00.000Z" },
+      extensionRequest: { newEndDate: "2030-01-05", status: "pending" } }));
+    Booking.beforeNextUpdate(() => Object.assign(stored(), { extensionSequence: 2,
+      extensionRequest: { newEndDate: "2030-01-08", status: "pending" } }));
+    expect((await api("POST", "/10/return", good, "owner-1")).status).to.equal(409);
+    expect(stored().extensionRequest).to.deep.equal({ newEndDate: "2030-01-08", status: "pending" });
+    expect(stored()).to.not.have.property("returnCheck");
+  });
+
 });

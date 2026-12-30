@@ -79,11 +79,29 @@ function handoffStep({ actor, actorError, from, to, field, verb }) {
 
     if (error) return fail(response, 400, error);
     if (!sameId(rental[actor], currentUserId)) return fail(response, 403, actorError);
-    if (rental.status !== from) return fail(response, 409, `A ${rental.status} booking cannot be ${verb}.`);
+    const allowed = Array.isArray(from) ? from : [from];
+    if (!allowed.includes(rental.status)) return fail(response, 409, `A ${rental.status} booking cannot be ${verb}.`);
 
     // Conditional on the status and on no check being recorded yet, so only one of
     // two confirmations at the same moment is saved; the other gets 409.
-    const updated = await bookings.transition(rental, from, { status: to, [field]: check }, { [field]: null });
+    const updated = await bookings.holdingDates(rental.listingId, async (store) => {
+      const current = await store.find(rental.id);
+      if (!current || !allowed.includes(current.status)) return null;
+      return store.transition(current, current.status, {
+        status: to, [field]: check,
+        ...(field === "returnCheck" && current.extensionRequest?.status === "pending"
+          ? { extensionRequest: { newEndDate: current.extensionRequest.newEndDate, status: "cancelled" } }
+          : {}),
+      }, {
+        [field]: null,
+        // A delayed return must not overwrite a newer extension cycle that has
+        // reached the same workflow status since this read.
+        ...(field === "returnCheck" ? {
+          extensionSequence: current.extensionSequence ?? null,
+          endDate: current.endDate, totalPrice: current.totalPrice,
+        } : {}),
+      });
+    });
     if (!updated) {
       const current = await bookings.find(rental.id);
       return fail(response, 409, `A ${current?.status ?? "changed"} booking cannot be ${verb}.`);
@@ -98,8 +116,8 @@ handoffRouter.post("/:rentalId/pickup", handoffStep({
   from: "confirmed", to: "active", field: "pickupCheck", verb: "picked up",
 }));
 
-// Owner confirms the return: active -> completed.
+// Owner confirms return from active or a pending extension, closing that request.
 handoffRouter.post("/:rentalId/return", handoffStep({
   actor: "ownerId", actorError: "Only the owner can confirm the return.",
-  from: "active", to: "completed", field: "returnCheck", verb: "returned",
+  from: ["active", "extension_requested"], to: "completed", field: "returnCheck", verb: "returned",
 }));

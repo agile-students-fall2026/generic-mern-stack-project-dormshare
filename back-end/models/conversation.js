@@ -63,12 +63,14 @@ export const messageSchema = new Schema({
   endDate: { ...calendarDate, required: isOffer },
   status: { type: String, enum: ["pending", "countered", "accepted", "declined"], required: isOffer },
   bookingId: { ...positiveId },
+  // A counter offer can confirm this exact pending date request in place.
+  sourceRequestId: { ...positiveId, immutable: true },
   sentAt: { type: String, required: true, immutable: true, validate: { validator: isoTime, message: "Must be an ISO time." } },
 }, { id: false, bufferCommands: false, toJSON: hide("conversationId") });
 
 messageSchema.pre("validate", function () {
   if (this.type === "text") {
-    for (const key of ["totalPrice", "startDate", "endDate", "status", "bookingId"]) {
+    for (const key of ["totalPrice", "startDate", "endDate", "status", "bookingId", "sourceRequestId"]) {
       if (this.get(key) != null) this.invalidate(key, "Text messages cannot have offer fields.");
     }
   } else if (this.type === "offer") {

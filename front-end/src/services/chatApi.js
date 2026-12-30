@@ -66,8 +66,8 @@ export async function sendChatMessage(id, text, reference) {
 }
 
 // A new offer marks any pending offer as countered, matching the server.
-export async function sendChatOffer(id, { totalPrice, startDate, endDate }, reference) {
-  const offer = await api(`${path(id)}/offers`, { method: 'POST', body: { totalPrice, startDate, endDate, reference: sourceIdentity(reference) } })
+export async function sendChatOffer(id, { totalPrice, startDate, endDate, sourceRequestId }, reference) {
+  const offer = await api(`${path(id)}/offers`, { method: 'POST', body: { totalPrice, startDate, endDate, ...(sourceRequestId !== undefined ? { sourceRequestId } : {}), reference: sourceIdentity(reference) } })
   return reloadAfterChange(id, (conversation) => ({
     ...conversation,
     messages: [

@@ -165,6 +165,9 @@ jobs:
       - name: Install browser and system dependencies
         run: npx playwright install --with-deps ${{ matrix.browser }}
         working-directory: front-end
+      - name: Build frontend for lifecycle fixtures
+        run: npm run build
+        working-directory: front-end
       - name: Check desktop layouts and interactions
         run: npm run test:desktop
         working-directory: front-end
@@ -172,6 +175,11 @@ jobs:
           DESKTOP_BROWSER: ${{ matrix.browser }}
       - name: Check launch polish and render recovery
         run: npm run test:polish
+        working-directory: front-end
+        env:
+          DESKTOP_BROWSER: ${{ matrix.browser }}
+      - name: Check complete usability journeys
+        run: npm run test:usability
         working-directory: front-end
         env:
           DESKTOP_BROWSER: ${{ matrix.browser }}
