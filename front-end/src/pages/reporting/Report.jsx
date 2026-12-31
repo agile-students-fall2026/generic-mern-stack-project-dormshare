@@ -146,6 +146,8 @@ function ReportForm({ searchParams }) {
           <p className="trust-meta" id="report-description-help">Describe what happened in up to 2,000 characters.</p>
         </div>
 
+        <p className="trust-meta">This portfolio app records reports but has no active moderation service. Do not expect a review or response.</p>
+
         <p className="trust-meta">Include relevant dates and messages in your description. Image attachments are not supported.</p>
 
         <button type="submit" className="ds-button ds-button--primary" disabled={submitting}>

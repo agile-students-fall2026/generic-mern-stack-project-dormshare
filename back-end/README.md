@@ -75,6 +75,20 @@ All routes use `/api`. See the route modules for current schemas and error respo
 
 The privacy-scoped `/mock-data` bootstrap supports remaining shared client readers. Anonymous callers receive public users and published listings with empty private arrays. Signed-in callers receive only permitted private data and references. It is not a production mock-data fallback.
 
+### Permanent listing deletion
+
+`DELETE /api/listings/:id` permanently removes a draft, paused or published listing owned by the signed-in user.
+
+| Status | Meaning |
+| --- | --- |
+| `204` | Listing removed, with no response body |
+| `401` | No valid session |
+| `403` | The listing belongs to another owner |
+| `404` | Missing listing or invalid identifier |
+| `409` | A requested, confirmed, active or extension-requested rental must be resolved first |
+
+Deletion shares the listing transaction lock with rental creation and offer acceptance. Completed, declined and cancelled rentals do not block deletion. Bookings, reviews and conversations remain. Terminal booking history keeps a small listing title and deleted marker without recreating the removed catalog item or exposing its description and photos. Saved references are removed where practical. Managed-photo cleanup runs after successful deletion, and a cleanup failure does not turn a committed deletion into an API failure.
+
 The client creates new community requests through `/item-requests`. Quick Borrow creation has been consolidated into that UI. Existing quick records, filters and message references remain supported. The board hides expired quick requests; stored history is preserved.
 
 ## Data and workflow rules
@@ -96,7 +110,7 @@ Booking, offer, extension, pickup, return and review operations validate the act
 
 Account credentials are hashed on the server. Verification and recovery codes have expiry, attempt limits and private delivery handling. Password reset revokes older sessions through account versioning. The production API never returns usable verification or recovery codes.
 
-Reports support written descriptions and subject references. The current UI does not upload evidence attachments. See [the database contract](../docs/design/197-database-contract.md) for the original domain design and the route modules for current behavior.
+Reports support written descriptions and subject references. They are recorded for the authenticated reporter, but this portfolio app has no active moderation service or promised review or response. Existing stored report statuses remain compatible; they do not imply an operating moderation queue. The current UI does not upload evidence attachments. See [the database contract](../docs/design/197-database-contract.md) for the original domain design and the route modules for current behavior.
 
 ## Security and resource controls
 
@@ -113,12 +127,12 @@ These budgets are per process for the current single-instance deployment. Multip
 ```sh
 npm test
 npm run test:coverage
-npm audit --audit-level=high
+npm audit
 ```
 
 Normal tests use synthetic accounts, local HTTP servers, private test keys and fake email/storage adapters. They do not access Atlas or send live email. Coverage includes startup, routes, database helpers, models, middleware and security admission services.
 
-The development-only `glob` and `minimatch` overrides select patched versions while current Mocha and c8 releases still declare older major ranges. The full test and coverage commands are verified against that resolved tree. Reassess the overrides when upstream tools update their dependency ranges. Production dependencies are unchanged.
+The development-only `glob` 15.0.14 and `minimatch` overrides select patched versions while current Mocha and c8 releases still declare older major ranges. The full test and coverage commands are verified against that resolved tree. Reassess the overrides when upstream tools update their dependency ranges. The runtime Mongoose minimum is 9.13.5. Both patches support the Node.js 22 runtime.
 
 ### Explicit Atlas verification
 

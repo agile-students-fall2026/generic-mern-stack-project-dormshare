@@ -1,8 +1,9 @@
+import { normalizeReferencePhoto } from '../../../shared/referencePhotoRedirects.mjs'
 import referencePhotos from '../data/reference-photos.json'
 import './ReferencePhotoCredit.css'
 
 function ReferencePhotoCredit({ image, compact = false }) {
-  const photo = referencePhotos.find((reference) => reference.image === image)
+  const photo = referencePhotos.find((reference) => reference.image === normalizeReferencePhoto(image))
   if (!photo) return null
 
   if (compact) {

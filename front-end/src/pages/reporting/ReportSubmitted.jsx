@@ -49,13 +49,14 @@ function ReportSubmitted() {
 
   return (
     <main className="ds-page ds-trust report-page">
-      <h1 className="ds-heading">Report submitted</h1>
+      <h1 className="ds-heading">Report recorded</h1>
 
       <article className="trust-surface">
         <div>
           <h2>Report {report.id}</h2>
           {listing && <p>Related {related}: {listing.title}</p>}
-          <p className="ds-status">Awaiting moderator review</p>
+          <p className="ds-status">Report recorded</p>
+          <p>This portfolio app records reports but has no active moderation service. Do not expect a review or response.</p>
         </div>
       </article>
 

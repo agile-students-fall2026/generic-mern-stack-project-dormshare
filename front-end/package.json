@@ -13,7 +13,9 @@
     "test:reference-photos": "node test/browser/reference-photos.mjs",
     "screenshots:marketplace": "node test/browser/marketplace-screenshots.mjs",
     "test:polish": "node test/browser/launch-polish.mjs && node test/browser/render-recovery.mjs",
-    "test:usability": "node test/browser/guest-intent.mjs && node test/browser/listing-work-protection.mjs && node test/browser/listing-deletion.mjs && node test/browser/chat-drafts.mjs && node --test test/browser/rental-lifecycle.mjs"
+    "test:usability": "node test/browser/guest-intent.mjs && node test/browser/listing-work-protection.mjs && node test/browser/listing-deletion.mjs && node test/browser/chat-drafts.mjs && node --test test/browser/rental-lifecycle.mjs",
+    "test:marketplace": "node ../scripts/desktop-marketplace.browser.mjs",
+    "test:reports": "node test/browser/report-expectations.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

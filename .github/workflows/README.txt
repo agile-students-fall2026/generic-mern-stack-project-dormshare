@@ -1,4 +1,9 @@
-The files in this directory contain automations used by your instructor.
-Do not modify the given files.
+Current portfolio automation
 
-If you do modify files in this directory for any reason, make sure you do not modify or corrupt the given automation scripts.
+ci.yml runs the Node application, browser, deployment and image checks.
+render-deploy.yml queues an explicitly enabled Render deployment after CI.
+Legacy Droplet deployment automation remains disabled by default.
+
+The course event logger and its Python dependency manifests have been retired.
+See docs/project-history.md and historical commit 6ece545 for the original files.
+The remaining historical course sources do not require installing those packages.

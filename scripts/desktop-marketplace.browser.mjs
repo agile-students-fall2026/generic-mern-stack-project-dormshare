@@ -1,13 +1,16 @@
 // Uses the real React build with a local synthetic API. No production services are called.
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
+import { createRequire } from 'node:module'
 import { randomBytes } from 'node:crypto'
 import { createTokenService } from '../back-end/services/tokens.js'
 import { test } from 'node:test'
 import { createApp } from '../back-end/app.js'
 import { mockResponse } from '../front-end/test/fixtures.js'
 
-const playwright = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const frontendRequire = createRequire(new URL('../front-end/package.json', import.meta.url))
+const playwrightModule = await import(process.env.PLAYWRIGHT_MODULE || frontendRequire.resolve('playwright'))
+const playwright = playwrightModule.chromium ? playwrightModule : playwrightModule.default
 
 async function fixture(t) {
   const data = mockResponse()
@@ -63,11 +66,15 @@ test('catalog density, sorting, image navigation and filter return work on deskt
   assert.equal(await page.getByRole('article').first().getByRole('heading').innerText(), 'Toolkit 12')
   await page.getByLabel('Category', { exact: true }).selectOption('Electronics')
   await page.getByText('6 items found', { exact: true }).waitFor()
-  const returnPath = new URL(page.url()).pathname + new URL(page.url()).search
+  const returnUrl = new URL(page.url())
+  assert.equal(returnUrl.pathname, '/browse')
+  assert.deepEqual([...returnUrl.searchParams].sort(), [['category', 'Electronics'], ['sort', 'price-desc']])
   await page.getByRole('link', { name: 'View Toolkit 12', exact: true }).click()
   await page.getByRole('heading', { name: 'Toolkit 12', exact: true }).waitFor()
   await page.getByRole('link', { name: 'Back to browse', exact: true }).click()
-  assert.equal(new URL(page.url()).pathname + new URL(page.url()).search, returnPath)
+  const restoredUrl = new URL(page.url())
+  assert.equal(restoredUrl.pathname, returnUrl.pathname)
+  assert.deepEqual([...restoredUrl.searchParams].sort(), [...returnUrl.searchParams].sort())
   await page.reload()
   await page.getByText('6 items found', { exact: true }).waitFor()
   assert.equal(await page.getByLabel('Sort by', { exact: true }).inputValue(), 'price-desc')

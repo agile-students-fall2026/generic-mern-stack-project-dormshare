@@ -1,6 +1,6 @@
 # DormShare build and test checks (#271). Runs on every branch push and on pull
-# requests when they are opened, updated or reopened. Legacy course event
-# logging is separate and disabled by default.
+# requests when they are opened, updated or reopened. The legacy course event
+# logger has been retired.
 #
 # Checks use the fixture tests only: no Atlas database, no email delivery and no
 # secrets. The final "CI result" job is the single pass/fail that deployment
@@ -183,6 +183,15 @@ jobs:
         working-directory: front-end
         env:
           DESKTOP_BROWSER: ${{ matrix.browser }}
+      - name: Check report expectations and receipt retry
+        run: npm run test:reports
+        working-directory: front-end
+        env:
+          DESKTOP_BROWSER: ${{ matrix.browser }}
+      - name: Check focused marketplace behavior
+        if: matrix.browser == 'chromium'
+        run: npm run test:marketplace
+        working-directory: front-end
       - name: Check complete usability journeys
         run: npm run test:usability
         working-directory: front-end

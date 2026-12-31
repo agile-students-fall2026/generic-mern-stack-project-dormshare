@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { after, before, describe, it } from "mocha";
 import { expect } from "chai";
 import { createTestApp } from "./helpers/app.js";
+import { referencePhotoRedirects } from "../../shared/referencePhotoRedirects.mjs";
 import { startTestServer } from "./helpers/server.js";
 
 // Express serves the built Vite frontend and listing images in production (#263).
@@ -98,4 +99,36 @@ describe("Serving the built frontend (#263)", () => {
     expect(missing.status).to.equal(404);
     expect(await missing.text()).not.to.equal(shell);
   });
+
+  it("redirects only exact legacy reference paths to local licensed replacements", async () => {
+    expect(Object.keys(referencePhotoRedirects)).to.have.length(4);
+    for (const [legacy, target] of Object.entries(referencePhotoRedirects)) {
+      for (const method of ["GET", "HEAD"]) {
+        const response = await fetch(`${server.baseUrl}${legacy}?url=https://unsafe.example/track`, { method, redirect: "manual" });
+        expect(response.status).to.equal(302);
+        expect(response.headers.get("location")).to.equal(target);
+        expect(response.headers.get("cache-control")).to.equal("no-cache");
+      }
+      const image = await get(target, "image/*");
+      expect(image.status).to.equal(200);
+      expect(image.headers.get("content-type")).to.include("image/webp");
+      expect((await image.arrayBuffer()).byteLength).to.be.greaterThan(0);
+    }
+  });
+
+  it("does not redirect uploads, placeholders, unknown paths or look-alike paths", async () => {
+    const legacy = Object.keys(referencePhotoRedirects)[0];
+    for (const path of ["/listing-images/missing.webp?url=https://unsafe.example/", "/uploads/listings/missing.webp", `${legacy}.webp`, legacy.toUpperCase(), legacy.replace("reference", "%72eference"), `/listing-images/?url=${encodeURIComponent(legacy)}`]) {
+      const response = await fetch(`${server.baseUrl}${path}`, { redirect: "manual" });
+      expect(response.status, path).to.equal(404);
+      expect(response.headers.get("location"), path).to.equal(null);
+    }
+    const placeholder = await fetch(`${server.baseUrl}/listing-images/placeholder.png?url=https://unsafe.example/`, { redirect: "manual" });
+    expect(placeholder.status).to.equal(200);
+    expect(placeholder.headers.get("location")).to.equal(null);
+    const post = await fetch(`${server.baseUrl}${legacy}`, { method: "POST", redirect: "manual" });
+    expect(post.status).to.equal(404);
+    expect(post.headers.get("location")).to.equal(null);
+  });
+
 });

@@ -27,7 +27,7 @@ Marketplace search, filters, listing details and public reputation pages are ava
 Run Express alongside Vite using the [root setup instructions](../README.md#run-locally).
 My Listings loads from `GET /api/listings/mine`. The shared listing service uses
 POST to create drafts, PUT to edit details, and PATCH to publish or pause items.
-The `/listings/new` page opens the same form.
+The `/listings/new` page opens the same form. Delete opens an accessible confirmation naming the item. Successful `DELETE /api/listings/:id` removes it permanently and evicts it from the client cache. Requested, confirmed, active and extension-requested rentals block deletion with a clear message. Rental, review and conversation history remains available. Cancel and failed deletion preserve unsaved work.
 
 The page shows loading and retry states. Failed writes keep form values and the
 previous listing status. Controls are disabled while saving to prevent duplicate
@@ -142,6 +142,8 @@ repeatable checks with synthetic data and no inbox.
 | `npm test`        | Run unit and fixture integration tests |
 | `npm run test:desktop` | Check layouts and interactions with local fixtures |
 | `npm run test:polish` | Check titles, calendar focus, sign-in errors and render recovery |
+| `npm run test:marketplace` | Run four focused marketplace browser checks against the built frontend |
+| `npm run test:reports` | Check honest report expectations, legacy receipts and retry with local fixtures |
 | `npm run test:reference-photos` | Check curated image loading, labels, credits and owner replacement |
 | `npm run screenshots:marketplace` | Refresh the three portfolio marketplace screenshots using isolated synthetic data |
 | `npm run test:usability` | Check complete guest, listing, chat and rental journeys after a build |
@@ -185,6 +187,16 @@ frontend and backend dependencies before running `npm test`.
 
 Browse is for items that are already listed. Requests is one flow for asking the community for something unavailable. Create a request, open its detail page, review replies and close it when resolved. The old `/quick-borrow` URL redirects to authenticated request creation. Existing quick request records and chat references remain readable; the legacy API is retained for compatibility.
 
-Reports accept written evidence. The UI does not claim to upload evidence files. Listing photos use the separate validated upload flow.
+Reports accept written evidence. This portfolio app records reports but has no active moderation service or promised review or response. Old report statuses remain readable without promising a moderator. The UI does not claim to upload evidence files. Listing photos use the separate validated upload flow.
 
 See the [quality audit](../docs/testing/quality-audit.md) for signed-in browser coverage, keyboard checks and reproducible commands.
+
+The focused marketplace command needs a production build first. From the repository root:
+
+```sh
+npm --prefix front-end run build
+npm --prefix front-end run test:marketplace
+npm --prefix front-end run test:reports
+```
+
+From `front-end`, use `npm run test:marketplace` or `npm run test:reports`. The marketplace script resolves Playwright from this package. Its `PLAYWRIGHT_MODULE` and `PLAYWRIGHT_EXECUTABLE` overrides remain available. Other browser checks use `DESKTOP_BROWSER` and `BROWSER_EXECUTABLE` where documented in the browser guide.

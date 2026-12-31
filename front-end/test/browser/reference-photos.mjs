@@ -5,16 +5,20 @@ import { createServer } from 'vite'
 import { createTestApp } from '../../../back-end/test/helpers/app.js'
 import { startTestServer } from '../../../back-end/test/helpers/server.js'
 import { mockResponse } from '../fixtures.js'
+import { referencePhotoRedirects } from '../../../shared/referencePhotoRedirects.mjs'
 
 const referencePhotos = JSON.parse(await readFile(new URL('../../src/data/reference-photos.json', import.meta.url), 'utf8'))
 assert.ok(referencePhotos.length > 0, 'Reference-photo checks require the curated manifest')
+const creditedPhotos = [...referencePhotos, ...Object.entries(referencePhotoRedirects).map(([image, target]) => ({
+  ...referencePhotos.find((photo) => photo.image === target), image,
+}))]
 const engines = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const engine = process.env.DESKTOP_BROWSER || 'chromium'
 const data = mockResponse()
 const template = data.listings[0]
 const uploadedPhoto = '/uploads/listings/0123456789abcdef0123456789abcdef.webp'
-const otherImages = [uploadedPhoto, '/listing-images/placeholder.png', `${referencePhotos[0].image}?copy=1`]
-data.listings = [...referencePhotos.map((photo) => photo.image), ...otherImages].map((image, index) => ({
+const otherImages = [uploadedPhoto, '/listing-images/placeholder.png', `${referencePhotos[0].image}?copy=1`, `${Object.keys(referencePhotoRedirects)[0]}?copy=1`, `${Object.keys(referencePhotoRedirects)[0]}.webp`]
+data.listings = [...creditedPhotos.map((photo) => photo.image), ...otherImages].map((image, index) => ({
   ...template, id: index + 1, title: `Photo test item ${index + 1}`, image,
   sourceUrl: 'https://untrusted.fixture.invalid/source',
 }))
@@ -27,7 +31,7 @@ let vite, browser
 try {
   vite = await createServer({
     root: fileURLToPath(new URL('../../', import.meta.url)),
-    server: { host: '127.0.0.1', port: 0, proxy: { '/api': server.baseUrl, '/uploads': server.baseUrl } },
+    server: { host: '127.0.0.1', port: 0, proxy: { '/api': server.baseUrl, '/uploads': server.baseUrl, '/listing-images': server.baseUrl } },
   })
   await vite.listen()
   const origin = `http://127.0.0.1:${vite.httpServer.address().port}`
@@ -50,8 +54,8 @@ try {
 
     await page.goto(`${origin}/browse`)
     await page.locator('.ds-listing-card').first().waitFor()
-    assert.equal(await page.locator('.ds-reference-photo-badge').count(), referencePhotos.length)
-    for (const [index] of referencePhotos.entries()) {
+    assert.equal(await page.locator('.ds-reference-photo-badge').count(), creditedPhotos.length)
+    for (const [index] of creditedPhotos.entries()) {
       const card = page.locator('.ds-listing-card').filter({ has: page.getByRole('heading', { name: `Photo test item ${index + 1}`, exact: true }) })
       const badge = card.locator('.ds-reference-photo-badge')
       assert.equal(await badge.count(), 1)
@@ -59,17 +63,17 @@ try {
       assert.ok(Number.parseFloat(await badge.evaluate((node) => getComputedStyle(node).fontSize)) >= 12)
     }
     for (const [index] of otherImages.entries()) {
-      const card = page.locator('.ds-listing-card').filter({ has: page.getByRole('heading', { name: `Photo test item ${referencePhotos.length + index + 1}`, exact: true }) })
+      const card = page.locator('.ds-listing-card').filter({ has: page.getByRole('heading', { name: `Photo test item ${creditedPhotos.length + index + 1}`, exact: true }) })
       assert.equal(await card.locator('.ds-reference-photo-badge').count(), 0, 'Uploads, placeholders and look-alike paths have no reference badge')
     }
     await assertFits()
 
-    for (const [index, photo] of referencePhotos.entries()) {
+    for (const [index, photo] of creditedPhotos.entries()) {
       await page.goto(`${origin}/browse/${index + 1}`)
       await page.getByRole('heading', { name: `Photo test item ${index + 1}`, exact: true }).waitFor()
       const image = page.locator('.ds-item-image img')
       await image.evaluate((node) => node.decode())
-      assert.equal(await image.getAttribute('src'), photo.image, 'The credited reference asset loads without a placeholder fallback')
+      assert.equal(await image.getAttribute('src'), photo.image, 'The credited reference or exact legacy asset decodes without a placeholder fallback')
       const credit = page.locator('.ds-reference-photo-credit')
       assert.match(await credit.textContent(), /Reference photo/)
       assert.match(await credit.textContent(), /Resized for display\./)
@@ -87,7 +91,7 @@ try {
     }
 
     for (const [index] of otherImages.entries()) {
-      const id = referencePhotos.length + index + 1
+      const id = creditedPhotos.length + index + 1
       await page.goto(`${origin}/browse/${id}`)
       await page.getByRole('heading', { name: `Photo test item ${id}`, exact: true }).waitFor()
       assert.equal(await page.locator('.ds-reference-photo-credit').count(), 0)

@@ -31,7 +31,7 @@ test('private workflows have generic titles without record identifiers', () => {
     ['/listings/123/request', 'Request a rental'], ['/bookings/123', 'Rental details'],
     ['/bookings/123/extension', 'Extend a rental'], ['/bookings/123/cancel', 'Cancel a rental'],
     ['/bookings/123/review', 'Leave a review'], ['/handoff/123', 'Pickup and return'],
-    ['/report/submitted/123', 'Report submitted'],
+    ['/report/submitted/123', 'Report recorded'],
   ]
   for (const [pathname, label] of cases) assert.equal(pageTitle({ pathname }), `${label} | DormShare`)
 })
