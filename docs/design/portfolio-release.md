@@ -45,9 +45,9 @@ DormShare began as a class group project. It is now being adapted into a public 
 - The deployed health endpoint and representative public pages pass real checks.
 - Screenshots, README and repository metadata match the deployed product.
 
-## Outstanding account setup
+## Live hosting status
 
-The approved free Render service is `dormshare-gsqz`. All required runtime keys are saved privately. The last startup attempt did not establish a MongoDB connection. Access to the existing Atlas project is still pending, so the cause and live provider behavior remain unverified. New signing secrets were authorized by the owner. Never seed or reset production as part of this release.
+The approved free Render service is [dormshare-gsqz](https://dormshare-gsqz.onrender.com). Atlas access is connected and the existing production database is intact. The owner approved the two documented Render outbound ranges. New signing secrets were authorized earlier. Public access, verified registration, rentals, messages, photo storage and redeploy persistence passed real checks on December 31, 2026. See the [live release report](../testing/live-release.md) for evidence and limits. Never seed or reset production as part of a release.
 
 ## Implementation checks
 
@@ -57,6 +57,6 @@ The approved free Render service is `dormshare-gsqz`. All required runtime keys 
 - Real rendered screenshots with synthetic data are stored in `docs/screenshots/`. They show the desktop release and a mobile marketplace view.
 - The [final polish report](../testing/final-release-polish.md) covers route titles, calendar focus, sign-in errors, request cancellation, render recovery and empty marketplace behavior.
 - Course logger: disabled in GitHub and gated by an explicit opt-in repository variable in source.
-- Hosting: all required environment keys are saved privately in the approved free Render service. Live verification is still pending and must be recorded after it passes.
+- Hosting: runtime keys are saved privately in the approved free Render service. The [live release report](../testing/live-release.md) records actual provider checks, controlled test records and persistence after a full redeploy.
 
 Independent review found one recovery retry link that discarded the intended destination. It was fixed and covered through code retry, expired reset permission, successful reset and sign-in to the exact rental URL. Final UI copy uses member and neighborhood language while retaining existing database field names. The welcome screen no longer advertises demo access that production disables.

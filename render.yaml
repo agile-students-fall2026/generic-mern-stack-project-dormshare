@@ -9,7 +9,8 @@ services:
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /api/health
-    autoDeployTrigger: checksPass
+    # GitHub Actions queues the exact checked SHA through the service hook.
+    autoDeployTrigger: "off"
     envVars:
       - key: NODE_ENV
         value: production

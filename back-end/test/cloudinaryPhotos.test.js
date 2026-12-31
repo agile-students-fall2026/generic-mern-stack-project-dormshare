@@ -74,7 +74,7 @@ describe("Persistent cloud listing photos", () => {
     assert.equal(existsSync(join(directory, "listings")), false);
     const redirect = await fetch(`${server.baseUrl}${image}`, { redirect: "manual" });
     assert.equal(redirect.status, 302);
-    assert.equal(redirect.headers.get("location"), `https://res.cloudinary.com/fixture-cloud/image/upload/${imageId(image)}.webp`);
+    assert.equal(redirect.headers.get("location"), `https://res.cloudinary.com/fixture-cloud/image/upload/f_webp/${imageId(image)}.webp`);
     assert.equal(redirect.headers.get("cache-control"), "no-cache");
   });
 

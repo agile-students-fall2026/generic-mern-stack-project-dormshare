@@ -260,6 +260,17 @@ test('a redirect to HTTP is not a passing public check', t => {
   assert.ok(f.calls().every(call => !/\s-L\s|--location/.test(call)), 'redirects are never followed');
 });
 
+test('public checks accept the current app title and reject another application', t => {
+  const f = fixture(t);
+  const currentApp = readFileSync(path.resolve(__dirname, '../../front-end/index.html'), 'utf8');
+  const ok = f.check(['https://dormshare-gsqz.onrender.com'], { STUB_APP_BODY: currentApp });
+  assert.equal(ok.status, 0, ok.stderr);
+  const otherApp = currentApp.replace(/<title>[^<]*<\/title>/, '<title>Another application</title>');
+  const wrong = f.check(['https://dormshare-gsqz.onrender.com'], { STUB_APP_BODY: otherApp });
+  assert.notEqual(wrong.status, 0);
+  assert.match(wrong.stderr, /expected app/);
+});
+
 test('a 200 maintenance placeholder is not a passing public check', t => {
   const f = fixture(t);
   const placeholder = '<html><body>Back soon</body></html>';

@@ -44,7 +44,7 @@ export function createCloudinaryPhotoStore({ cloudName, apiKey, apiSecret }, fet
 
   return {
     publicUrl(name) {
-      return `https://res.cloudinary.com/${encodeURIComponent(cloudName)}/image/upload/${publicId(name)}.webp`;
+      return `https://res.cloudinary.com/${encodeURIComponent(cloudName)}/image/upload/f_webp/${publicId(name)}.webp`;
     },
     async save(image, name) {
       const body = new FormData();

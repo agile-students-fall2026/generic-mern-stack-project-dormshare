@@ -14,6 +14,8 @@ There is no free persistent disk. Cloudinary's free plan has shared storage,
 transformation and bandwidth quotas. Neither service is configured with paid
 compute, a paid disk or a paid database by this migration.
 
+Live application: [DormShare](https://dormshare-gsqz.onrender.com). See the [launch verification](../testing/live-release.md) for real provider checks.
+
 Official references:
 
 - https://render.com/docs/free
@@ -29,7 +31,7 @@ Official references:
    and no additional database. Do not accept an automatic paid upgrade.
 2. Supply the existing production MongoDB URI, JWT/recovery secrets, Brevo API key
    and verified sender privately. Reuse the saved production environment file.
-   Do not regenerate secrets or seed the database as part of migration.
+   Regenerate signing secrets only with the owner's approval. Never seed or reset production as part of migration.
 3. Create or select a Cloudinary product environment. Set `CLOUDINARY_CLOUD_NAME`,
    `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` privately in Render. The API
    secret is backend-only. No unsigned upload preset is required.
@@ -47,10 +49,31 @@ Official references:
    DuckDNS address cannot keep pointing to the destroyed Droplet. Use the Render
    URL unless a supported custom-domain configuration is deliberately set up.
 
-Render deploys `master` after its linked GitHub checks pass. The old Droplet
-workflow is guarded by `DROPLET_DEPLOY_ENABLED=true`, which is unset by default.
-Keep it disabled. The old operator scripts remain for the historical course
-evidence and are not part of Render deployment.
+## Deployment automation
+
+The existing service uses a public Git repository URL. That does not create a
+Git provider connection, even when the dashboard shows an auto-deploy setting.
+The native GitHub App setup requires an organization installation request. The
+portfolio setup instead provides [Deploy to Render](../../.github/workflows/render-deploy.yml),
+which uses the existing service's private deploy hook.
+
+After the owner approves this access, store that hook as the repository Actions
+secret `RENDER_DEPLOY_HOOK` and set `RENDER_DEPLOY_ENABLED=true`. Keep the native
+Render auto-deploy setting off to avoid duplicate releases if a Git provider is
+connected later. The Blueprint records this setting. The workflow requires
+successful CI for a push to this repository's `master`, checks that the revision
+is still current, and queues that exact SHA. Pull requests and forks cannot use
+the hook. The GitHub token has only `contents: read` permission.
+
+The helper accepts only the approved Render service's HTTPS hook URL. It refuses
+redirects, bounds the request and hides the hook and provider response body.
+A successful request means the release was queued. Confirm the exact source SHA
+and Live status in Render, then run the public checks. A healthy old instance is
+not evidence that a new rollout succeeded. See [Render's hook documentation](https://render.com/docs/deploy-hooks).
+
+The old Droplet workflow is guarded by `DROPLET_DEPLOY_ENABLED=true`, which is
+unset by default. Keep it disabled. Old operator scripts remain as historical
+course evidence and are not part of Render deployment.
 
 ## Photo behavior
 
@@ -63,7 +86,9 @@ listing image. Provider error bodies and credentials are never returned.
 Each image has a random name in the `dormshare/listings` namespace. The database
 keeps `/uploads/listings/<random>.webp`, so existing form previews, remove buttons
 and sent reference cards continue to work. Render redirects only valid generated
-photo paths to the configured Cloudinary cloud. It never redirects to a URL
+photo paths to the configured Cloudinary cloud. The delivery URL explicitly requests
+`f_webp` so cloud-level automatic format settings cannot change that contract.
+It never redirects to a URL
 supplied by the visitor. Replacement/removal deletes only assets in that managed
 namespace. A failed cleanup is logged without rolling back an already-saved
 listing; unused assets may then require later cleanup in Cloudinary.
@@ -83,7 +108,8 @@ replacement, deletion, permission checks, unsafe paths and safe provider failure
 They do not claim a real Cloudinary or Atlas integration pass.
 
 Live verification requires connected service accounts and the private runtime
-settings. Record the actual Render URL and deploy result separately from local
+settings. The [live release report](../testing/live-release.md) records the actual
+Render URL, controlled workflows and redeploy persistence separately from local
 tests. No seed/reset or real email is sent by routine CI.
 
 ## Local migration checks

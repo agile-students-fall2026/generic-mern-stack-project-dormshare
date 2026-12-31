@@ -14,7 +14,7 @@ DormShare is maintained as a portfolio application after its original class grou
 
 Do not request human PR reviewers or tag former collaborators. Keep changes reviewable and avoid direct commits to `master`. The owner has authorized independent agent reviews, merges and free-service deployments for the portfolio release. Paid resources still need explicit approval.
 
-Legacy course event logging is disabled by default. The old Droplet workflow is retained for history and is opt-in. Current production deployment is handled by Render after CI passes.
+Legacy course event logging is disabled by default. The old Droplet workflow is retained for history and is opt-in. The Render workflow queues the exact checked master commit after CI passes when its service-specific hook and enable flag are configured. See the [hosting guide](docs/deployment/free-hosting.md#deployment-automation).
 
 ## Local development
 

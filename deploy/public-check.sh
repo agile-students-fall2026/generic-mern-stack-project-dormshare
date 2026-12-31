@@ -29,7 +29,7 @@ fetch() {
 body_matches() {
   case $1 in
     api) grep -Eq '^[[:space:]]*\{[[:space:]]*"status"[[:space:]]*:[[:space:]]*"ok"[[:space:]]*\}[[:space:]]*$' "$BODY" ;;
-    app) grep -q '<div id="root"></div>' "$BODY" && grep -q '<title>DormShare</title>' "$BODY" ;;
+    app) grep -q '<div id="root"></div>' "$BODY" && grep -Eq '<title>DormShare([[:space:]]+[|][[:space:]]+[^<]+)?</title>' "$BODY" ;;
   esac
 }
 
