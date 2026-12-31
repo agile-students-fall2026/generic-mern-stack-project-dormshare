@@ -136,6 +136,7 @@ function OwnerDashboard() {
                 <article className="ds-management-row" key={rental.id}>
                   <div>
                     <h3>{rental.listingTitle}</h3>
+                    {rental.listingDeleted && <p>Listing deleted</p>}
                     <p>Borrower: {rental.borrowerName}</p>
                   </div>
                   <div className="dashboard-rental-period">

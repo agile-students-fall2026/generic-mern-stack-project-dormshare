@@ -80,6 +80,14 @@ export function cacheOwnerListings(ownerListings) {
   return structuredClone(cached)
 }
 
+export function evictListing(id) {
+  const listing = listings.find((item) => sameId(item.id, id))
+  listings = listings.filter((item) => !sameId(item.id, id))
+  rentals = rentals.map((rental) => sameId(rental.listingId, id)
+    ? { ...rental, listingTitle: listing?.title ?? rental.listingTitle, listingDeleted: true }
+    : rental)
+}
+
 export function getListings() {
   return structuredClone(listings)
 }
@@ -103,6 +111,9 @@ export function getRentals() {
 }
 
 export function cacheRentals(fetchedRentals) {
+  // An authoritative history response also removes a listing cached before deletion.
+  const deletedIds = new Set(fetchedRentals.filter((rental) => rental.listingDeleted).map((rental) => String(rental.listingId)))
+  listings = listings.filter((listing) => !deletedIds.has(String(listing.id)))
   const rentalsById = new Map(rentals.map((rental) => [String(rental.id), rental]))
   for (const rental of fetchedRentals) {
     rentalsById.set(String(rental.id), structuredClone(rental))

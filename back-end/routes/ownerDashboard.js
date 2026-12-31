@@ -63,13 +63,13 @@ ownerDashboardRouter.get("/dashboard", async (request, response) => {
   const filteredRentals = ownedRentals.filter((rental) => {
     const overdue = ownerRentalDisplayStatus(rental, today) === "overdue";
     if (status === "overdue" ? !overdue : status !== "all" && rental.status !== status) return false;
-    return [listings.get(rental.listingId)?.title ?? "", users.get(rental.borrowerId)?.name ?? "", rental.borrowerId]
+    return [listings.get(rental.listingId)?.title ?? rental.listingTitle ?? "", users.get(rental.borrowerId)?.name ?? "", rental.borrowerId]
       .some((value) => value.toLowerCase().includes(searchText));
   });
   const rentals = filteredRentals.map((rental) => ({
     ...rental,
     displayStatus: ownerRentalDisplayStatus(rental, today),
-    listingTitle: listings.get(rental.listingId)?.title ?? "Listing unavailable",
+    listingTitle: listings.get(rental.listingId)?.title ?? rental.listingTitle ?? "Listing unavailable",
     borrowerName: users.get(rental.borrowerId)?.name ?? rental.borrowerId,
   }));
 

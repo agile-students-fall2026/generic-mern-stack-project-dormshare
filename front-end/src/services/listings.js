@@ -1,5 +1,5 @@
 import { api } from './api.js'
-import { cacheListing, cacheOwnerListings, getListings } from './mockDataService.js'
+import { cacheListing, cacheOwnerListings, evictListing, getListings } from './mockDataService.js'
 
 export function getPublishedListings() {
   return getListings().filter((listing) => listing.status === 'published')
@@ -36,4 +36,9 @@ export async function updateListingAvailability(id, unavailableDates) {
   return cacheListing(await api(`/listings/${encodeURIComponent(id)}/availability`, {
     method: 'PUT', body: { unavailableDates },
   }))
+}
+
+export async function deleteListing(id) {
+  await api(`/listings/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  evictListing(id)
 }

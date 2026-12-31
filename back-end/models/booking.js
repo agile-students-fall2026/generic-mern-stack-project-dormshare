@@ -24,6 +24,8 @@ const handoffCheck = new Schema({
 export const bookingSchema = new Schema({
   id: { ...positiveId, required: true, unique: true, immutable: true },
   listingId: { ...positiveId, required: true, immutable: true },
+  listingTitle: { type: String, trim: true },
+  listingDeleted: { type: Boolean },
   ownerId: { type: String, required: true, immutable: true },
   borrowerId: { type: String, required: true, immutable: true },
   startDate: { ...calendarDate, required: true },

@@ -1,3 +1,4 @@
+import { hasDeletedListingHistory } from './deletedListing.mjs'
 import {
   itemRequestStatuses, listingCategories, listingStatuses, offerStatuses, rentalStatuses,
 } from './options.mjs'
@@ -29,8 +30,11 @@ export function validateMockData(data) {
 
   const validRentals = validListings && rentals.every((rental) =>
     Number.isSafeInteger(rental?.id) && rental.id > 0 &&
-    listingIds.has(rental.listingId) && userIds.has(rental.borrowerId) &&
-    listings.find((listing) => listing.id === rental.listingId)?.ownerId === rental.ownerId &&
+    Number.isSafeInteger(rental.listingId) && rental.listingId > 0 &&
+    userIds.has(rental.borrowerId) && userIds.has(rental.ownerId) && rental.ownerId !== rental.borrowerId &&
+    (listingIds.has(rental.listingId)
+      ? listings.find((listing) => listing.id === rental.listingId)?.ownerId === rental.ownerId && rental.listingDeleted !== true
+      : hasDeletedListingHistory(rental)) &&
     rentalStatuses.includes(rental.status) &&
     Number.isFinite(rental.totalPrice) && rental.totalPrice >= 0 &&
     [rental.terms?.message, rental.terms?.rentalTerms].every((value) => value == null || typeof value === 'string') &&

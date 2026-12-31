@@ -1,5 +1,6 @@
 import { mergeRanges, validUnavailableDates } from "../../shared/availability.mjs";
-import { bookingStore } from "./bookings.js";
+import { bookingStore, reserveFixtureListingId } from "./bookings.js";
+import { terminalRentalStatuses } from "../../shared/deletedListing.mjs";
 import { Router } from "express";
 import { body } from "express-validator";
 import multer from "multer";
@@ -29,6 +30,7 @@ const validateStatus = validateRequest([
 
 async function loadOwnerListing(request, response, next) {
   const id = request.params.id;
+  if (!/^[1-9]\d*$/.test(id) || !isPositiveId(Number(id))) return response.status(404).json({ error: "Listing not found." });
   const database = request.app.locals.database;
   let listing;
 
@@ -56,7 +58,12 @@ async function loadOwnerListing(request, response, next) {
 async function updateOwnerFields(request, changes) {
   const listing = request.ownerListing;
   const database = request.app.locals.database;
-  if (!database) return Object.assign(listing, changes);
+  if (!database) {
+    const data = await request.app.locals.mockDataStore.load();
+    const current = data.listings.find((item) => item.id === listing.id && item.ownerId === request.currentUserId);
+    if (!current) throw new HttpError(404, "Listing not found.");
+    return Object.assign(current, changes);
+  }
   const updated = await database.models.Listing.findOneAndUpdate(
     { id: listing.id, ownerId: request.currentUserId },
     { $set: changes },
@@ -130,7 +137,7 @@ ownerListingsRouter.post("/", requireUser, validateDetails, async (request, resp
   const data = database ? null : await request.app.locals.mockDataStore.load();
   const id = database
     ? await database.allocateId("listing")
-    : Math.max(0, ...data.listings.map((listing) => listing.id)) + 1;
+    : reserveFixtureListingId(data.listings, true, data.rentals);
 
   const listing = {
     ...request.validated.body,
@@ -207,3 +214,20 @@ ownerListingsRouter.put("/:id/availability", requireUser, loadOwnerListing,
     if (!result) throw new HttpError(404, "Listing not found.");
     response.json(result);
   });
+
+ownerListingsRouter.delete("/:id", requireUser, loadOwnerListing, async (request, response) => {
+  const bookings = await bookingStore(request.app);
+  const deleted = await bookings.holdingDates(request.ownerListing.id, async (store) => {
+    const listing = await store.findListing(request.ownerListing.id);
+    if (!listing) throw new HttpError(404, "Listing not found.");
+    if (listing.ownerId !== request.currentUserId) throw new HttpError(403, "You can only manage your own listings.");
+    const rentals = await store.list({ listingId: listing.id });
+    if (rentals.some((rental) => !terminalRentalStatuses.includes(rental.status))) {
+      throw new HttpError(409, "Resolve all rental requests and ongoing rentals before deleting this listing. Decline requests, cancel confirmed rentals, or complete active rentals first.");
+    }
+    if (!await store.deleteListing(listing, request.currentUserId)) throw new HttpError(404, "Listing not found.");
+    return listing;
+  });
+  await cleanUpPhoto(request.app.locals.listingPhotos, deleted.image);
+  response.status(204).end();
+});

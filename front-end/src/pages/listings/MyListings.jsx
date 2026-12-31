@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { listingCategories, listingStatuses } from '../../data/options.js'
 import ListingImage from '../../components/ListingImage.jsx'
+import DeleteListingDialog from '../../components/DeleteListingDialog.jsx'
 import OwnerAvailability from '../../components/OwnerAvailability.jsx'
 import ListingPhotoField from '../../components/ListingPhotoField.jsx'
-import { createListing, getMyListings, removeListingPhoto, updateListing, updateListingStatus, uploadListingPhoto } from '../../services/listings.js'
+import { createListing, deleteListing, getMyListings, removeListingPhoto, updateListing, updateListingStatus, uploadListingPhoto } from '../../services/listings.js'
 import { revealListingForm, validateListingForm } from './listingForm.js'
 import Icon from '../../components/Icon.jsx'
 import '../../styles/management.css'
@@ -78,6 +79,12 @@ function MyListings({ initialFormOpen = false }) {
   const [photo, setPhoto] = useState(noPhotoChange)
   const [savedPhoto, setSavedPhoto] = useState('')
   const [discardAction, setDiscardAction] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleteError, setDeleteError] = useState('')
+  const [deleteNotice, setDeleteNotice] = useState('')
+  const addButton = useRef(null)
+  const listingRows = useRef(null)
+  const focusAfterDelete = useRef(false)
   const [previewId, setPreviewId] = useState(null)
   const [listingSearch, setListingSearch] = useState('')
   const [listingStatus, setListingStatus] = useState('all')
@@ -110,6 +117,13 @@ function MyListings({ initialFormOpen = false }) {
     previewElement.current?.scrollIntoView({ block: 'start', behavior: 'auto' })
     previewElement.current?.focus({ preventScroll: true })
   }, [previewId, formOpen])
+
+  useEffect(() => {
+    if (pending || !focusAfterDelete.current) return
+    focusAfterDelete.current = false
+    const next = listingRows.current?.querySelector('[data-delete-listing]') ?? addButton.current
+    next?.focus()
+  }, [listings, pending])
 
   const disabled = pending || loading || Boolean(loadError)
 
@@ -259,6 +273,36 @@ function MyListings({ initialFormOpen = false }) {
     }
   }
 
+  async function permanentlyDeleteListing() {
+    if (mutationPending.current || !deleteTarget) return
+    mutationPending.current = true
+    setPending(true)
+    setDeleteError('')
+    try {
+      await deleteListing(deleteTarget.id)
+      setListings((current) => current.filter((listing) => listing.id !== deleteTarget.id))
+      if (previewId === deleteTarget.id) setPreviewId(null)
+      if (editingId === deleteTarget.id) {
+        setFormOpen(false)
+        setEditingId(null)
+        setForm(emptyForm)
+        setSavedForm(emptyForm)
+        setPhoto(noPhotoChange)
+        setSavedPhoto('')
+        setFieldErrors({})
+        setSaveError('')
+      }
+      setDeleteNotice(`${deleteTarget.title} was permanently deleted. Rental and chat history is still available.`)
+      focusAfterDelete.current = true
+      setDeleteTarget(null)
+    } catch (error) {
+      setDeleteError(error.message)
+    } finally {
+      mutationPending.current = false
+      setPending(false)
+    }
+  }
+
   function toggleListingStatus(listing) {
     const nextStatus = listing.status === 'published' ? 'paused' : 'published'
     changeListingStatus(listing.id, nextStatus)
@@ -287,6 +331,7 @@ function MyListings({ initialFormOpen = false }) {
         <button
           className="ds-button ds-button--primary"
           type="button"
+          ref={addButton}
           onClick={requestNewListing}
           disabled={disabled}
         >
@@ -305,6 +350,7 @@ function MyListings({ initialFormOpen = false }) {
           }}>Try again</button>
         </div>
       )}
+      {deleteNotice && <p className="ds-feedback" role="status">{deleteNotice}</p>}
       {saveError && <p className="ds-feedback ds-feedback--error" role="alert">{saveError}</p>}
       {pending && !formOpen && <p className="ds-status" role="status">Updating listing...</p>}
 
@@ -499,7 +545,7 @@ function MyListings({ initialFormOpen = false }) {
             </p>
           </div>
         ) : (
-          <div className="ds-management-list">
+          <div className="ds-management-list" ref={listingRows}>
             {visibleListings.map((listing) => (
               <article className="ds-listing-row" key={listing.id}>
                 <ListingImage className="ds-listing-thumbnail" listingId={listing.id} alt={listing.title} loading="lazy" />
@@ -517,6 +563,11 @@ function MyListings({ initialFormOpen = false }) {
                   <button className="ds-button ds-button--secondary" type="button" onClick={() => requestEditing(listing)} disabled={disabled}>
                     Edit
                   </button>
+                  <button className="ds-button ds-button--secondary" type="button" data-delete-listing onClick={() => {
+                    setDeleteError('')
+                    setDeleteNotice('')
+                    setDeleteTarget(listing)
+                  }} disabled={disabled}>Delete</button>
                   {listing.status === 'draft' ? (
                     <button
                       className="ds-button ds-button--secondary"
@@ -542,6 +593,7 @@ function MyListings({ initialFormOpen = false }) {
           </div>
         )}
       </section>}
+      {deleteTarget && <DeleteListingDialog listing={deleteTarget} pending={pending} error={deleteError} onCancel={() => setDeleteTarget(null)} onDelete={permanentlyDeleteListing} />}
       {discardAction && <DiscardListingChanges onKeep={() => setDiscardAction(null)} onDiscard={() => {
         const action = discardAction
         setDiscardAction(null)

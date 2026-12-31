@@ -89,6 +89,7 @@ function RentalActivity({ onSettled }) {
             <article className="ds-management-row" key={rental.id}>
               <div>
                 <h3>{rental.listingTitle}</h3>
+                    {rental.listingDeleted && <p>Listing deleted</p>}
               </div>
               <div className="dashboard-rental-period">
                 <span className="dashboard-detail-label">Rental dates</span>

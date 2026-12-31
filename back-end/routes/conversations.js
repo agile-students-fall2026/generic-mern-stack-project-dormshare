@@ -235,13 +235,10 @@ conversationsRouter.post("/:id/offers/:messageId/accept", async (request, respon
   }
 
   const { conversation, app, chats } = request;
-  const listing = await findListing(app, conversation.listingId);
-  if (listing?.status !== "published") {
-    return response.status(409).json({ error: "This listing is no longer available." });
-  }
-
   const bookings = await bookingStore(app);
-  const result = await bookings.holdingDates(listing.id, async (store) => {
+  const result = await bookings.holdingDates(conversation.listingId, async (store) => {
+    const listing = await store.findListing(conversation.listingId);
+    if (listing?.status !== "published") return { status: 409, error: "This listing is no longer available." };
     const { session } = store;
     const current = await chats.findOffer(conversation, offer.id, { session });
     if (current?.status !== "pending") return { status: 409, error: `Offer is already ${current?.status ?? "answered"}.` };

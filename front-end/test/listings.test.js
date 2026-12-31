@@ -80,6 +80,32 @@ describe('Listing API integration (#108)', () => {
     assert.equal(cache.getListings().filter((listing) => listing.id === 1).length, 1)
   })
 
+  it('removes stale catalog details when a fresh rental reports deletion', () => {
+    cache.cacheListing(data.listings[0])
+    cache.cacheRentals([{ ...data.rentals[5], listingTitle: 'Desk lamp', listingDeleted: true }])
+    assert.equal(getListing(1), undefined)
+    assert.equal(cache.getRental(data.rentals[5].id).listingTitle, 'Desk lamp')
+  })
+
+  it('evicts a successfully deleted listing and keeps rental title history', async () => {
+    data.rentals = data.rentals.filter((rental) => ['completed', 'declined', 'cancelled'].includes(rental.status))
+    await listings.getMyListings()
+    const other = getListing(2)
+    await listings.deleteListing(1)
+    assert.equal(getListing(1), undefined)
+    assert.equal(data.listings.some((listing) => listing.id === 1), false)
+    assert.deepEqual(getListing(2), other)
+    assert.equal(cache.getRentals().find((rental) => rental.listingId === 1).listingTitle, 'Desk lamp')
+    assert.equal(cache.getRentals().find((rental) => rental.listingId === 1).listingDeleted, true)
+  })
+
+  it('keeps cached listings and rentals when deletion is blocked', async () => {
+    await listings.getMyListings()
+    const before = { listings: cache.getListings(), rentals: cache.getRentals() }
+    await assert.rejects(listings.deleteListing(1), { name: 'ApiError', status: 409 })
+    assert.deepEqual({ listings: cache.getListings(), rentals: cache.getRentals() }, before)
+  })
+
   it('removes owner listings that disappeared after a backend restart', async () => {
     const created = await listings.createListing(details)
     await listings.updateListingStatus(created.id, 'published')
