@@ -1,4 +1,5 @@
 import { validateMockData } from '../../../shared/validateMockData.mjs'
+import { hasDeletedListingHistory } from '../../../shared/deletedListing.mjs'
 import { api } from './api.js'
 
 export let CURRENT_USER_ID = null
@@ -117,6 +118,10 @@ export function getRentals() {
 }
 
 export function cacheRentals(fetchedRentals) {
+  // A response from before deletion cannot erase history or restore rental actions.
+  if (fetchedRentals.some((rental) => deletedListingIds.has(String(rental.listingId)) && !hasDeletedListingHistory(rental))) {
+    throw new Error('This listing was permanently deleted. Please refresh your rental history.')
+  }
   // An authoritative history response also removes a listing cached before deletion.
   const deletedIds = new Set(fetchedRentals.filter((rental) => rental.listingDeleted).map((rental) => String(rental.listingId)))
   for (const id of deletedIds) evictListing(id)

@@ -7,6 +7,8 @@ import { startTestServer } from '../../back-end/test/helpers/server.js'
 import * as listings from '../src/services/listings.js'
 import * as cache from '../src/services/mockDataService.js'
 import { getListing } from '../src/services/bookings.js'
+import { fetchBooking } from '../src/services/bookingsApi.js'
+import { getMyRentals } from '../src/services/renterDashboard.js'
 import { ApiError } from '../src/services/api.js'
 import { mockResponse } from './fixtures.js'
 
@@ -187,6 +189,75 @@ describe('Listing API integration (#108)', () => {
     assert.deepEqual(updated.unavailableDates, [])
     assert.deepEqual(getListing(1), updated)
   })
+
+  for (const status of ['completed', 'active']) {
+    it(`rejects a held ${status} booking response that predates listing deletion`, async (t) => {
+      data.rentals = data.rentals.filter((rental) => ['completed', 'declined', 'cancelled'].includes(rental.status))
+      const booking = data.rentals.find((rental) => rental.id === 106)
+      booking.status = status
+      const held = holdResponses(t, ['GET /api/bookings/106'])('GET /api/bookings/106')
+      const pending = fetchBooking(106)
+      const rejected = assert.rejects(pending, /permanently deleted.*refresh your rental history/)
+      const response = await held.started.promise
+      assert.equal(response.status, 200)
+      const stale = await response.json()
+      assert.equal(stale.status, status)
+      assert.equal(stale.listingDeleted, undefined)
+      assert.equal(stale.listingTitle, undefined)
+
+      // The rental finishes before deletion, while its earlier HTTP response waits.
+      booking.status = 'completed'
+      cache.cacheRentals([booking])
+      await listings.deleteListing(1)
+      const history = cache.getRental(106)
+      assert.equal(history.status, 'completed')
+      assert.equal(history.listingDeleted, true)
+      assert.equal(history.listingTitle, 'Desk lamp')
+      held.release.resolve()
+      await rejected
+      assert.equal(getListing(1), undefined)
+      assert.deepEqual(cache.getRental(106), history)
+      // A fresh server history response remains usable after the stale one fails.
+      assert.deepEqual(await fetchBooking(106), history)
+    })
+
+    it(`rejects held ${status} renter history before changing any cached rows`, async (t) => {
+      data.rentals = data.rentals.filter((rental) => ['completed', 'declined', 'cancelled'].includes(rental.status))
+      const booking = data.rentals.find((rental) => rental.id === 106)
+      booking.status = status
+      data.users.push({ id: 'owner-3', name: 'Another synthetic owner' })
+      data.listings.push({ ...data.listings[0], id: 3, ownerId: 'owner-3' })
+      data.rentals.unshift({ ...booking, id: 303, listingId: 3, ownerId: 'owner-3', status: 'completed' })
+      setCurrentUserId('student-2')
+      setSessionToken(await fixtureToken(app, 'student-2'))
+      await cache.loadMockData()
+      const held = holdResponses(t, ['GET /api/rentals/mine'])('GET /api/rentals/mine')
+      const pending = getMyRentals()
+      const rejected = assert.rejects(pending, /permanently deleted.*refresh your rental history/)
+      const response = await held.started.promise
+      assert.equal(response.status, 200)
+      assert.equal((await response.json()).find((rental) => rental.id === 106).status, status)
+
+      // The owner deletes through a separate session while the borrower's request waits.
+      booking.status = 'completed'
+      const deletion = await nativeFetch(`${server.baseUrl}/api/listings/1`, {
+        method: 'DELETE', headers: { Authorization: `Bearer ${await fixtureToken(app, 'owner-1')}` },
+      })
+      assert.equal(deletion.status, 204)
+      const history = await fetchBooking(106)
+      assert.equal(history.status, 'completed')
+      assert.equal(history.listingDeleted, true)
+      assert.equal(history.listingTitle, 'Desk lamp')
+      cache.updateRental(303, { totalPrice: 999 })
+      const before = { listings: cache.getListings(), rentals: cache.getRentals() }
+      held.release.resolve()
+      await rejected
+      assert.deepEqual({ listings: cache.getListings(), rentals: cache.getRentals() }, before)
+      const fresh = await getMyRentals()
+      assert.deepEqual(fresh.find((rental) => rental.id === 106), history)
+      assert.equal(cache.getRental(106).listingDeleted, true)
+    })
+  }
 
   for (const change of ['identity', 'session', 'identity round trip']) {
     for (const operation of ['availability', 'owner', 'delete']) {
