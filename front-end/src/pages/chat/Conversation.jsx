@@ -116,7 +116,10 @@ function ConversationView({ initialConversation, initialReference, participants,
   // and cached only if nothing newer came first, so it can't roll anything back.
   const [sync] = useState(() => createChatSync({
     load: () => loadConversation(initialConversation.id),
-    apply: (next) => setConversation(cacheConversation(next)),
+    apply: (next) => {
+      setConversation(cacheConversation(next))
+      if (next.availability === 'listing_unavailable') setOfferFormOpen(false)
+    },
   }))
   const showConversation = (next) => {
     if (active.current) sync.show(next)
@@ -131,6 +134,10 @@ function ConversationView({ initialConversation, initialReference, participants,
   useAutoRefresh(() => sync.refresh())
 
   const listing = getListing(conversation.listingId)
+  // Refresh reads carry current availability even when the bootstrap listing is stale.
+  const listingUnavailable = conversation.listingId != null && (conversation.availability != null
+    ? conversation.availability === 'listing_unavailable'
+    : listing?.status !== 'published')
   const other = getOtherParticipant(conversation, CURRENT_USER_ID)
   // Students who signed up after the app loaded aren't in the cached user list yet.
   const otherId = conversation.participantIds.find((id) => id !== CURRENT_USER_ID)
@@ -220,7 +227,10 @@ function ConversationView({ initialConversation, initialReference, participants,
         if (sourceRequestId) navigate(`/inbox?conversation=${conversation.id}`, { replace: true, state: { ...location.state, draftReference: null } })
       }
     } catch (error) {
-      if (active.current && requestId) setSourceAttempt((value) => value + 1)
+      if (active.current) {
+        if (requestId) setSourceAttempt((value) => value + 1)
+        sync.refresh().catch(() => {})
+      }
       throw error
     } finally {
       saving.current = false
@@ -289,23 +299,24 @@ function ConversationView({ initialConversation, initialReference, participants,
           </p>
         )}
 
+        {listingUnavailable && <p className="ds-message-meta" role="status">This listing is no longer available. You can still read this chat and send messages.</p>}
         {requestId && <p className="ds-message-meta">
           {source?.error ? 'Could not load the rental request.' : !source ? 'Loading rental request...' : sourceReady ? 'This offer updates the pending rental request.' : 'This rental request is no longer pending.'}{' '}
           {source?.error && <button className="ds-text-link" type="button" onClick={() => { setSourceResult(null); setSourceAttempt((value) => value + 1) }}>Retry request</button>}{' '}
           <Link className="ds-text-link" to={`/bookings/${requestId}`}>View request</Link>
         </p>}
         <div className="chat-actions" aria-busy={pending}>
-          {canRespond && (
+          {canRespond && !listingUnavailable && (
             <button type="button" className="ds-button ds-button--primary" disabled={pending || !sourceReady} onClick={handleAccept}>
               {pending ? 'Saving...' : 'Accept and view booking'}
             </button>
           )}
-          <button type="button" className="ds-button ds-button--secondary" disabled={pending || conversation.listingId == null || !sourceReady} onClick={(e) => {
+          {!listingUnavailable && <button type="button" className="ds-button ds-button--secondary" disabled={pending || conversation.listingId == null || !sourceReady} onClick={(e) => {
             e.currentTarget.focus()
             setOfferFormOpen(true)
           }}>
             {latestOffer ? 'Make / counter offer' : 'Make an offer'}
-          </button>
+          </button>}
           {canRespond && (
             <button
               type="button"
@@ -347,7 +358,7 @@ function ConversationView({ initialConversation, initialReference, participants,
         <Link to={`/report?conversationId=${conversation.id}`} className="ds-text-link chat-report">Report conversation</Link>
       </div>
 
-      {offerFormOpen && (
+      {offerFormOpen && !listingUnavailable && (
         <OfferForm
           listing={listing}
           initialOffer={offerInitial}

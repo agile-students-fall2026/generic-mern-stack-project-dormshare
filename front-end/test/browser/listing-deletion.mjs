@@ -21,6 +21,11 @@ try {
   for (const width of [1280, 320]) {
     data = mockResponse()
     for (const user of data.users) Object.assign(user, { kind: 'demo', authVersion: 0 })
+    data.conversations.push({ id: 2, listingId: 1, participantIds: ['owner-1', 'student-2'], messages: [
+      { id: 3, senderId: 'owner-1', type: 'text', text: 'Thanks for returning the lamp.', sentAt: '2026-11-01T09:00:00Z' },
+      { id: 4, senderId: 'owner-1', type: 'offer', totalPrice: 10, startDate: '2099-01-10', endDate: '2099-01-12', status: 'accepted', bookingId: 106, sentAt: '2026-11-01T09:01:00Z' },
+      { id: 5, senderId: 'owner-1', type: 'offer', totalPrice: 12, startDate: '2099-02-10', endDate: '2099-02-12', status: 'pending', sentAt: '2026-11-01T09:02:00Z' },
+    ] })
     data.listings.push({ ...data.listings[0], id: 3, title: 'Folding chair', status: 'draft' },
       { ...data.listings[0], id: 4, title: 'Camera', status: 'paused' })
     const context = await browser.newContext({ viewport: { width, height: 720 }, reducedMotion: 'reduce' })
@@ -134,9 +139,57 @@ try {
     for (const rental of data.rentals.filter((item) => item.listingId === 1)) {
       if (!['completed', 'declined', 'cancelled'].includes(rental.status)) rental.status = 'cancelled'
     }
+    // A separate session has a published listing cached and a pending offer open.
+    const borrowerContext = await browser.newContext({ viewport: { width, height: 720 }, reducedMotion: 'reduce' })
+    const chat = await borrowerContext.newPage()
+    chat.setDefaultTimeout(7000)
+    chat.on('pageerror', (error) => errors.push(error.message))
+    await chat.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+    await chat.goto(origin)
+    await chat.evaluate((token) => localStorage.setItem('dormshare-session-token', token), await fixtureToken(app, 'student-2'))
+    await chat.goto(`${origin}/inbox?conversation=2`)
+    const makeOffer = chat.getByRole('button', { name: 'Make / counter offer', exact: true })
+    const acceptOffer = chat.getByRole('button', { name: 'Accept and view booking', exact: true })
+    const unavailable = chat.getByText('This listing is no longer available. You can still read this chat and send messages.', { exact: true })
+    await acceptOffer.waitFor()
+    assert.equal(await acceptOffer.isEnabled(), true)
+    // Publication changes must come from chat refresh, without reloading bootstrap.
+    for (const status of ['paused', 'draft']) {
+      data.listings[0].status = status
+      await unavailable.waitFor()
+      assert.equal(await makeOffer.count(), 0)
+      assert.equal(await acceptOffer.count(), 0)
+      assert.equal(await chat.getByRole('button', { name: 'Decline offer', exact: true }).isEnabled(), true)
+      data.listings[0].status = 'published'
+      await makeOffer.waitFor()
+      assert.equal(await acceptOffer.isEnabled(), true)
+    }
+    await makeOffer.click()
+    await chat.getByRole('dialog', { name: 'Offer / counter-offer', exact: true }).waitFor()
+    assert.equal(await chat.getByRole('button', { name: 'Send offer', exact: true }).isEnabled(), true)
+
     await remove('Desk lamp').click()
     await confirm().click()
     await page.getByRole('heading', { name: 'Your listings start here' }).waitFor()
+    await unavailable.waitFor()
+    assert.equal(await chat.getByRole('dialog').count(), 0, 'refresh closes the stale offer form')
+    assert.equal(await makeOffer.count(), 0)
+    assert.equal(await acceptOffer.count(), 0)
+    assert.equal(await chat.getByRole('button', { name: 'Send offer', exact: true }).count(), 0)
+    assert.equal(await chat.getByRole('link', { name: 'View booking', exact: true }).getAttribute('href'), '/bookings/106')
+    await chat.getByLabel('Message', { exact: true }).fill('Thanks, I can still reply here.')
+    await chat.getByRole('button', { name: 'Send', exact: true }).click()
+    await chat.getByText('Thanks, I can still reply here.', { exact: true }).waitFor()
+    assert.equal(data.conversations[1].messages.at(-1).text, 'Thanks, I can still reply here.')
+    await chat.getByRole('button', { name: 'Decline offer', exact: true }).click()
+    await chat.getByRole('button', { name: 'Decline offer', exact: true }).waitFor({ state: 'detached' })
+    assert.equal(data.conversations[1].messages.find((message) => message.id === 5).status, 'declined')
+    await chat.reload()
+    await unavailable.waitFor()
+    assert.equal(await makeOffer.count(), 0)
+    assert.equal(await acceptOffer.count(), 0)
+    assert.equal(await chat.locator('body').evaluate((body) => body.scrollWidth > window.innerWidth), false)
+    await borrowerContext.close()
     assert.equal(await active(page.getByRole('button', { name: 'Add listing', exact: true })), true)
     await page.goto(`${origin}/owner-dashboard`)
     await page.getByText('Listing deleted', { exact: true }).first().waitFor()
@@ -146,6 +199,8 @@ try {
     await page.getByText('Listing deleted. Your rental record is still available.').waitFor()
     await page.getByRole('link', { name: 'Open chat history', exact: true }).click()
     await page.waitForURL(/\/inbox/)
+    await page.getByText('This listing is no longer available. You can still read this chat and send messages.', { exact: true }).waitFor()
+    assert.equal(await page.getByRole('button', { name: /Make.*offer|Accept and view booking|Send offer/ }).count(), 0)
     assert.equal(await page.locator('body').evaluate((body) => body.scrollWidth > window.innerWidth), false)
     assert.deepEqual(errors, [])
     await context.close()

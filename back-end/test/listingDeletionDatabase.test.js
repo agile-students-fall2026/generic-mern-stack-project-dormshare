@@ -110,6 +110,21 @@ describe("Listing deletion on the database path", () => {
     assert.equal(data.conversations[0].messages.at(-1).status, "pending");
     assert.equal(database.models.Booking.rows.length, 1);
   });
+  it("rejects new offer creation after deletion wins the shared lock", async () => {
+    const before = structuredClone(data.conversations[0].messages);
+    const results = await race(remove, () => api("POST", "/conversations/1/offers", "owner-1", { totalPrice: 10, ...dates }));
+    assert.deepEqual(results.map((result) => result.status), [204, 409]);
+    assert.equal(results[1].body.error, "This listing is no longer available.");
+    assert.deepEqual(data.conversations[0].messages, before);
+    assert.equal(sessions.size, 2, "both operations read the listing in their own locked session");
+  });
+  it("retains an offer sent before deletion takes the shared lock", async () => {
+    const results = await race(() => api("POST", "/conversations/1/offers", "owner-1", { totalPrice: 10, ...dates }), remove);
+    assert.deepEqual(results.map((result) => result.status), [201, 204]);
+    assert.equal(data.conversations[0].messages.at(-1).status, "pending");
+    assert.equal(data.listings.length, 0);
+    assert.equal(sessions.size, 2);
+  });
   it("blocks deletion when chat acceptance wins", async () => {
     const results = await race(await offer(), remove);
     assert.deepEqual(results.map((result) => result.status), [201, 409]);
