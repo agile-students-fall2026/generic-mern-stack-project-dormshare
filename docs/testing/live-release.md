@@ -75,8 +75,10 @@ screen-reader or Windows-device audit. The browser's viewport override did not
 change its live viewport, so the desktop measurement above is the supported live
 layout result.
 
-Render Free can sleep when idle, so a first visit can be slow. Files that existed
-only on the destroyed Droplet remain unavailable unless restored or re-uploaded.
-The live app uses its standard placeholder for those missing photos. New uploads
-use Cloudinary and were verified across a redeploy. No attempt was made to alter
-old listings or manufacture replacement photos.
+Render Free can sleep when idle, so a first visit can be slow. The original
+launch used placeholders for photos lost with the Droplet. A later portfolio
+update adds [curated reference photos](../media-credits.md) for the 11 published
+items, with source credits and clear illustrative labels. Original uploads were
+not reconstructed. New owner uploads use Cloudinary and were verified across a
+redeploy. The reference-photo plan preserves all listing data except the image
+path and publishes the assets before changing those paths.

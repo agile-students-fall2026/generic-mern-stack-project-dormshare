@@ -7,6 +7,7 @@ import {
   getUser,
 } from '../../services/bookings'
 import ListingImage from '../../components/ListingImage.jsx'
+import ReferencePhotoCredit from '../../components/ReferencePhotoCredit.jsx'
 import { cacheListing } from '../../services/mockDataService.js'
 import { getPublicListing } from '../../services/publicListings.js'
 import SaveListingButton, { SavedItemsStatus } from '../../components/SaveListingButton.jsx'
@@ -179,6 +180,8 @@ function ListingDetails({ listing }) {
               height={480}
             />
           </div>
+
+          <ReferencePhotoCredit image={listing.image} />
 
           <div className="ds-item-owner">
             <span className="ds-owner-icon"><Icon name="profile" size={22} /></span>

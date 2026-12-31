@@ -142,6 +142,8 @@ repeatable checks with synthetic data and no inbox.
 | `npm test`        | Run unit and fixture integration tests |
 | `npm run test:desktop` | Check layouts and interactions with local fixtures |
 | `npm run test:polish` | Check titles, calendar focus, sign-in errors and render recovery |
+| `npm run test:reference-photos` | Check curated image loading, labels, credits and owner replacement |
+| `npm run screenshots:marketplace` | Refresh the three portfolio marketplace screenshots using isolated synthetic data |
 | `npm run test:usability` | Check complete guest, listing, chat and rental journeys after a build |
 
 CI runs desktop browser checks in Chromium and Firefox. See the
