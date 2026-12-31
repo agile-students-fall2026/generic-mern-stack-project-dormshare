@@ -1,0 +1,59 @@
+# The public repository needs no organization GitHub App installation.
+# Store this service's existing private hook as RENDER_DEPLOY_HOOK, then enable
+# RENDER_DEPLOY_ENABLED=true. This queues a rollout, not a live-status assertion.
+name: Deploy to Render
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Queue checked Render release
+    if: >-
+      vars.RENDER_DEPLOY_ENABLED == 'true' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'master' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    # Only eligible releases enter this queue. Keep it separate from the retired Droplet job.
+    concurrency:
+      group: render-deploy-production
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "22"
+
+      - name: Skip a superseded release
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/${GITHUB_REPOSITORY}/commits/master" --jq .sha)
+          if [ "$latest" = "$RELEASE_SHA" ]; then
+            echo "superseded=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Superseded release. No deploy requested."
+            echo "superseded=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Queue the exact checked revision
+        if: steps.current.outputs.superseded == 'false'
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: node deploy/render-deploy.cjs

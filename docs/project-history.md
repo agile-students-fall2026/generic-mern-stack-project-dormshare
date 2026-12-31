@@ -23,3 +23,5 @@ The DigitalOcean Droplet was destroyed. Its old DuckDNS URL is retired. Dated de
 - [Render and Cloudinary hosting](deployment/free-hosting.md)
 
 Course event logging and Droplet deployment automation remain available as historical configuration. Both are disabled by default for the portfolio application.
+
+- [Portfolio launch verification](testing/live-release.md)

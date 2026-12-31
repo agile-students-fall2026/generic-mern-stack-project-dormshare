@@ -4,7 +4,7 @@
 
 [Explore DormShare](https://dormshare-gsqz.onrender.com) · [Architecture](#how-it-works) · [Run locally](#run-locally) · [Project history](docs/project-history.md)
 
-> The Render deployment is being configured and verified. This note will be removed after the public checks pass.
+> Live on Render Free. The first visit after inactivity can take a little longer. [Launch verification](docs/testing/live-release.md).
 
 DormShare is a full-stack marketplace for borrowing and renting everyday items. Browse without an account, check availability and compare listings. Sign in with a verified email address to list an item, request a rental or talk to another member.
 
@@ -115,7 +115,7 @@ npm --prefix front-end run test:desktop
 node --test deploy/test/*.test.cjs
 ```
 
-[GitHub Actions](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/workflows/ci.yml) runs backend tests, frontend lint and tests, a production build, Chromium and Firefox browser checks, deployment script checks and a Docker image build. Render waits for passing CI before deploying `master`.
+[GitHub Actions](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/actions/workflows/ci.yml) runs backend tests, frontend lint and tests, a production build, Chromium and Firefox browser checks, deployment script checks and a Docker image build. When enabled, the [Render workflow](.github/workflows/render-deploy.yml) queues the exact `master` commit after successful CI. It uses a service-specific deploy hook and an explicit enable flag. A queued request is checked separately in Render before a release is reported live.
 
 The test suite covers public access, protected actions, account verification, recovery, ownership, listing persistence, availability, booking state changes, offers, handoffs, messaging, notifications, reviews and photo storage failures. CI also checks dependency advisories and runs a pinned, redacted scan of committed history. The [quality and security audit](docs/testing/quality-audit.md), [desktop report](docs/testing/desktop-experience.md), [polish report](docs/testing/final-release-polish.md) and [independent usability audit](docs/testing/final-usability-audit.md) record tested workflows and verification limits. See the [frontend guide](front-end/README.md) for additional browser checks, and the [backend guide](back-end/README.md) for isolated Atlas checks.
 
