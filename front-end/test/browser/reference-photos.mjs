@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { createServer } from 'vite'
+import { createServer, loadConfigFromFile } from 'vite'
 import { createTestApp } from '../../../back-end/test/helpers/app.js'
 import { startTestServer } from '../../../back-end/test/helpers/server.js'
 import { mockResponse } from '../fixtures.js'
@@ -29,12 +29,30 @@ const escapedRequests = []
 let vite, browser
 
 try {
+  const root = fileURLToPath(new URL('../../', import.meta.url))
+  const { config } = await loadConfigFromFile({ command: 'serve', mode: 'test' }, fileURLToPath(new URL('../../vite.config.js', import.meta.url)), root)
+  // Keep the normal proxy keys and override only targets for this isolated API.
+  const proxy = Object.fromEntries(Object.entries(config.server.proxy).map(([path, options]) => [
+    path, typeof options === 'string' ? server.baseUrl : { ...options, target: server.baseUrl },
+  ]))
   vite = await createServer({
-    root: fileURLToPath(new URL('../../', import.meta.url)),
-    server: { host: '127.0.0.1', port: 0, proxy: { '/api': server.baseUrl, '/uploads': server.baseUrl, '/listing-images': server.baseUrl } },
+    root,
+    server: { host: '127.0.0.1', port: 0, proxy },
   })
   await vite.listen()
   const origin = `http://127.0.0.1:${vite.httpServer.address().port}`
+  for (const [legacy, canonical] of Object.entries(referencePhotoRedirects)) {
+    const redirect = await fetch(`${origin}${legacy}`, { redirect: 'manual' })
+    assert.equal(redirect.status, 302, `${legacy} redirects through the normal Vite config`)
+    assert.equal(redirect.headers.get('location'), canonical)
+    const response = await fetch(`${origin}${canonical}`)
+    assert.equal(response.status, 200)
+    assert.match(response.headers.get('content-type'), /^image\/webp\b/)
+    const bytes = Buffer.from(await response.arrayBuffer())
+    assert.equal(bytes.subarray(0, 4).toString(), 'RIFF')
+    assert.equal(bytes.subarray(8, 12).toString(), 'WEBP')
+  }
+  console.log(`Normal Vite config: ${Object.keys(referencePhotoRedirects).length} legacy redirects and canonical WebP responses passed`)
   browser = await engines[engine].launch({ headless: true, ...(process.env.BROWSER_EXECUTABLE ? { executablePath: process.env.BROWSER_EXECUTABLE } : {}) })
 
   for (const viewport of [{ width: 1280, height: 720 }, { width: 320, height: 720 }]) {

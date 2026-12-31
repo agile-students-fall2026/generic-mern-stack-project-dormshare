@@ -11,6 +11,8 @@ export default defineConfig({
       '/api': 'http://127.0.0.1:3001',
       // Uploaded listing photos (#290) are served by Express, not Vite.
       '/uploads': 'http://127.0.0.1:3001',
+      // Express redirects exact legacy reference photos to their current assets.
+      '/listing-images': 'http://127.0.0.1:3001',
     },
   },
 })
