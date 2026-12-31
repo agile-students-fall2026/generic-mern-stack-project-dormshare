@@ -10,6 +10,12 @@ import { getListing } from '../src/services/bookings.js'
 import { ApiError } from '../src/services/api.js'
 import { mockResponse } from './fixtures.js'
 
+const deferred = () => {
+  let resolve
+  const promise = new Promise((yes) => { resolve = yes })
+  return { promise, resolve }
+}
+
 describe('Listing API integration (#108)', () => {
   const nativeFetch = globalThis.fetch
   let data
@@ -27,12 +33,15 @@ describe('Listing API integration (#108)', () => {
     setSessionToken(await fixtureToken(app, 'owner-1'))
     server = await startTestServer(app)
     globalThis.fetch = (url, options) => nativeFetch(new URL(url, server.baseUrl), options)
-    await cache.loadMockData()
   })
 
-  beforeEach(() => {
+  beforeEach(async () => {
     data = mockResponse()
     app.locals.mockDataStore.load = async () => data
+    setCurrentUserId(null)
+    setCurrentUserId('owner-1')
+    setSessionToken(await fixtureToken(app, 'owner-1'))
+    await cache.loadMockData()
   })
 
   after(async () => {
@@ -41,6 +50,21 @@ describe('Listing API integration (#108)', () => {
     globalThis.fetch = nativeFetch
     await server?.close()
   })
+
+  function holdResponses(t, paths) {
+    const responses = new Map(paths.map((path) => [path, { started: deferred(), release: deferred() }]))
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+      const response = await nativeFetch(new URL(url, server.baseUrl), options)
+      const held = responses.get(`${options.method} ${url}`)
+      if (held) {
+        held.started.resolve(response.clone())
+        await held.release.promise
+      }
+      return response
+    })
+    t.after(() => { for (const held of responses.values()) held.release.resolve() })
+    return (path) => responses.get(path)
+  }
 
   it('loads owner listings from the API and preserves other owners in the cache', async () => {
     data.listings[0].title = 'Server lamp'
@@ -85,6 +109,9 @@ describe('Listing API integration (#108)', () => {
     cache.cacheRentals([{ ...data.rentals[5], listingTitle: 'Desk lamp', listingDeleted: true }])
     assert.equal(getListing(1), undefined)
     assert.equal(cache.getRental(data.rentals[5].id).listingTitle, 'Desk lamp')
+    assert.throws(() => cache.cacheListing(data.listings[0]), /permanently deleted/)
+    assert.deepEqual(cache.cacheOwnerListings([data.listings[0]]), [])
+    assert.equal(getListing(1), undefined)
   })
 
   it('evicts a successfully deleted listing and keeps rental title history', async () => {
@@ -98,6 +125,99 @@ describe('Listing API integration (#108)', () => {
     assert.equal(cache.getRentals().find((rental) => rental.listingId === 1).listingTitle, 'Desk lamp')
     assert.equal(cache.getRentals().find((rental) => rental.listingId === 1).listingDeleted, true)
   })
+
+  it('keeps deletion authoritative over held successful availability, owner and bootstrap responses', async (t) => {
+    data.rentals = data.rentals.filter((rental) => ['completed', 'declined', 'cancelled'].includes(rental.status))
+    data.listings[0].image = '/listing-images/synthetic-lamp.webp'
+    // Start a fresh bootstrap while keeping the listing visible to synchronous readers.
+    setCurrentUserId(null)
+    setCurrentUserId('owner-1')
+    for (const listing of data.listings) cache.cacheListing(listing)
+    cache.cacheRentals(data.rentals)
+    const held = holdResponses(t, ['PUT /api/listings/1/availability', 'GET /api/listings/mine', 'GET /api/mock-data'])
+    const ranges = [{ startDate: '2098-01-10', endDate: '2098-01-15' }]
+    const availability = listings.updateListingAvailability(1, ranges)
+    const rejected = assert.rejects(availability, /permanently deleted/)
+    const availabilityResponse = await held('PUT /api/listings/1/availability').started.promise
+    assert.equal(availabilityResponse.status, 200)
+    assert.deepEqual(data.listings[0].unavailableDates, ranges)
+    assert.deepEqual((await availabilityResponse.json()).unavailableDates, ranges)
+    const owner = listings.getMyListings()
+    const bootstrap = cache.loadMockData()
+    assert.equal((await held('GET /api/listings/mine').started.promise).status, 200)
+    assert.equal((await held('GET /api/mock-data').started.promise).status, 200)
+
+    let deleteStatus
+    const fetchHeld = globalThis.fetch
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+      const response = await fetchHeld(url, options)
+      if (options.method === 'DELETE') deleteStatus = response.status
+      return response
+    })
+    await listings.deleteListing(1)
+    assert.equal(deleteStatus, 204)
+    assert.equal(data.listings.some((listing) => listing.id === 1), false)
+    const assertDeleted = () => {
+      assert.equal(getListing(1), undefined)
+      assert.equal(listings.getPublishedListings().some((listing) => listing.id === 1), false)
+      assert.equal(cache.getRental(106).listingTitle, 'Desk lamp')
+      assert.equal(cache.getRental(106).listingDeleted, true)
+      assert.equal(getListing(2).title, 'Projector')
+    }
+    assertDeleted()
+    held('PUT /api/listings/1/availability').release.resolve()
+    await rejected
+    assertDeleted()
+    held('GET /api/listings/mine').release.resolve()
+    assert.deepEqual(await owner, [])
+    assertDeleted()
+    held('GET /api/mock-data').release.resolve()
+    await bootstrap
+    assertDeleted()
+    assert.throws(() => cache.cacheListing({ ...mockResponse().listings[0], id: '1' }), /permanently deleted/)
+  })
+
+  it('still caches a normal availability update and an update after a failed delete', async () => {
+    const ranges = [{ startDate: '2098-01-10', endDate: '2098-01-15' }]
+    const saved = await listings.updateListingAvailability(1, ranges)
+    assert.deepEqual(saved.unavailableDates, ranges)
+    assert.deepEqual(getListing(1), saved)
+    await assert.rejects(listings.deleteListing(1), { name: 'ApiError', status: 409 })
+    const updated = await listings.updateListingAvailability(1, [])
+    assert.deepEqual(updated.unavailableDates, [])
+    assert.deepEqual(getListing(1), updated)
+  })
+
+  for (const change of ['identity', 'session', 'identity round trip']) {
+    for (const operation of ['availability', 'owner', 'delete']) {
+      it(`rejects a held ${operation} response after a ${change} change`, async (t) => {
+        data.rentals = data.rentals.filter((rental) => ['completed', 'declined', 'cancelled'].includes(rental.status))
+        const path = operation === 'owner' ? 'GET /api/listings/mine'
+          : operation === 'delete' ? 'DELETE /api/listings/1' : 'PUT /api/listings/1/availability'
+        const held = holdResponses(t, [path])(path)
+        const pending = operation === 'owner' ? listings.getMyListings()
+          : operation === 'delete' ? listings.deleteListing(1) : listings.updateListingAvailability(1, [])
+        const rejected = assert.rejects(pending, /session changed/i)
+        const response = await held.started.promise
+        assert.equal(response.status, operation === 'delete' ? 204 : 200)
+        if (change === 'session') setSessionToken(await fixtureToken(app, 'student-2'))
+        else {
+          setCurrentUserId('student-2')
+          assert.deepEqual(cache.getListings(), [])
+          if (change === 'identity round trip') setCurrentUserId('owner-1')
+        }
+        // An old DELETE must not evict or tombstone a current identity's fresh record.
+        const current = { ...mockResponse().listings[1], id: 1, title: 'Current identity listing' }
+        cache.cacheListing(current)
+        const before = cache.getListings()
+        held.release.resolve()
+        await rejected
+        assert.deepEqual(cache.getListings(), before)
+        cache.cacheListing({ ...current, title: 'Still current' })
+        assert.equal(getListing(1).title, 'Still current')
+      })
+    }
+  }
 
   it('keeps cached listings and rentals when deletion is blocked', async () => {
     await listings.getMyListings()
