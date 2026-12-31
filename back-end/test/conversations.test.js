@@ -175,13 +175,25 @@ describe("Conversation and message routes (#102)", () => {
     it("returns a conversation the current user is part of", async () => {
       const { status, body } = await request("GET", "/1");
       expect(status).to.equal(200);
-      expect(body).to.deep.equal(data.conversations[0]);
+      expect(body).to.deep.equal({ ...data.conversations[0], availability: "available" });
     });
 
     it("returns 403 for another student's conversation", async () => {
       const { status, body } = await request("GET", "/3");
       expect(status).to.equal(403);
       expect(body).to.deep.equal({ error: "You can only open your own conversations." });
+    });
+
+    it("reads current listing availability when a retained chat refreshes", async () => {
+      for (const status of ["paused", "draft", "published"]) {
+        data.listings[0].status = status;
+        expect((await request("GET", "/1")).body.availability).to.equal(status === "published" ? "available" : "listing_unavailable");
+      }
+      data.listings.splice(0);
+      const chat = await request("GET", "/1");
+      expect(chat.body.availability).to.equal("listing_unavailable");
+      expect(chat.body.messages).to.deep.equal(data.conversations[0].messages);
+      expect((await request("POST", "/1/messages", { text: "Thanks for the update." })).status).to.equal(201);
     });
 
     it("returns 404 for an unknown conversation", async () => {
@@ -265,6 +277,20 @@ describe("Conversation and message routes (#102)", () => {
         startDate: "2099-01-10", endDate: "2099-01-12", status: "pending",
       });
       expect(data.conversations[0].messages.at(-1)).to.deep.equal(body);
+    });
+
+    for (const state of ["paused", "draft", "missing"]) it(`rejects a new offer for a ${state} listing without changing history`, async () => {
+      const pending = { id: 20, senderId: "student-2", type: "offer", ...offerDetails(), status: "pending", sentAt: "2026-11-05T10:00:00Z" };
+      data.conversations[0].messages.push(pending);
+      if (state === "missing") data.listings.splice(0);
+      else data.listings[0].status = state;
+      const before = structuredClone(data.conversations[0].messages);
+      const result = await request("POST", "/1/offers", offerDetails());
+      expect(result.status).to.equal(409);
+      expect(result.body).to.deep.equal({ error: "This listing is no longer available." });
+      expect(data.conversations[0].messages).to.deep.equal(before);
+      expect((await request("POST", "/1/offers/20/decline")).status).to.equal(200);
+      expect(pending.status).to.equal("declined");
     });
 
     it("marks the previous pending offer as countered", async () => {

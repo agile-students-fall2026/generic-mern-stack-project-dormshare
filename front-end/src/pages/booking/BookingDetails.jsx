@@ -2,6 +2,7 @@ import { useContext, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { AuthContext } from '../../context/AuthContext'
 import MessageButton from '../../components/MessageButton'
+import { getConversations } from '../../services/mockDataService.js'
 import StatusBadge from '../../components/StatusBadge'
 import BookingLoadState from './BookingLoadState'
 import ListingSummary from './ListingSummary'
@@ -54,6 +55,8 @@ function BookingSummary({ bookingId }) {
   if (!booking) return <BookingLoadState loadError={loadError} retry={retry} />
 
   const listing = getListing(booking.listingId)
+  const historicalChat = booking.listingDeleted ? getConversations().find((chat) =>
+    chat.listingId === booking.listingId && [booking.ownerId, booking.borrowerId].every((id) => chat.participantIds.includes(id))) : null
   const rentalTerms = booking.terms?.rentalTerms ?? listing?.rentalTerms
   const isOwner = booking.ownerId === CURRENT_USER_ID
   const other = getUser(isOwner ? booking.borrowerId : booking.ownerId)
@@ -83,7 +86,7 @@ function BookingSummary({ bookingId }) {
       {listing ? (
         <ListingSummary listing={listing} detail={`Owner: ${getUser(listing.ownerId)?.name ?? 'Unknown'}`} />
       ) : (
-        <div className="booking-card"><h2>{booking.listingTitle ?? 'Listing unavailable'}</h2></div>
+        <div className="booking-card"><h2>{booking.listingTitle ?? 'Listing unavailable'}</h2>{booking.listingDeleted && <p>Listing deleted. Your rental record is still available.</p>}</div>
       )}
 
       <div className="booking-card">
@@ -188,9 +191,11 @@ function BookingSummary({ bookingId }) {
           </Link>
         )}
 
-        <MessageButton listingId={booking.listingId} participantId={isOwner ? booking.borrowerId : booking.ownerId} sourceRequestId={booking.status === 'requested' ? booking.id : undefined}>
+        {booking.listingDeleted ? (
+          <Link className="ds-button ds-button--secondary" to={historicalChat ? `/inbox?conversation=${historicalChat.id}` : '/inbox'}>Open chat history</Link>
+        ) : <MessageButton listingId={booking.listingId} participantId={isOwner ? booking.borrowerId : booking.ownerId} sourceRequestId={booking.status === 'requested' ? booking.id : undefined}>
           Message {isOwner ? 'borrower' : 'owner'}
-        </MessageButton>
+        </MessageButton>}
 
         {canCancel(booking, CURRENT_USER_ID) && (
           <Link to={`/bookings/${booking.id}/cancel`} className="ds-button booking-danger">

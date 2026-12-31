@@ -52,6 +52,7 @@ function CommunityRules() {
         </div>
       )}
 
+      <p>This portfolio app records reports but has no active moderation service. Do not expect a review or response.</p>
       <Link className="ds-text-link" to="/report">Report a problem</Link>
     </main>
   )

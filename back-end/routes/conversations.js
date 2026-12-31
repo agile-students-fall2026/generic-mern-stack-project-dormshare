@@ -133,7 +133,8 @@ conversationsRouter.post("/", validateStart, async (request, response) => {
 });
 
 conversationsRouter.get("/:id", async (request, response) => {
-  response.json(await publicChat(request.app, request.conversation));
+  const availability = await chatAvailability(request.app, [request.conversation]);
+  response.json({ ...await publicChat(request.app, request.conversation), availability: availability(request.conversation) });
 });
 
 conversationsRouter.get("/:id/participants", async (request, response) => {
@@ -171,6 +172,8 @@ conversationsRouter.post("/:id/offers", validateOffer, async (request, response)
 
   const bookings = await bookingStore(request.app);
   const offer = await bookings.holdingDates(request.conversation.listingId, async (store) => {
+    const listing = await store.findListing(request.conversation.listingId);
+    if (listing?.status !== "published") throw new HttpError(409, "This listing is no longer available.");
     if (sourceRequestId !== undefined) await requireSourceRequest(store, request.conversation, sourceRequestId);
     return request.chats.addOffer(request.conversation, request.currentUserId, {
       totalPrice: total, startDate, endDate, ...(sourceRequestId !== undefined ? { sourceRequestId } : {}),
@@ -235,13 +238,10 @@ conversationsRouter.post("/:id/offers/:messageId/accept", async (request, respon
   }
 
   const { conversation, app, chats } = request;
-  const listing = await findListing(app, conversation.listingId);
-  if (listing?.status !== "published") {
-    return response.status(409).json({ error: "This listing is no longer available." });
-  }
-
   const bookings = await bookingStore(app);
-  const result = await bookings.holdingDates(listing.id, async (store) => {
+  const result = await bookings.holdingDates(conversation.listingId, async (store) => {
+    const listing = await store.findListing(conversation.listingId);
+    if (listing?.status !== "published") return { status: 409, error: "This listing is no longer available." };
     const { session } = store;
     const current = await chats.findOffer(conversation, offer.id, { session });
     if (current?.status !== "pending") return { status: 409, error: `Offer is already ${current?.status ?? "answered"}.` };

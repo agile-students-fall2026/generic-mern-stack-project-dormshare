@@ -128,7 +128,7 @@ test('specific report failures stay specific, retry safely and submit text evide
   await page.getByLabel('What happened?', { exact: true }).fill('Synthetic report with relevant message details and dates.')
   assert.equal(await page.locator('input[type="file"]').count(), 0)
   await page.getByRole('button', { name: 'Submit report', exact: true }).click()
-  await page.getByRole('heading', { name: 'Report submitted', exact: true }).waitFor()
+  await page.getByRole('heading', { name: 'Report recorded', exact: true }).waitFor()
   await page.getByRole('link', { name: 'Back to conversation', exact: true }).click()
   await page.getByLabel('Message', { exact: true }).waitFor()
   await noOverflow()

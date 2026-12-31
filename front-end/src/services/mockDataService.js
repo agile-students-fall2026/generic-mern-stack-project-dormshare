@@ -1,9 +1,11 @@
 import { validateMockData } from '../../../shared/validateMockData.mjs'
+import { hasDeletedListingHistory } from '../../../shared/deletedListing.mjs'
 import { api } from './api.js'
 
 export let CURRENT_USER_ID = null
 let identityRevision = 0
 const identityListeners = new Set()
+const deletedListingIds = new Set()
 
 export function getMockDataRevision() {
   return identityRevision
@@ -25,6 +27,7 @@ export function setCurrentUserId(id) {
   conversations = []
   reviews = []
   itemRequests = []
+  deletedListingIds.clear()
   loading = undefined
   for (const listener of identityListeners) listener()
 }
@@ -54,6 +57,8 @@ export function loadMockData() {
         conversations = data.conversations
         reviews = data.reviews
         itemRequests = data.itemRequests
+        // A bootstrap requested before deletion must preserve its history markers too.
+        for (const id of deletedListingIds) evictListing(id)
       })
       .catch((error) => {
         if (revision === identityRevision) loading = undefined
@@ -71,13 +76,22 @@ export function getUser(id) {
 
 // A full owner response also removes records lost after a backend restart.
 export function cacheOwnerListings(ownerListings) {
-  const cached = structuredClone(ownerListings)
+  const cached = structuredClone(ownerListings).filter((listing) => !deletedListingIds.has(String(listing.id)))
   const ids = new Set(cached.map((listing) => String(listing.id)))
   const otherListings = listings.filter((listing) =>
     !sameId(listing.ownerId, CURRENT_USER_ID) && !ids.has(String(listing.id)),
   )
   listings = [...cached, ...otherListings]
   return structuredClone(cached)
+}
+
+export function evictListing(id) {
+  deletedListingIds.add(String(id))
+  const listing = listings.find((item) => sameId(item.id, id))
+  listings = listings.filter((item) => !sameId(item.id, id))
+  rentals = rentals.map((rental) => sameId(rental.listingId, id)
+    ? { ...rental, listingTitle: listing?.title ?? rental.listingTitle, listingDeleted: true }
+    : rental)
 }
 
 export function getListings() {
@@ -90,6 +104,7 @@ export function getListingsForOwner(ownerId) {
 
 // Keep legacy readers current after a successful listing API response.
 export function cacheListing(listing) {
+  if (deletedListingIds.has(String(listing.id))) throw new Error('This listing was permanently deleted.')
   const cached = structuredClone(listing)
   const exists = listings.some((item) => sameId(item.id, cached.id))
   listings = exists
@@ -103,6 +118,13 @@ export function getRentals() {
 }
 
 export function cacheRentals(fetchedRentals) {
+  // A response from before deletion cannot erase history or restore rental actions.
+  if (fetchedRentals.some((rental) => deletedListingIds.has(String(rental.listingId)) && !hasDeletedListingHistory(rental))) {
+    throw new Error('This listing was permanently deleted. Please refresh your rental history.')
+  }
+  // An authoritative history response also removes a listing cached before deletion.
+  const deletedIds = new Set(fetchedRentals.filter((rental) => rental.listingDeleted).map((rental) => String(rental.listingId)))
+  for (const id of deletedIds) evictListing(id)
   const rentalsById = new Map(rentals.map((rental) => [String(rental.id), rental]))
   for (const rental of fetchedRentals) {
     rentalsById.set(String(rental.id), structuredClone(rental))
@@ -120,7 +142,7 @@ export function getRental(id) {
 }
 
 export function createListing(details) {
-  const id = Math.max(0, ...listings.map((item) => item.id)) + 1
+  const id = Math.max(0, ...listings.map((item) => item.id), ...deletedListingIds) + 1
 
   const listing = {
     id,

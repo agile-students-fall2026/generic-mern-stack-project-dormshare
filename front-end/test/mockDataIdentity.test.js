@@ -56,6 +56,24 @@ test('notifies identity subscribers once per change and supports unsubscribe', a
   assert.deepEqual(revisions, [initial + 1, initial + 2])
 })
 
+test('keeps deletion markers for the same identity and clears them with old owner data on switching', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json(mockResponse()))
+  const service = await freshService()
+  service.setCurrentUserId('owner-1')
+  await service.loadMockData()
+  const old = service.getListings()[0]
+  service.evictListing(old.id)
+  service.setCurrentUserId('owner-1')
+  assert.throws(() => service.cacheListing(old), /permanently deleted/)
+  service.setCurrentUserId(null)
+  assertEmpty(service)
+  service.setCurrentUserId('student-2')
+  assertEmpty(service)
+  const current = { ...old, ownerId: 'student-2', title: 'New identity data' }
+  assert.deepEqual(service.cacheListing(current), current)
+  assert.deepEqual(service.getListings(), [current])
+})
+
 test('a superseded response cannot repopulate arrays after returning to the same identity', async (t) => {
   const pending = deferred()
   let calls = 0

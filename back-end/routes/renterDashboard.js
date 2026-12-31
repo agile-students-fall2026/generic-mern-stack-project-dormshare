@@ -36,7 +36,7 @@ export function createRenterDashboardRouter() {
 
     response.json(rentals.map((rental) => ({
       ...rental,
-      listingTitle: listingTitles.get(rental.listingId) ?? "Listing unavailable",
+      listingTitle: listingTitles.get(rental.listingId) ?? rental.listingTitle ?? "Listing unavailable",
     })));
   });
 

@@ -83,6 +83,14 @@ const fixtureQueues = new WeakMap();
 // The highest booking ID handed out per rentals array, so an ID reserved by
 // newId() is never handed out again even if its booking was never saved.
 const fixtureReservedIds = new WeakMap();
+const fixtureListingIds = new WeakMap();
+export function reserveFixtureListingId(listings, allocate = true, history = []) {
+  const deletedIds = history.filter((rental) => rental.listingDeleted).map((rental) => rental.listingId);
+  const highest = Math.max(0, fixtureListingIds.get(listings) ?? 0, ...listings.map((item) => item.id), ...deletedIds);
+  const id = highest + (allocate ? 1 : 0);
+  fixtureListingIds.set(listings, id);
+  return id;
+}
 
 export function mockBookings(data) {
   return {
@@ -93,6 +101,16 @@ export function mockBookings(data) {
     find: async (id) => data.rentals.find((rental) => sameId(rental.id, id)) ?? null,
     list: async (filter) => data.rentals.filter((rental) =>
       Object.entries(filter).every(([key, value]) => rental[key] === value)),
+    async deleteListing(listing, ownerId) {
+      const index = data.listings.findIndex((item) => item.id === listing.id && item.ownerId === ownerId);
+      if (index < 0) return false;
+      reserveFixtureListingId(data.listings, false);
+      for (const rental of data.rentals.filter((item) => item.listingId === listing.id)) {
+        Object.assign(rental, { listingTitle: listing.title, listingDeleted: true });
+      }
+      data.listings.splice(index, 1);
+      return true;
+    },
     async setAvailability(listingId, ownerId, ranges) {
       const listing = data.listings.find((item) => item.id === listingId && item.ownerId === ownerId);
       if (!listing) return null;
@@ -156,7 +174,14 @@ export function databaseBookings(database, store, session = null) {
       return data.listings.find((listing) => listing.id === id) ?? null;
     },
     find: (id) => Booking.findOne({ id: Number(id) }, null, inSession),
-    list: (filter) => Booking.find(filter).sort({ id: 1 }),
+    list: (filter) => Booking.find(filter, null, inSession).sort({ id: 1 }),
+    async deleteListing(listing, ownerId) {
+      await Booking.updateMany({ listingId: listing.id },
+        { $set: { listingTitle: listing.title, listingDeleted: true } }, inSession);
+      if (models.SavedItem) await models.SavedItem.deleteMany({ listingId: listing.id }, inSession);
+      const result = await Listing.deleteOne({ id: listing.id, ownerId }, inSession);
+      return result.deletedCount === 1;
+    },
     setAvailability: (id, ownerId, ranges) => Listing.findOneAndUpdate(
       { id, ownerId }, { $set: { unavailableDates: ranges } },
       { returnDocument: "after", runValidators: true, session },
@@ -247,33 +272,27 @@ bookingsRouter.post("/", async (request, response) => {
   if (!Number.isSafeInteger(listingId) || listingId < 1) {
     return fail(response, 400, "A positive integer listingId is required.");
   }
-  const listing = await bookings.findListing(listingId);
-  if (!listing || listing.status !== "published") return fail(response, 404, "Listing not found.");
   if (!isDate(startDate) || !isDate(endDate) || endDate <= startDate) {
     return fail(response, 400, "startDate and endDate must be YYYY-MM-DD, with endDate after startDate.");
   }
   if (startDate < earliestToday()) return fail(response, 400, "startDate cannot be in the past.");
-  if (sameId(listing.ownerId, currentUserId)) return fail(response, 400, "You cannot book your own listing.");
-
-  // A huge listing price can overflow to Infinity, which would break the shared data.
-  const totalPrice = roundCents(countDays(startDate, endDate) * listing.price);
-  if (!Number.isFinite(totalPrice)) return fail(response, 400, "Booking total is too large.");
-  if (await bookings.hasOverlap({ listingId: listing.id, startDate, endDate })) {
-    return fail(response, 409, DATES_TAKEN);
-  }
-
-  const rental = await bookings.create({
-    listingId: listing.id,
-    ownerId: listing.ownerId,
-    borrowerId: currentUserId,
-    startDate,
-    endDate,
-    status: "requested",
-    terms: { pricePerDay: listing.price, rentalTerms: listing.rentalTerms, message },
-    totalPrice,
-    createdAt: new Date().toISOString().slice(0, 10),
-    extensionRequest: null,
+  const result = await bookings.holdingDates(listingId, async (store) => {
+    const listing = await store.findListing(listingId);
+    if (!listing || listing.status !== "published") return { status: 404, error: "Listing not found." };
+    if (sameId(listing.ownerId, currentUserId)) return { status: 400, error: "You cannot book your own listing." };
+    const totalPrice = roundCents(countDays(startDate, endDate) * listing.price);
+    if (!Number.isFinite(totalPrice)) return { status: 400, error: "Booking total is too large." };
+    if (await store.hasOverlap({ listingId: listing.id, startDate, endDate })) return { status: 409, error: DATES_TAKEN };
+    const rental = await store.create({
+      listingId: listing.id, ownerId: listing.ownerId, borrowerId: currentUserId,
+      startDate, endDate, status: "requested",
+      terms: { pricePerDay: listing.price, rentalTerms: listing.rentalTerms, message },
+      totalPrice, createdAt: new Date().toISOString().slice(0, 10), extensionRequest: null,
+    });
+    return { rental };
   });
+  if (result.error) return fail(response, result.status, result.error);
+  const { rental } = result;
   response.status(201).json(rental);
 });
 

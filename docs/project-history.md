@@ -22,6 +22,8 @@ The DigitalOcean Droplet was destroyed. Its old DuckDNS URL is retired. Dated de
 - [Release requirements and verification](design/portfolio-release.md)
 - [Render and Cloudinary hosting](deployment/free-hosting.md)
 
-Course event logging and Droplet deployment automation remain available as historical configuration. Both are disabled by default for the portfolio application.
+The obsolete Python course event logger was retired from the current tree after the class ended. Its workflow and Pipenv/requirements manifests remain in [historical commit 6ece545](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/tree/6ece545/.github/workflows). The current application, CI and Docker image do not need those Python dependencies.
+
+The automatic Claude, Cursor and VS Code course credit hooks are also retired. Their activation files were removed so portfolio clones do not report editor activity to the former course service. The original script and config remain as inert historical source in `.automations`. The original editor hook settings are available in [commit 6ece545](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/tree/6ece545). Legacy Droplet deployment automation remains disabled by default.
 
 - [Portfolio launch verification](testing/live-release.md)

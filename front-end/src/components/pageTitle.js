@@ -29,7 +29,7 @@ const detailLabels = [
   [/^\/bookings\/[^/]+\/review$/, 'Leave a review'],
   [/^\/bookings\/[^/]+$/, 'Rental details'],
   [/^\/handoff\/[^/]+$/, 'Pickup and return'],
-  [/^\/report\/submitted\/[^/]+$/, 'Report submitted'],
+  [/^\/report\/submitted\/[^/]+$/, 'Report recorded'],
 ]
 
 // Keep names, messages, addresses and other route data out of browser tabs.

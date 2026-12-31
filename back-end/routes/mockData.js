@@ -2,6 +2,7 @@
 // feature is read from MongoDB when its model is registered, and only records the
 // current user may see are sent (#219). The in-memory store is only read without
 // the database (unit tests); the running server never loads it.
+import { hasDeletedListingHistory } from "../../shared/deletedListing.mjs";
 import { Router } from "express";
 import { publicChat } from "../services/messageReferences.js";
 import { chatStore } from "../services/conversations.js";
@@ -61,7 +62,8 @@ mockDataRouter.get("/mock-data", async (request, response) => {
   const listings = await listingsFor(app, userId, referencedListings, shared);
   // A booking whose listing is missing would make the whole bootstrap invalid.
   const listingOwners = new Map(listings.map((listing) => [listing.id, listing.ownerId]));
-  const rentals = bookings.filter((rental) => sameId(listingOwners.get(rental.listingId), rental.ownerId));
+  const rentals = bookings.filter((rental) => sameId(listingOwners.get(rental.listingId), rental.ownerId) ||
+    (!listingOwners.has(rental.listingId) && hasDeletedListingHistory(rental)));
   const rentalsById = new Map(rentals.map((rental) => [rental.id, rental]));
 
   // Only the user's own item requests and the ones they responded to (#212). The

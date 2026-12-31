@@ -57,6 +57,19 @@ describe('Chat and offer API integration (#104)', () => {
     assert.deepEqual(getConversation(1), expected[0])
   })
 
+  it('refreshes listing availability without reloading the bootstrap cache', async () => {
+    assert.equal((await fetchConversation(1)).availability, 'available')
+    data.listings[1].status = 'paused'
+    const refreshed = await loadConversation(1)
+    assert.equal(refreshed.availability, 'listing_unavailable')
+    assert.equal(getConversation(1).availability, 'available', 'poll reads wait for chat sync before touching shared cache')
+    const sync = createChatSync({ load: () => loadConversation(1), apply: cacheConversation })
+    await sync.refresh()
+    assert.equal(getConversation(1).availability, 'listing_unavailable')
+    data.listings[1].status = 'published'
+    assert.equal((await fetchConversation(1)).availability, 'available')
+  })
+
   it('drops cached conversations the server no longer has, such as after a restart', async () => {
     data.conversations = []
     assert.deepEqual(await fetchConversations(), [])
@@ -129,7 +142,7 @@ describe('Chat and offer API integration (#104)', () => {
     it('applies a counteroffer locally, including the countered offer', async () => {
       const conversation = await sendChatOffer(1, { totalPrice: 15, startDate: '2099-01-10', endDate: '2099-01-12' })
       assert.deepEqual(conversation.messages.map((message) => message.status), [undefined, 'countered', 'pending'])
-      assert.deepEqual(conversation, stored(1))
+      assert.deepEqual(conversation, { ...stored(1), availability: 'available' })
     })
 
     it('applies a decline locally', async () => {

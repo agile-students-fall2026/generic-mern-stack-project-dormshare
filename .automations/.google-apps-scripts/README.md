@@ -1,8 +1,10 @@
 # Automation used to track developer contributions
 
-The developer activity in this repository is tracked using a combination of custom tools. Any action on this repository triggers a sequence of automated steps:
+This is historical course material. The course event logger and its Python dependency manifests have been retired. See [project history](../../docs/project-history.md) for the original workflow at commit 6ece545. The current portfolio application does not run this sequence.
 
-1. A GitHub Actions [workflow](../.github/workflows/event-logger.yml) is set up to detect actions on this repository, such as push, pull request, etc.
+During the course, activity logging used these steps:
+
+1. A GitHub Actions [workflow](https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/blob/6ece545/.github/workflows/event-logger.yml) was set up to detect actions on this repository, such as push, pull request, etc.
 1. This workflow executes a Python package named [gitcommitlogger](https://pypi.org/project/gitcommitlogger/) that parses the `git` logs and determines what has changed and who made the changes.
 1. The Python package then posts this data to a "container-bound" [Google Apps Script](./Code.js) attached to a Google Sheet and set up as a web app to receive such incoming HTTP POST requests. The web app URL where the data is posted is stored in a [GitHub secret](https://docs.github.com/en/actions/security-guides/using-secrets-in-github-actions) named, `COMMIT_LOG_API` within this repository.
 1. The Google Apps Script inserts the data posted by the Python package into a new row in the bound spreadsheet.

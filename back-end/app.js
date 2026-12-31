@@ -1,6 +1,7 @@
 import { extname, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
+import { referencePhotoRedirects } from "../shared/referencePhotoRedirects.mjs";
 import { currentUser, requireUser } from "./middleware/currentUser.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { authenticatedWrites, createWriteAdmission } from "./middleware/authenticatedWrites.js";
@@ -104,6 +105,11 @@ export function createApp({ store = createMemoryStore(), recovery, verification,
     index: false, dotfiles: "ignore", maxAge: "365d", immutable: true,
     setHeaders: (response) => response.set("X-Content-Type-Options", "nosniff"),
   }), (_request, response) => { response.sendStatus(404); });
+  app.use((request, response, next) => {
+    const path = request.originalUrl.split("?")[0];
+    if (!["GET", "HEAD"].includes(request.method) || !Object.hasOwn(referencePhotoRedirects, path)) return next();
+    response.set("Cache-Control", "no-cache").redirect(302, referencePhotoRedirects[path]);
+  });
   app.use("/listing-images", express.static(listingImages), (_request, response) => {
     response.sendStatus(404);
   });

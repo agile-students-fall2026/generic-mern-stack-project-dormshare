@@ -66,6 +66,20 @@ drafts and responsive transitions. `scripts/desktop-marketplace.browser.mjs`
 covers sorting, empty and failed results, item dates and authentication gates.
 These focused checks also use local fixtures and can use `PLAYWRIGHT_MODULE`.
 
+Build first with `npm --prefix front-end run build`, then run
+`npm --prefix front-end run test:marketplace` from the repository root. From
+`front-end`, run `npm run test:marketplace`. This command serves the built React
+app through Express and runs all four focused marketplace checks. It resolves
+Playwright from the frontend package by default. `PLAYWRIGHT_EXECUTABLE` can
+select a compatible Chromium executable. Filter-return assertions compare the
+pathname and parsed query parameters, including the selected category and sort.
+
+`npm --prefix front-end run test:reports` checks the real React form, community
+rules and receipts with local synthetic reports at desktop and phone widths.
+It covers an old stored status, receipt load failure/retry, reload and a new
+submission. No active moderation or response is promised. `DESKTOP_BROWSER`,
+`BROWSER_EXECUTABLE` and `PLAYWRIGHT_MODULE` select the browser as above.
+
 ## Unread navigation (#298)
 
 `unread-navigation.mjs` runs the real React app and local Express API with synthetic
