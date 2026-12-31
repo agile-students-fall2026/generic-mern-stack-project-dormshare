@@ -93,11 +93,15 @@ supplied by the visitor. Replacement/removal deletes only assets in that managed
 namespace. A failed cleanup is logged without rolling back an already-saved
 listing; unused assets may then require later cleanup in Cloudinary.
 
-Development still defaults to local upload storage. Existing Atlas records remain
-unchanged. Files that lived only on the destroyed Droplet cannot be recovered
-from their database URL. Restore them from a backup or re-upload them through the
-owner account. The placeholder handles unavailable files; do not reseed or erase
-user listings to hide missing photos.
+Development still defaults to local upload storage. Files that lived only on the
+destroyed Droplet cannot be recovered from their database URL. The portfolio
+catalog uses [curated reference images](../media-credits.md) for those missing
+photos. These optimized assets are versioned under `front-end/public/listing-images/`
+and served by the application. Cards and details identify them as illustrative;
+they do not establish an owner’s exact model, condition or included accessories.
+An owner upload replaces the reference image and removes its reference label.
+New uploads still use Cloudinary. Do not reseed or erase user listings to change
+photos. Publish replacement assets before updating existing listing image paths.
 
 ## Verification
 

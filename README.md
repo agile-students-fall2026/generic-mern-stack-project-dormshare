@@ -12,7 +12,7 @@ The project started as a **group project for an NYU software engineering course*
 
 ## A look inside
 
-Screenshots show the real React application running against isolated synthetic data. No private accounts, conversations or production data are included. The sample cards use the standard missing-photo placeholder.
+Screenshots show the real React application running against isolated synthetic data. No private accounts, conversations or production data are included. The sample cards use curated reference images that match each item. Cards identify reference photos, and item details link to their sources. See [image credits](docs/media-credits.md).
 
 ![Public marketplace with search, categories and guest action prompts](docs/screenshots/marketplace-desktop.png)
 
@@ -112,6 +112,7 @@ npm --prefix front-end run lint
 npm --prefix front-end run build
 npx --prefix front-end playwright install chromium
 npm --prefix front-end run test:desktop
+npm --prefix front-end run test:reference-photos
 node --test deploy/test/*.test.cjs
 ```
 

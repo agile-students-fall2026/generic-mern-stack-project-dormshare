@@ -149,6 +149,13 @@
   color: var(--ds-muted);
 }
 
+.ds-listing-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
 .ds-listing-description {
   display: -webkit-box;
   -webkit-box-orient: vertical;

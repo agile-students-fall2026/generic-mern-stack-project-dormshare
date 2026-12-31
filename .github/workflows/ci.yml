@@ -178,6 +178,11 @@ jobs:
         working-directory: front-end
         env:
           DESKTOP_BROWSER: ${{ matrix.browser }}
+      - name: Check reference photo labels and credits
+        run: npm run test:reference-photos
+        working-directory: front-end
+        env:
+          DESKTOP_BROWSER: ${{ matrix.browser }}
       - name: Check complete usability journeys
         run: npm run test:usability
         working-directory: front-end

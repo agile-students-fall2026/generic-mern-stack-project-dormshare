@@ -4,6 +4,7 @@ import { useContext } from 'react'
 import { returnPathOf } from '../context/returnTo.js'
 import { AuthContext } from '../context/AuthContext'
 import SaveListingButton from './SaveListingButton.jsx'
+import ReferencePhotoCredit from './ReferencePhotoCredit.jsx'
 
 function ListingCard({ listing }) {
   const { currentUser } = useContext(AuthContext)
@@ -21,7 +22,10 @@ function ListingCard({ listing }) {
         />
       </Link>
       <div className="ds-listing-content">
-        <p className="ds-listing-category">{listing.category}</p>
+        <div className="ds-listing-meta">
+          <p className="ds-listing-category">{listing.category}</p>
+          <ReferencePhotoCredit image={listing.image} compact />
+        </div>
         <h2>
           <Link to={`/browse/${listing.id}`} state={{ browseFrom: returnPathOf(location) }}>
             {listing.title}

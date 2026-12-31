@@ -1,0 +1,37 @@
+.ds-reference-photo-badge {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--ds-lilac);
+  color: var(--ds-violet);
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 700;
+}
+
+.ds-reference-photo-description {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ds-reference-photo-credit {
+  margin: 12px 0 0;
+  color: var(--ds-muted);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.ds-reference-photo-credit a {
+  color: var(--ds-violet);
+  text-underline-offset: 3px;
+}
+
+.ds-reference-photo-note {
+  display: block;
+}
