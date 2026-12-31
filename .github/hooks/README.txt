@@ -1,4 +1,4 @@
-The files in this directory contain automations used by your instructor.
-Do not modify the given files.
+The VS Code course credit hook is retired. The portfolio project does not report editor activity to the former course service.
 
-If you do modify files in this directory for any reason, make sure you do not modify or corrupt the given automation scripts.
+The original hooks.json is available in commit 6ece545:
+https://github.com/agile-students-fall2026/generic-mern-stack-project-dormshare/blob/6ece545/.github/hooks/hooks.json
