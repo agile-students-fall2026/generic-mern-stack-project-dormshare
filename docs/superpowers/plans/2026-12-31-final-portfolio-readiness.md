@@ -50,6 +50,8 @@ Interfaces: authenticated DELETE /api/listings/:id returns 204 on success, 401 f
 
 The deletion implementation is in `4171c32`. The audit fixes are in `cb0ee02`. Independent review led to stale cache protections in `5780ad8` and `ea79068`, and local photo compatibility in `1a611ca`. Automatic editor course reporting was retired in `6f62a7a`.
 
-Local verification used Node 22. Backend tests and coverage passed with 945 tests. Frontend tests passed with 344 tests. Chromium deletion checks passed at 1280px and 320px. Photo and report checks, synthetic screenshots, 162 desktop measurements and 24 deployment tests passed. Both npm audits reported zero advisories. Linux Firefox, Docker and controlled live deletion remain release checks.
+Local verification used Node 22. Backend tests and coverage passed with 945 tests. Frontend tests passed with 345 tests. Chromium deletion checks passed at 1280px and 320px. Photo and report checks, synthetic screenshots, 162 desktop measurements and 24 deployment tests passed. Both npm audits reported zero advisories. Linux Firefox, Docker and controlled live deletion remain release checks.
 
 See `docs/testing/final-portfolio-readiness.md` for evidence and limits. The PR release record will report actual production results. Existing public listing records will remain unchanged. Fixed image aliases allow the licensed replacements to work without a database image migration.
+
+Final whole-branch review led to `1387e71`, which blocks unavailable chat rental actions while preserving history and replies. The source request, published rental and draft workflows still pass their focused checks.
