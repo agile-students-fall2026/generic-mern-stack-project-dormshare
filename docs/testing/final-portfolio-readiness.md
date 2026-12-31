@@ -12,7 +12,15 @@ Mongoose is locked to 9.13.5 with a declared minimum of `^9.13.5`. The existing 
 
 Four permitted photographs replace the manufacturer assets. The 11-row [credit record](../media-credits.md) names each author, source, license and display conversion. Four fixed legacy image URLs return a same-origin 302 with no-cache. Shared aliases also select the matching credit. Uploads, placeholders, unknown paths and look-alike credit paths retain their previous behavior. No query parameter can supply a redirect target.
 
-The README and backend guide document permanent listing deletion, unresolved-rental protection and retained rental, review and chat history. This local audit does not claim successful production deletion.
+The README and backend guide document permanent listing deletion, unresolved-rental protection and retained rental, review and chat history. Owners can delete draft, paused or published listings after resolving requests and ongoing rentals. The endpoint removes the Listing record. It does not add another hidden status.
+
+Independent deletion review found two stale-response defects. Delayed availability, owner-list and bootstrap responses could restore a deleted listing to the browser cache. Delayed booking responses could erase its retained history title or restore an old active state. Identity-scoped deletion guards now reject those stale writes before cache changes. Real local HTTP regression tests cover both cases, fresh terminal history, identity changes and failed deletion. The final frontend suite has 344 passing tests. The native deletion dialog passed Chromium at 1280px and 320px.
+
+Normal Vite development now handles the same four exact photo aliases with local middleware. Canonical images and placeholders remain normal static assets. Photo decoding, synthetic screenshots and all 162 desktop checks passed with this configuration. The My Listings screenshot now shows Delete beside Edit and Pause.
+
+The retired course workflow also had editor activation files that could send editing activity to its former endpoint. Those automatic activations were removed. Their source and the inactive standard-library sender remain in Git history and the documented course archive.
+
+This local audit does not claim successful production deletion. The PR release record will capture the exact deployed revision and controlled live results.
 
 ## Local evidence
 
@@ -22,7 +30,7 @@ Checks used Node.js 22.24.0 and isolated synthetic data. The backend used a fres
 | --- | --- |
 | `npm --prefix back-end test` | 945 passed |
 | `npm --prefix back-end run test:coverage` | 945 passed; 98.35% statements/lines, 92.74% branches, 96.77% functions |
-| `npm --prefix front-end test` | 328 passed |
+| `npm --prefix front-end test` | 344 passed after the deletion cache fixes |
 | `npm --prefix front-end run lint` | Passed |
 | `npm --prefix front-end run build` | Passed |
 | `npm --prefix front-end run test:marketplace` | Four checks passed in Chromium, from the repository root and frontend directory |
